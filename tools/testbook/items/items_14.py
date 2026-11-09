@@ -252,7 +252,7 @@ dict(id='IT-14-027', flow='상태 도구', kind='예외', title='transition_bid_
      req=['BID-MCP-004'], fc=['BID-MCP-004'], screen='', pri='High'),
 
 dict(id='IT-14-028', flow='워크플로우 실행', kind='정상', title='GENERATING 전이 때 Aimbase 문서 생성 워크플로우가 자동으로 돈다',
-     pre='관리자 계정, 상태 ANALYZING 이고 공고 사전 분석이 COMPLETED 이며 입찰 분석의 관리자 결정이 Go 인 입찰 요청, Aimbase 에 닿는 배포 환경',
+     pre='관리자 계정, 상태 ANALYZING 이고 공고 사전 분석이 COMPLETED 이며 입찰 분석의 관리자 결정이 Go 이고 수주 전략이 승인된 입찰 요청, Aimbase 에 닿는 배포 환경',
      steps='1. 관리자 화면 그 입찰 요청의 입찰 상세 관리에서 GENERATING 으로 전이한다\n'
            '2. Aimbase 실행 기록에서 그 입찰 요청의 문서 설계 실행을 연다\n3. 실행이 끝날 때까지 기다린다',
      expect='1. Aimbase 에 문서 설계 워크플로우(proposal-design) 실행이 그 입찰 요청이 만들 문서 종류마다 1건씩 생기고, 입력에 그 입찰 요청 id 와 그 문서 종류가 있다\n'
@@ -286,7 +286,7 @@ dict(id='IT-14-029', flow='워크플로우 실행', kind='예외', title='워크
      req=['BID-MCP-005'], fc=['BID-MCP-005'], screen='', pri='High'),
 
 dict(id='IT-14-030', flow='워크플로우 실행', kind='예외', title='워크플로우가 실패하면 관리자 알림을 남긴다',
-     pre='관리자 계정, 실패로 끝나도록 만든 Aimbase 문서 생성 워크플로우, 상태 ANALYZING 이고 입찰 분석의 관리자 결정이 Go 인 입찰 요청',
+     pre='관리자 계정, 실패로 끝나도록 만든 Aimbase 문서 생성 워크플로우, 상태 ANALYZING 이고 입찰 분석의 관리자 결정이 Go 이고 수주 전략이 승인된 입찰 요청',
      steps='1. 그 입찰 요청을 GENERATING 으로 전이해 워크플로우를 시작시킨다\n2. 실행이 failed 로 끝날 때까지 기다린다',
      expect='1. notification_logs 에 AI_WORKFLOW_FAILED 줄이 관리자 주소로 생긴다\n'
             '2. 그 입찰 요청 state 가 REVIEW 로 바뀌지 않는다',
@@ -404,5 +404,24 @@ dict(id='IT-14-043', flow='상태 도구', kind='예외', title='transition_bid_
             2: dict(steps=[('key', '14.b043_bid'), TO_GENERATING,
                            ('sql', f"SELECT state, JSON_LENGTH(state_history) AS hist FROM bid_requests WHERE id = {THIS_BID}")],
                     check="r[2][0]['state'] == 'ANALYZING' and int(r[2][0]['hist']) == int(r[0][0]['hist'])")}),
+
+dict(id='IT-14-044', flow='수주 전략 도구', kind='정상', title='get_win_strategy_input 은 단계마다 그 회차의 입력을 내려 준다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 수주 전략 회차가 작성 중인 입찰 요청 1건(조건부 Go, 결정 조건 1개)',
+     steps='1. POST /mcp 에 get_win_strategy_input(bidRequestId, strategyId, step EVALUATION)을 보낸다\n2. 같은 회차로 step STRATEGY 를 보낸다\n3. 없는 strategyId 로 보낸다',
+     expect='1. 1단계 응답에 공고 평가 요소와 가격 항목이 있고 수주 전략서 본문 입력이 없다\n'
+            '2. 2단계 응답에 평가 판정 결과, 따르는 평가 방식, 컴플라이언스 매트릭스, goConditions 1개가 있다\n'
+            '3. 3단계 응답에 오류가 담긴다',
+     judge=['서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-010'], screen='', pri='High'),
+
+dict(id='IT-14-045', flow='수주 전략 도구', kind='예외', title='save_win_strategy 는 작성 중인 지금 회차에만 저장된다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 작성 완료 회차와 그 뒤에 시작한 작성 중 회차가 있는 입찰 요청 1건',
+     steps='1. 작성 완료 회차의 strategyId 로 save_win_strategy(part EVALUATION)를 보낸다\n2. 작성 중 회차로 part EVALUATION 을 보낸 뒤 win_strategies 를 조회한다\n'
+           '3. 작성 중 회차로 part STRATEGY 를 보낸 뒤 win_strategies 를 조회한다',
+     expect='1. 1단계 응답에 오류가 담기고 작성 완료 회차의 evaluation_json 이 그대로이다\n'
+            '2. 2단계 그 회차의 evaluation_method 가 채워지고 status 가 RUNNING 그대로이다\n'
+            '3. 3단계 그 회차의 strategy_json 이 채워지고 status 가 DONE 이다',
+     judge=['서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-010'], screen='', pri='High'),
 
 ]

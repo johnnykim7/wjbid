@@ -77,6 +77,8 @@ STRUCTURE = ("SELECT HEX(pc.id) AS chapter, pc.factor_label, HEX(ps.id) AS secti
 # CR-170 입찰 분석. 시딩의 분석 완료 회차도 이 본문을 서버에 저장해 얻은 값이다(seed/10-12 머리말)
 ANALYSIS = '/api/admin/bid-requests/{val:0:id}/bid-analysis'
 DECISION = ANALYSIS + '/decision'
+# CR-171 수주 전략. 평가 방식이 이미 정해진 회차의 미상인 채 진행은 409 로 거절되고 승인에는 영향이 없다
+STRATEGY = '/api/admin/bid-requests/{val:0:id}/win-strategy'
 RERUN = ANALYSIS + '/run'
 COMPETITOR = 'Beta Facility Services'
 NO_WEB = '웹 자료 미사용'
@@ -272,7 +274,7 @@ def refused(i, code, reason=None):
 ITEMS = [
 
 dict(id='IT-10-001', flow='제안서 자동 작성', kind='정상', title='공고 유형에 맞는 성공 제안서가 있는 입찰 건의 제안서를 AI 가 작성한다',
-     pre='관리자 계정, 사전 분석 COMPLETED 이고 industry_type 이 있으며 그 유형에 성공 제안서 1건 이상이 있는 공고의 입찰 건(ANALYZING, 고객 서류 접수 완료, 고객 서류 읽기가 끝나 읽음 서류가 있음, 입찰 분석의 관리자 결정이 Go), Aimbase 문서 생성 워크플로우가 도는 상태',
+     pre='관리자 계정, 사전 분석 COMPLETED 이고 industry_type 이 있으며 그 유형에 성공 제안서 1건 이상이 있는 공고의 입찰 건(ANALYZING, 고객 서류 접수 완료, 고객 서류 읽기가 끝나 읽음 서류가 있음, 입찰 분석의 관리자 결정이 Go, 수주 전략 승인됨), Aimbase 문서 생성 워크플로우가 도는 상태',
      steps='1. 관리자 화면 메뉴 [입찰 요청 관리] 에서 그 입찰 건 상세를 연다\n2. [상태 전환] 에서 GENERATING 을 골라 전환한다\n3. 생성이 끝날 때까지 기다린 뒤 화면을 새로고침한다\n4. 생성 문서의 [편집] 으로 본문을 연다',
      expect='1. 입찰 건 상태가 GENERATING 을 거쳐 REVIEW 가 되고 상태 이력에 GENERATING, REVIEW 두 줄이 더해진다\n'
             '2. 그 입찰 건에 입찰 문서(bid_documents) 행이 상태 DRAFT 로 생기고 현재 버전의 content_json 이 본문이 든 TipTap JSON 이다. 버전 1 은 설계 단계가 만든 빈 문서다\n'
@@ -301,7 +303,7 @@ dict(id='IT-10-001', flow='제안서 자동 작성', kind='정상', title='공�
      issue='T1-1 은 "고객이 필요 문서를 제출하면" 자동 작성이라 하고 T1-5 는 CR-141 뒤 ANALYZING 다음 상태로 관리자가 전환한다고 해 생성이 시작되는 때가 어긋난다. Aimbase 가 만드는 최종 Word, PDF 를 어디서 받는지 T3-2, T3-3 에 없다'),
 
 dict(id='IT-10-002', flow='제안서 자동 작성', kind='정상', title='미분류 공고의 입찰 건은 성공 제안서 자산 없이 제안서를 작성한다',
-     pre='관리자 계정, 사전 분석 COMPLETED 이고 industry_type 이 NULL 인 공고의 입찰 건(ANALYZING, 입찰 분석의 관리자 결정이 Go), Aimbase 문서 생성 워크플로우가 도는 상태',
+     pre='관리자 계정, 사전 분석 COMPLETED 이고 industry_type 이 NULL 인 공고의 입찰 건(ANALYZING, 입찰 분석의 관리자 결정이 Go, 수주 전략 승인됨), Aimbase 문서 생성 워크플로우가 도는 상태',
      steps='1. 관리자 화면 메뉴 [입찰 요청 관리] 에서 그 입찰 건 상세를 연다\n2. [상태 전환] 에서 GENERATING 을 골라 전환한다\n3. 생성이 끝날 때까지 기다린다',
      expect='1. 입찰 건 상태가 REVIEW 가 되고 입찰 문서 행이 상태 DRAFT 로 생긴다\n'
             '2. 문서 생성 워크플로우 입력의 successGuide 와 referenceSamples 가 비어 있다\n'
@@ -310,7 +312,7 @@ dict(id='IT-10-002', flow='제안서 자동 작성', kind='정상', title='미�
      req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High'),
 
 dict(id='IT-10-003', flow='제안서 자동 작성', kind='예외', title='사전 분석이 COMPLETED 가 아닌 공고의 입찰 건은 제안서를 작성하지 않는다',
-     pre='관리자 계정, 사전 분석이 FAILED 인 공고의 입찰 건(ANALYZING, 입찰 분석의 관리자 결정이 Go)',
+     pre='관리자 계정, 사전 분석이 FAILED 인 공고의 입찰 건(ANALYZING, 입찰 분석의 관리자 결정이 Go, 수주 전략 승인됨)',
      steps='1. 관리자 화면 메뉴 [입찰 요청 관리] 에서 그 입찰 건 상세를 연다\n2. [상태 전환] 에서 GENERATING 을 골라 전환한다\n3. 몇 분 기다린 뒤 그 입찰 건의 입찰 문서를 조회한다',
      expect='1. 그 입찰 건에 입찰 문서 행이 생기지 않는다\n'
             '2. 입찰 건 상태가 REVIEW 로 넘어가지 않는다',
@@ -402,7 +404,7 @@ dict(id='IT-10-013', flow='제안서 절 관리', kind='예외', title='잠긴 �
      req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='', pri='High'),
 
 dict(id='IT-10-014', flow='생성 완료 알림', kind='정상', title='제안서 생성이 끝나면 관리자에게 완료 메일이 간다',
-     pre='관리자 계정과 관리자 메일함, IT-10-001 과 같은 조건의 입찰 건(ANALYZING, 입찰 분석의 관리자 결정이 Go), Aimbase 문서 생성 워크플로우가 도는 상태',
+     pre='관리자 계정과 관리자 메일함, IT-10-001 과 같은 조건의 입찰 건(ANALYZING, 입찰 분석의 관리자 결정이 Go, 수주 전략 승인됨), Aimbase 문서 생성 워크플로우가 도는 상태',
      steps='1. 관리자 화면에서 그 입찰 건을 GENERATING 으로 전환하고 생성이 끝날 때까지 기다린다\n2. 관리자 메일함을 연다\n3. 메일의 바로가기 링크를 누른다',
      expect='1. 관리자 메일함에 문서 생성 완료 메일이 묶인 문서마다 1통씩 온다(문서가 둘이면 2통)\n'
             '2. 메일에 생성된 문서 유형과 그 입찰 건의 공고 제목이 있다\n'
@@ -710,12 +712,13 @@ dict(id='IT-10-044', flow='고객 서류 읽기', kind='정상', title='그림, 
      req=['BID-DOC-004'], fc=['BID-DOC-004'], screen='관리자 /bid-requests/{id}', pri='High'),
 
 dict(id='IT-10-045', flow='고객 서류 읽기', kind='예외', title='읽을 수 없는 형식은 읽지 않고 표시하며 문서 작성 중 전환을 막지 않는다',
-     pre='관리자 계정, 상태 DOCS_RECEIVED 입찰 건 1건(공고별 서류로 옛 워드 DOC 1개와 글자 층이 있는 PDF 1개를 올림), Aimbase 고객 서류 읽기와 입찰 분석 워크플로우가 도는 상태',
+     pre='관리자 계정, 상태 DOCS_RECEIVED 입찰 건 1건(공고별 서류로 옛 워드 DOC 1개와 글자 층이 있는 PDF 1개를 올림), Aimbase 고객 서류 읽기, 입찰 분석, 수주 전략 워크플로우가 도는 상태',
      steps='1. 그 입찰 건의 입찰 상세 관리에서 다음 상태 ANALYZING 으로 전환한다\n2. PDF 줄이 읽음이 될 때까지 기다린다\n'
-           '3. 입찰 분석 영역이 분석 완료가 될 때까지 기다린 뒤 관리자 결정에서 Go 를 선택하고 [저장] 을 누른다\n4. 다음 상태 GENERATING 으로 전환한다',
+           '3. 입찰 분석 영역이 분석 완료가 될 때까지 기다린 뒤 관리자 결정에서 Go 를 선택하고 [저장] 을 누른다\n'
+           '4. 수주 전략 영역이 작성 완료가 될 때까지 기다린 뒤 평가 방식이 미상이면 미상인 채 진행을 사유와 함께 저장하고 [승인] 을 누른다\n5. 다음 상태 GENERATING 으로 전환한다',
      expect='1. 2단계에서 DOC 줄의 상태가 "읽을 수 없는 형식" 이다\n'
             '2. document_readings 의 DOC 줄이 status UNSUPPORTED, read_as NONE 이다\n'
-            '3. 4단계 전환이 거부되지 않고 state 가 GENERATING 이 된다',
+            '3. 5단계 전환이 거부되지 않고 state 가 GENERATING 이 된다',
      judge=['가상', '서버', '서버'],
      req=['BID-DOC-004'], fc=['BID-DOC-004'], screen='관리자 /bid-requests/{id}', pri='Medium',
      probe={2: dict(steps=[('key', '10.b045_server2_bid'),
@@ -727,9 +730,14 @@ dict(id='IT-10-045', flow='고객 서류 읽기', kind='예외', title='읽을 �
                            ('poll', ADMIN, ANALYSIS, "x['status'] == 200 and x['body']['analysis'] is not None "
                                                      "and x['body']['analysis']['status'] != 'RUNNING' and not x['body']['readingInProgress']", 1800, 20),
                            ('api', ADMIN, 'POST', DECISION, {'decision': 'GO', 'note': None}),
+                           ('poll', ADMIN, STRATEGY, "x['status'] == 200 and x['body']['strategy'] is not None "
+                                                     "and x['body']['strategy']['status'] != 'RUNNING'", 1800, 20),
+                           ('api', ADMIN, 'POST', STRATEGY + '/method', {'choice': 'PROCEED_UNKNOWN', 'reason': 'IT-10-045 서버 판정'}),
+                           ('api', ADMIN, 'POST', STRATEGY + '/approve', {'note': None}),
                            ('api', ADMIN, 'POST', TRANSITION, {'toState': 'GENERATING', 'notes': 'IT-10-045 서버 판정'}),
                            ('sql', f"SELECT state FROM bid_requests WHERE id = {THIS_BID}")],
-                    check="r[1]['status'] == 200 and r[3]['status'] == 200 and r[4]['status'] == 200 and r[5][0]['state'] == 'GENERATING'")}),
+                    check="r[1]['status'] == 200 and r[3]['status'] == 200 and r[6]['status'] == 200 and r[7]['status'] == 200 "
+                          "and r[8][0]['state'] == 'GENERATING'")}),
 
 dict(id='IT-10-046', flow='고객 서류 읽기', kind='예외', title='고객 서류를 읽는 중이면 문서 작성 중으로 전환되지 않는다',
      pre='관리자 계정, 상태 ANALYZING 이고 후보 서류 한 줄이 READING 이며 상태가 바뀐 지 5분이 안 된 입찰 건(입찰 분석 회차가 없어 관리자 결정도 없음)',
@@ -749,7 +757,7 @@ dict(id='IT-10-046', flow='고객 서류 읽기', kind='예외', title='고객 �
                     check="r[2][0]['state'] == 'ANALYZING' and r[2][0]['hist'] == r[0][0]['hist']")}),
 
 dict(id='IT-10-047', flow='고객 서류 읽기', kind='예외', title='읽기가 워크플로우 대기 한도를 넘게 끝나지 않은 서류는 읽지 못함이 되어 전환을 막지 않는다',
-     pre='관리자 계정, 상태 ANALYZING 이고 후보 서류 한 줄이 READING 이며 status_at 이 워크플로우 대기 한도(설정 app.aimbase.polling 간격과 횟수, 10/25 상용 60분)보다 오래 전이고 입찰 분석의 관리자 결정이 Go 인 입찰 건',
+     pre='관리자 계정, 상태 ANALYZING 이고 후보 서류 한 줄이 READING 이며 status_at 이 워크플로우 대기 한도(설정 app.aimbase.polling 간격과 횟수, 10/25 상용 60분)보다 오래 전이고 입찰 분석의 관리자 결정이 Go 이고 수주 전략이 승인된 입찰 건',
      steps='1. 그 입찰 건의 입찰 상세 관리를 연다\n2. 다음 상태 GENERATING 으로 전환한다',
      expect='1. 1단계에서 그 줄의 상태가 "읽지 못함" 이고 사유 "읽기 시간 초과" 가 보인다\n'
             '2. 2단계 전환이 거부되지 않고 state 가 GENERATING 이 된다',
@@ -854,7 +862,7 @@ dict(id='IT-10-052', flow='절별 근거 서류', kind='정상', title='절 작�
                     check=f"len({mcp_json(2)}['sourceDocuments']) > 0 and {mcp_json(3)}['sourceDocuments'] == {mcp_json(2)}['sourceDocuments']")}),
 
 dict(id='IT-10-053', flow='절별 근거 서류', kind='정상', title='제안서 본문의 회사 사실은 근거 서류에서 오고 근거가 없으면 자리표시가 들어간다',
-     pre='관리자 계정, 고객 서류 읽기가 끝난 ANALYZING 입찰 건(실적 증명서는 읽음, 인력 서류는 내지 않음, 공고 평가 항목에 수행 실적과 인력이 있음, 입찰 분석의 관리자 결정이 Go), Aimbase 제안서 워크플로우가 도는 상태',
+     pre='관리자 계정, 고객 서류 읽기가 끝난 ANALYZING 입찰 건(실적 증명서는 읽음, 인력 서류는 내지 않음, 공고 평가 항목에 수행 실적과 인력이 있음, 입찰 분석의 관리자 결정이 Go, 수주 전략 승인됨), Aimbase 제안서 워크플로우가 도는 상태',
      steps='1. 그 입찰 건의 입찰 상세 관리에서 다음 상태 GENERATING 으로 전환한다\n2. 생성이 끝날 때까지 기다린다\n'
            '3. 그 제안서의 /documents/{documentId}/sections 에서 수행 실적 절과 인력 절을 차례로 고른다',
      expect='1. 수행 실적 절의 근거 서류에 실적 증명서가 걸려 있다\n'
@@ -1609,5 +1617,134 @@ dict(id='IT-10-094', flow='최소 단어 끄기', kind='정상', title='하한�
             '4. 3단계 요구에 답하지 않은 줄의 수가 기준선보다 늘지 않는다',
      judge=['단위', '서버', '합동', '합동'],
      req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='Medium'),
+
+dict(id='IT-10-095', flow='수주 전략', kind='정상', title='Go 결정을 저장하면 수주 전략이 작성되고 승인해야 문서 작성 중으로 전환된다',
+     pre='관리자 계정, 입찰 분석이 분석 완료이고 관리자 결정이 없는 ANALYZING 입찰 건(읽는 중인 서류 없음, 시험 고객 건), Aimbase 수주 전략 워크플로우가 도는 상태',
+     steps='1. 입찰 상세 관리의 입찰 분석 영역에서 Go 를 선택하고 [저장] 을 누른다\n2. 수주 전략 영역이 작성 완료가 될 때까지 기다린다\n'
+           '3. 관리자 토큰으로 GET /admin/bid-requests/{id}/win-strategy 를 부른다\n4. 승인하지 않은 채 POST /admin/bid-requests/{id}/transition 에 GENERATING 을 실어 부른다\n'
+           '5. 평가 방식이 미상이면 미상인 채 진행을 사유와 함께 저장한 뒤 [승인] 을 누르고 승인 창에서 확인을 누른다\n6. 다음 상태 GENERATING 으로 전환한다',
+     expect='1. 1단계 뒤 수주 전략 영역 머리가 "작성 중" 이다\n'
+            '2. 3단계 응답의 strategy.status 가 DONE 이고 evaluationMethod 가 LPTA, TRADEOFF, UNKNOWN 가운데 하나이다\n'
+            '3. 4단계 응답이 409 이고 코드가 WIN_STRATEGY_REQUIRED 이며 state 가 ANALYZING 그대로이다\n'
+            '4. 5단계 승인 창에 그 회차의 Hot Button, Winning Theme, 수행 약속, 조건 해소가 보인다\n'
+            '5. 5단계 뒤 영역 머리에 승인, 승인한 관리자, 승인 시각이 보인다\n'
+            '6. 6단계 전환이 거부되지 않고 state 가 GENERATING 이 된다',
+     judge=['가상', '서버', '서버', '가상', '가상', '서버'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010', 'BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High'),
+
+dict(id='IT-10-096', flow='수주 전략', kind='예외', title='No-Go 이거나 작성 중인 회차가 있으면 수주 전략 회차를 시작하지 않는다',
+     pre='관리자 계정, 입찰 분석이 분석 완료인 ANALYZING 입찰 건 A(관리자 결정 없음), 수주 전략 회차가 작성 중인 ANALYZING 입찰 건 B',
+     steps='1. A 의 관리자 결정을 No-Go 로 저장한다\n2. A 의 win_strategies 줄 수를 조회한다\n3. B 의 관리자 결정을 Go 로 다시 저장한다\n4. B 의 win_strategies 줄 수를 조회한다\n'
+           '5. 관리자 토큰으로 POST /admin/bid-requests/{id}/win-strategy/rerun 을 B 에 부른다',
+     expect='1. 2단계 A 의 줄 수가 0 이다\n'
+            '2. 4단계 B 의 줄 수가 3단계 전과 같다\n'
+            '3. 5단계 응답이 409 이고 코드가 WIN_STRATEGY_NOT_ALLOWED, 사유가 RUNNING 이다',
+     judge=['서버', '서버', '서버'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='관리자 /bid-requests/{id}', pri='High'),
+
+dict(id='IT-10-097', flow='수주 전략', kind='정상', title='평가 방식은 요소별 판정으로 서버가 계산하고 충돌 문구는 결과를 바꾸지 않는다',
+     pre='단위시험 환경',
+     steps='1. 가격 외 요소가 전부 적합 판정인 평가 저장 단위시험을 돌린다\n2. 가격 외 요소에 비교 평가가 하나 있는 단위시험을 돌린다\n'
+           '3. 가격 외 요소에 미상이 하나 있는 단위시험과 가격 요소만 있는 단위시험을 돌린다\n4. 전부 적합 판정이고 충돌 문구가 1개 있는 단위시험을 돌린다',
+     expect='1. 1단계 evaluation_method 가 LPTA 이다\n'
+            '2. 2단계 evaluation_method 가 TRADEOFF 이다\n'
+            '3. 3단계 두 경우 모두 evaluation_method 가 UNKNOWN 이다\n'
+            '4. 4단계 evaluation_method 가 LPTA 이고 충돌 문구 1개가 evaluation_json 에 남는다',
+     judge=['단위', '단위', '단위', '단위'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='', pri='High'),
+
+dict(id='IT-10-098', flow='수주 전략', kind='예외', title='평가 방식이 미상이면 승인이 막히고 선택이나 미상인 채 진행을 사유와 함께 기록해야 한다',
+     pre='관리자 계정, 수주 전략 회차가 작성 완료이고 평가 방식이 미상이며 조건이 없는 ANALYZING 입찰 건 1건',
+     steps='1. 그 입찰 건의 수주 전략 영역을 연다\n2. 사유를 비운 채 POST /admin/bid-requests/{id}/win-strategy/method 에 choice LPTA 를 실어 부른다\n'
+           '3. 승인 API 를 부른다\n4. 미상인 채 진행을 선택하고 사유를 기재해 저장한다\n5. win-strategy 를 조회한다\n'
+           '6. 다른 같은 조건 건에서 Tradeoff 를 선택하고 사유를 기재해 저장한 뒤 win-strategy 를 조회한다',
+     expect='1. 1단계 [승인] 이 비활성이고 "평가 방식을 선택하거나 미상인 채 진행을 표시하세요" 가 보이며 평가 방식 선택 폼이 있다\n'
+            '2. 2단계 응답이 400 이고 코드가 METHOD_REASON_REQUIRED 이다\n'
+            '3. 3단계 응답이 409 이고 코드가 WIN_STRATEGY_NOT_APPROVABLE, 사유가 METHOD_UNKNOWN 이다\n'
+            '4. 5단계 같은 회차의 methodChoice 가 PROCEED_UNKNOWN 이고 approvable 이 true 이다\n'
+            '5. 6단계 지금 회차가 신규 회차이고 status 가 RUNNING, methodChoice 가 TRADEOFF 이다',
+     judge=['가상', '서버', '서버', '서버', '서버'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='관리자 /bid-requests/{id}', pri='High'),
+
+dict(id='IT-10-099', flow='수주 전략', kind='정상', title='평가 방식 보완은 확인 창을 거쳐 보완 회차를 작성하고 앞 회차의 선택을 잇지 않는다',
+     pre='관리자 계정, 수주 전략 회차가 작성 완료이고 평가 방식이 미상이며 관리자 선택이 PROCEED_UNKNOWN 인 ANALYZING 입찰 건 1건, Aimbase 수주 전략 워크플로우가 도는 상태',
+     steps='1. 수주 전략 영역의 [평가 방식 보완] 을 누른다\n2. 확인 창에서 확인을 누른다\n3. 지금 회차를 win_strategies 에서 조회한다',
+     expect='1. 1단계 확인 창에 "공고 사실 전부와 공고 원문까지 다시 읽어 평가 방식을 판정합니다" 가 보인다\n'
+            '2. 2단계 뒤 영역 머리가 "작성 중" 이다\n'
+            '3. 3단계 지금 회차의 supplement 가 1 이고 method_choice 가 NULL 이다',
+     judge=['가상', '가상', '서버'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='관리자 /bid-requests/{id}', pri='Medium'),
+
+dict(id='IT-10-100', flow='수주 전략', kind='정상', title='다시 쓰기는 지시를 실은 신규 회차를 작성하고 앞 회차의 승인은 쓰이지 않는다',
+     pre='관리자 계정, 수주 전략이 승인되고 관리자 선택이 TRADEOFF 인 ANALYZING 입찰 건 1건, Aimbase 수주 전략 워크플로우가 도는 상태',
+     steps='1. 수주 전략 영역의 [다시 쓰기] 를 누르고 지시 "Hot Button 을 장비 확보 위주로" 를 입력해 확인한다\n2. 지금 회차를 win_strategies 에서 조회한다\n'
+           '3. 관리자 토큰으로 POST /admin/bid-requests/{id}/transition 에 GENERATING 을 실어 부른다\n4. 지시 칸에 2001자를 넣고 확인을 누른다',
+     expect='1. 1단계 뒤 영역 머리가 "작성 중" 이고 지시가 보인다\n'
+            '2. 2단계 지금 회차의 instruction 이 입력한 지시이고 method_choice 가 TRADEOFF, approved_at 이 NULL 이다\n'
+            '3. 3단계 응답이 409 이고 코드가 WIN_STRATEGY_REQUIRED 이다\n'
+            '4. 4단계 "2000자까지 입력할 수 있습니다" 가 보이고 회차가 늘지 않는다',
+     judge=['가상', '서버', '서버', '가상'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='관리자 /bid-requests/{id}', pri='Medium'),
+
+dict(id='IT-10-101', flow='수주 전략', kind='예외', title='수주 전략서 본문이 평가 방식 규칙에 어긋나면 저장을 거부한다',
+     pre='단위시험 환경',
+     steps='1. Tradeoff 회차에 Hot Button 2개인 본문으로 저장 단위시험을 돌린다\n2. 매트릭스에 없는 REQ ID 를 단 Hot Button 본문으로 저장 단위시험을 돌린다\n'
+           '3. Tradeoff 회차에 경쟁 분석이 빈 본문으로 저장 단위시험을 돌린다\n4. LPTA 회차에 적합 증빙이 빈 본문으로 저장 단위시험을 돌린다\n'
+           '5. 조건 해소의 조건 문구가 회차 입력 조건과 한 글자 다른 본문으로 저장 단위시험을 돌린다',
+     expect='1. 1단계 저장이 거부되고 회차의 strategy_json 이 NULL 그대로이다\n'
+            '2. 2단계 저장이 거부되고 오류에 그 REQ ID 가 있다\n'
+            '3. 3단계 저장이 거부된다\n'
+            '4. 4단계 저장이 거부된다\n'
+            '5. 5단계 저장이 거부되고 오류에 그 조건 문구가 있다',
+     judge=['단위', '단위', '단위', '단위', '단위'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='', pri='High'),
+
+dict(id='IT-10-102', flow='수주 전략', kind='예외', title='승인 뒤 관리자 결정을 다시 저장하면 그 승인으로는 문서 작성 중으로 전환되지 않는다',
+     pre='관리자 계정, 수주 전략이 승인된 ANALYZING 입찰 건 A, B(둘 다 시험 고객 건), Aimbase 수주 전략 워크플로우가 도는 상태',
+     steps='1. A 의 관리자 결정을 조건부 Go 로 다시 저장한다\n2. A 에 GENERATING 전환 API 를 부른다\n3. A 의 수주 전략 영역을 연다\n'
+           '4. B 의 관리자 결정을 No-Go 로 다시 저장한다\n5. B 에 GENERATING 전환 API 를 부른다\n6. B 의 win_strategies 줄 수를 조회한다',
+     expect='1. 2단계 응답이 409 이고 코드가 WIN_STRATEGY_REQUIRED 이다\n'
+            '2. 3단계 영역 머리가 "작성 중" 이고 승인이 보이지 않는다\n'
+            '3. 5단계 응답이 409 이고 코드가 BID_DECISION_REQUIRED 이다\n'
+            '4. 6단계 줄 수가 4단계 전과 같다',
+     judge=['서버', '가상', '서버', '서버'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010', 'BID-DOC-007'], screen='관리자 /bid-requests/{id}', pri='High'),
+
+dict(id='IT-10-103', flow='수주 전략', kind='예외', title='조건부 Go 의 조건이 해소되지 않으면 승인이 막히고 조건은 결정 조건과 메모에서 온다',
+     pre='관리자 계정, 결정 조건 2개가 있는 입찰 분석의 ANALYZING 입찰 건 1건, Aimbase 수주 전략 워크플로우가 도는 상태',
+     steps='1. 관리자 결정을 조건부 Go 로, 메모 "임대 장비 계약서 확보" 로 저장한다\n2. 지금 회차의 input_conditions_json 을 조회한다\n'
+           '3. 작성 완료 뒤 조건 해소에 미해소가 있으면 수주 전략 영역을 연다\n4. 그 상태에서 승인 API 를 부른다',
+     expect='1. 2단계 input_conditions_json 이 결정 조건 2개와 메모 1개, 모두 3개이다\n'
+            '2. 3단계 조건 해소 표의 조건 문구가 2단계 3개와 같고 미해소 줄에 미해소 꼬리표가 있다\n'
+            '3. 3단계 [승인] 이 비활성이고 "해소되지 않은 조건이 있습니다" 가 보인다\n'
+            '4. 4단계 응답이 409 이고 코드가 WIN_STRATEGY_NOT_APPROVABLE, 사유가 CONDITION_OPEN 이다',
+     judge=['서버', '가상', '가상', '서버'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010', 'BID-DOC-009'], screen='관리자 /bid-requests/{id}', pri='High'),
+
+dict(id='IT-10-104', flow='수주 전략', kind='정상', title='승인된 수주 전략이 목차 설계 입력에 실리고 절마다 Hot Button 이 배정된다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 관리자 계정, 수주 전략이 승인되고 GENERATING 으로 전환된 입찰 건 1건, 수주 전략 회차가 없는 GENERATING 입찰 건 1건',
+     steps='1. 승인된 건으로 get_proposal_design_input 을 부른다\n2. 회차가 없는 건으로 get_proposal_design_input 을 부른다\n3. 승인된 건의 문서 작성이 끝난 뒤 목차 설계의 절 목록을 연다',
+     expect='1. 1단계 응답의 winStrategy.method 가 그 회차의 따르는 평가 방식이고 hotButtons, winningTheme 이 승인된 회차 값과 같다\n'
+            '2. 2단계 응답의 winStrategy 가 null 이다\n'
+            '3. 3단계 평가받는 문서의 절마다 Hot Button 하나와 Discriminator 나 Why Us 하나가 배정되어 있다',
+     judge=['서버', '서버', '합동'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010', 'BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='High'),
+
+dict(id='IT-10-105', flow='수주 전략', kind='예외', title='수주 전략 워크플로우가 실패하면 작성 실패와 사유가 보이고 다시 쓰기를 할 수 있다',
+     pre='관리자 계정, 수주 전략 워크플로우가 실패하도록 만든 단위시험 환경, 작성 실패 회차가 있는 ANALYZING 입찰 건 1건',
+     steps='1. 워크플로우가 실패로 끝나는 단위시험을 돌린다\n2. 워크플로우가 완료로 끝났는데 회차가 작성 중인 단위시험을 돌린다\n3. 작성 실패 회차가 있는 건의 수주 전략 영역을 연다',
+     expect='1. 1단계 회차의 status 가 FAILED 이고 failure_reason 이 있다\n'
+            '2. 2단계 회차의 status 가 FAILED 이다\n'
+            '3. 3단계 영역 머리가 "작성 실패" 이고 사유와 [다시 쓰기] 가 보인다',
+     judge=['단위', '단위', '가상'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='관리자 /bid-requests/{id}', pri='Medium'),
+
+dict(id='IT-10-106', flow='수주 전략', kind='예외', title='고객 화면과 고객 API 에는 수주 전략이 보이지 않는다',
+     pre='시험 고객 계정, 수주 전략이 승인된 자기 입찰 건 1건',
+     steps='1. 고객 화면에서 그 입찰 건 상세를 연다\n2. 고객 토큰으로 GET /admin/bid-requests/{id}/win-strategy 를 부른다',
+     expect='1. 1단계 화면에 수주 전략, 평가 방식, Hot Button, Winning Theme 이 없다\n'
+            '2. 2단계 응답이 403 이다',
+     judge=['가상', '서버'],
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='고객 /proposals/{id}', pri='Medium'),
 
 ]
