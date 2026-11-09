@@ -1,6 +1,7 @@
 package com.biddingagency.domain.bid.service;
 
 import com.biddingagency.domain.analysis.service.BidAnalysisService;
+import com.biddingagency.domain.strategy.service.WinStrategyService;
 import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.bid.entity.StateTransition;
@@ -73,6 +74,9 @@ public class AIWorkflowService {
     // CR-170: 입찰 분석
     private final BidAnalysisService bidAnalysisService;
 
+    // CR-171: 수주 전략
+    private final WinStrategyService winStrategyService;
+
     // CR-180: 공고가 요구하는 문서 구성
     private final DocumentCompositionService documentCompositionService;
 
@@ -142,6 +146,27 @@ public class AIWorkflowService {
             log.error("[CR-170] 입찰 분석 워크플로우 실패: bidRequestId={}, analysis={}", bidRequestId, analysisId, e);
         }
         bidAnalysisService.closeUnfinished(analysisId);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // 수주 전략 (CR-171, Go 나 조건부 Go 결정과 다시 쓰기, 평가 방식 보완, 평가 방식 선택)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * 회차는 요청 트랜잭션에서 이미 작성 중이고, 그 트랜잭션이 저장된 뒤 불린다.
+     * 워크플로우가 실패하거나 전략서 없이 끝나면 회차만 작성 실패로 두고 입찰 건 상태는 건드리지 않는다.
+     */
+    @Async("llmTaskExecutor")
+    public void runWinStrategyAsync(UUID bidRequestId, UUID strategyId) {
+        Map<String, Object> input = Map.of(
+                "bidRequestId", bidRequestId.toString(),
+                "strategyId", strategyId.toString());
+        try {
+            llmPlatformClient.runWinStrategy(input, runId -> winStrategyService.recordRun(strategyId, runId));
+        } catch (Exception e) {
+            log.error("[CR-171] 수주 전략 워크플로우 실패: bidRequestId={}, strategy={}", bidRequestId, strategyId, e);
+        }
+        winStrategyService.closeUnfinished(strategyId);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

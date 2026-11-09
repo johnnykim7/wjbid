@@ -68,6 +68,7 @@ class BidAnalysisServiceTest {
     @Mock private MemberRepository memberRepository;
     @Mock private DocumentReadingService documentReadingService;
     @Mock private AIWorkflowService aiWorkflowService;
+    @Mock private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
     @Mock private SystemSettingService settingService;
 
     private final MovableClock clock = new MovableClock(Instant.parse("2026-10-25T03:00:00Z"));
@@ -81,7 +82,7 @@ class BidAnalysisServiceTest {
     @BeforeEach
     void setUp() {
         service = new BidAnalysisService(analysisRepository, bidRequestRepository, memberRepository,
-                documentReadingService, aiWorkflowService, settingService, objectMapper, clock, 5000, 360);
+                documentReadingService, aiWorkflowService, winStrategyService, settingService, objectMapper, clock, 5000, 360);
         bid = bidIn(BidRequestState.ANALYZING);
 
         lenient().when(analysisRepository.save(any(BidAnalysis.class))).thenAnswer(inv -> {

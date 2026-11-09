@@ -61,6 +61,7 @@ public class ProposalMcpTool {
     private final DocumentReadingService documentReadingService;
     private final com.biddingagency.domain.analysis.service.BidAnalysisService bidAnalysisService;
     private final com.biddingagency.domain.compliance.service.SubmissionCheckService submissionCheckService;
+    private final com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
     private final ObjectMapper objectMapper;
 
     // ─── 도구 정의 ────────────────────────────────────────────────────────
@@ -266,6 +267,8 @@ public class ProposalMcpTool {
         // BIZ-102: 정부 양식 문서는 양식 요구 항목마다 장을 짜고, 다른 문서는 양식을 담지 않는다
         result.put("formRequirements", documentType == DocumentType.GOVERNMENT_FORMS
                 ? complianceService.formRequirements(opp.getId()) : List.of());
+        // BIZ-121: 승인된 지금 수주 전략. 절마다 Hot Button 과 차별점, 적합 증빙을 배정하는 근거다
+        result.put("winStrategy", winStrategyService.approvedForDesign(bidRequest.getId()));
         return toJson(result);
     }
 

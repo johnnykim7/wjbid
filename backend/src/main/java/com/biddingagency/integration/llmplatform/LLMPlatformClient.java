@@ -69,6 +69,10 @@ public class LLMPlatformClient {
     @Value("${app.aimbase.workflows.bid-analysis:bid-analysis}")
     private String bidAnalysisWorkflowId;
 
+    // CR-171: 수주 전략. 판정과 전략서는 Aimbase 가 MCP save_win_strategy 로 저장한다.
+    @Value("${app.aimbase.workflows.win-strategy:win-strategy}")
+    private String winStrategyWorkflowId;
+
     // CR-022 (재구현): 공고 본문 영→한 번역. 결과는 MCP 콜백 없이 stepResults에서 직접 추출.
     @Value("${app.aimbase.workflows.opportunity-description-translation:translate-opportunity-description}")
     private String opportunityDescriptionTranslationWorkflowId;
@@ -278,6 +282,16 @@ public class LLMPlatformClient {
                                               java.util.function.Consumer<String> onRunStarted) {
         log.info("Aimbase: 입찰 분석 시작 bidRequestId={}, analysisId={}", input.get("bidRequestId"), input.get("analysisId"));
         return runWorkflowAndWait(bidAnalysisWorkflowId, input, onRunStarted);
+    }
+
+    /**
+     * CR-171 수주 전략: win-strategy 워크플로우 실행.
+     * 입력: bidRequestId, strategyId. onRunStarted 로 runId 를 회차에 남긴다.
+     */
+    public WorkflowRunResponse runWinStrategy(Map<String, Object> input,
+                                              java.util.function.Consumer<String> onRunStarted) {
+        log.info("Aimbase: 수주 전략 시작 bidRequestId={}, strategyId={}", input.get("bidRequestId"), input.get("strategyId"));
+        return runWorkflowAndWait(winStrategyWorkflowId, input, onRunStarted);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

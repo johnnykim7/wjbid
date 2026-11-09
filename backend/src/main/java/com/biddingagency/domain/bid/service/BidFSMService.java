@@ -3,6 +3,7 @@ package com.biddingagency.domain.bid.service;
 import com.biddingagency.domain.bid.CustomerTransitionNotAllowedException;
 import com.biddingagency.domain.bid.BidRequestNotFoundException;
 import com.biddingagency.domain.analysis.service.BidAnalysisService;
+import com.biddingagency.domain.strategy.service.WinStrategyService;
 import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.bid.repository.BidRequestRepository;
@@ -42,6 +43,7 @@ public class BidFSMService {
     private final BidDocumentService bidDocumentService;
     private final DocumentReadingService documentReadingService;
     private final BidAnalysisService bidAnalysisService;
+    private final WinStrategyService winStrategyService;
 
     public BidFSMService(BidRequestRepository bidRequestRepository,
                          @Lazy AIWorkflowService aiWorkflowService,
@@ -49,7 +51,8 @@ public class BidFSMService {
                          ComplianceService complianceService,
                          BidDocumentService bidDocumentService,
                          DocumentReadingService documentReadingService,
-                         BidAnalysisService bidAnalysisService) {
+                         BidAnalysisService bidAnalysisService,
+                         WinStrategyService winStrategyService) {
         this.bidRequestRepository = bidRequestRepository;
         this.aiWorkflowService = aiWorkflowService;
         this.eventPublisher = eventPublisher;
@@ -57,6 +60,7 @@ public class BidFSMService {
         this.bidDocumentService = bidDocumentService;
         this.documentReadingService = documentReadingService;
         this.bidAnalysisService = bidAnalysisService;
+        this.winStrategyService = winStrategyService;
     }
 
     // Valid state transitions map
@@ -173,9 +177,11 @@ public class BidFSMService {
 
         // BIZ-087 (CR-169): 고객 서류를 읽는 중이면 문서 작성 중으로 넘어가지 않는다
         // BIZ-092 (CR-170): 읽는 중이 아니면 지금 입찰 분석의 관리자 결정이 Go 나 조건부 Go 여야 한다. 읽는 중 가드를 먼저 본다
+        // BIZ-120 (CR-171): 결정 다음에 그 결정에 연결된 승인 수주 전략을 본다
         if (currentState == BidRequestState.ANALYZING && toState == BidRequestState.GENERATING) {
             documentReadingService.requireNoReadingInProgress(bidRequestId);
             bidAnalysisService.requireGoDecision(bidRequestId);
+            winStrategyService.requireApproved(bidRequestId);
         }
 
         // Execute transition

@@ -55,6 +55,8 @@ class BidFSMServiceTest {
     private DocumentReadingService documentReadingService;
     @Mock
     private BidAnalysisService bidAnalysisService;
+    @Mock
+    private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
 
     @InjectMocks
     private BidFSMService fsmService;
@@ -601,5 +603,36 @@ class BidFSMServiceTest {
         assertThatThrownBy(() -> fsmService.transition(bidRequestId, BidRequestState.GENERATING, UUID.randomUUID(), "admin", ""))
                 .isInstanceOf(DocumentReadingException.class);
         then(bidAnalysisService).should(never()).requireGoDecision(any());
+    }
+
+    // TC-DOC-355: 결정이 Go 여도 승인된 수주 전략이 없으면 문서 작성 중으로 넘어가지 않는다 (CR-171, BIZ-120)
+    @Test
+    @DisplayName("TC-DOC-355 전이가드_승인없음_409")
+    void 전이가드_승인없음_409() {
+        UUID bidRequestId = UUID.randomUUID();
+        BidRequest bidRequest = bidIn(bidRequestId, BidRequestState.ANALYZING);
+        willThrow(com.biddingagency.domain.strategy.WinStrategyException.required())
+                .given(winStrategyService).requireApproved(bidRequestId);
+
+        assertThatThrownBy(() -> fsmService.transition(bidRequestId, BidRequestState.GENERATING, UUID.randomUUID(), "admin", ""))
+                .isInstanceOfSatisfying(com.biddingagency.domain.strategy.WinStrategyException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("WIN_STRATEGY_REQUIRED"));
+        assertThat(bidRequest.getState()).isEqualTo(BidRequestState.ANALYZING);
+    }
+
+    // TC-DOC-356: 지금 결정에 연결된 승인 전략이 있으면 결정 가드 다음에 전략 가드를 보고 넘어간다 (CR-171, BIZ-120)
+    @Test
+    @DisplayName("TC-DOC-356 전이가드_승인전략_GENERATING")
+    void 전이가드_승인전략_GENERATING() {
+        UUID bidRequestId = UUID.randomUUID();
+        BidRequest bidRequest = bidIn(bidRequestId, BidRequestState.ANALYZING);
+        given(bidRequestRepository.save(any(BidRequest.class))).willAnswer(inv -> inv.getArgument(0));
+
+        fsmService.transition(bidRequestId, BidRequestState.GENERATING, UUID.randomUUID(), "admin", "");
+
+        InOrder order = inOrder(bidAnalysisService, winStrategyService);
+        order.verify(bidAnalysisService).requireGoDecision(bidRequestId);
+        order.verify(winStrategyService).requireApproved(bidRequestId);
+        assertThat(bidRequest.getState()).isEqualTo(BidRequestState.GENERATING);
     }
 }

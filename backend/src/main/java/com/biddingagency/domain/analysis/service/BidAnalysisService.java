@@ -18,6 +18,7 @@ import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.domain.setting.entity.SettingKey;
 import com.biddingagency.domain.setting.service.SystemSettingService;
+import com.biddingagency.domain.strategy.service.WinStrategyService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +62,7 @@ public class BidAnalysisService {
     private final MemberRepository memberRepository;
     private final DocumentReadingService documentReadingService;
     private final AIWorkflowService aiWorkflowService;
+    private final WinStrategyService winStrategyService;
     private final SystemSettingService settingService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -72,6 +74,7 @@ public class BidAnalysisService {
                               MemberRepository memberRepository,
                               DocumentReadingService documentReadingService,
                               @Lazy AIWorkflowService aiWorkflowService,
+                              @Lazy WinStrategyService winStrategyService,
                               SystemSettingService settingService,
                               ObjectMapper objectMapper,
                               Clock clock,
@@ -82,6 +85,7 @@ public class BidAnalysisService {
         this.memberRepository = memberRepository;
         this.documentReadingService = documentReadingService;
         this.aiWorkflowService = aiWorkflowService;
+        this.winStrategyService = winStrategyService;
         this.settingService = settingService;
         this.objectMapper = objectMapper;
         this.clock = clock;
@@ -138,6 +142,7 @@ public class BidAnalysisService {
         }
         current.decide(decision, trimmed, adminId, now);
         log.info("[CR-170] 관리자 결정: bidRequest={}, analysis={}, decision={}", bidRequestId, current.getId(), decision);
+        winStrategyService.startForDecision(bidRequestId, current, adminId);
         return new Overview(toDto(current), documentReadingService.hasReadingInProgress(bidRequestId));
     }
 
@@ -339,7 +344,8 @@ public class BidAnalysisService {
                 person(a.getStartedBy()));
     }
 
-    private Person person(UUID memberId) {
+    /** 화면에 보일 사람. 수주 전략 응답도 같은 꼴로 쓴다 (CR-171) */
+    public Person person(UUID memberId) {
         if (memberId == null) return null;
         return memberRepository.findById(memberId)
                 .map(m -> new Person(m.getId(), displayName(m)))

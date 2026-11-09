@@ -26,6 +26,7 @@ public class McpDispatcher {
     private final ProposalMcpTool proposalMcpTool;
     private final DocumentReadingMcpTool documentReadingMcpTool;
     private final BidAnalysisMcpTool bidAnalysisMcpTool;
+    private final WinStrategyMcpTool winStrategyMcpTool;
 
     /** 전체 도구 정의 목록 */
     private static final List<Map<String, Object>> ALL_TOOLS = Stream.of(
@@ -37,7 +38,8 @@ public class McpDispatcher {
         PatternGuideMcpTool.TOOL_DEFINITIONS,
         ProposalMcpTool.TOOL_DEFINITIONS,
         DocumentReadingMcpTool.TOOL_DEFINITIONS,
-        BidAnalysisMcpTool.TOOL_DEFINITIONS
+        BidAnalysisMcpTool.TOOL_DEFINITIONS,
+        WinStrategyMcpTool.TOOL_DEFINITIONS
     ).flatMap(Collection::stream).toList();
 
     /**
@@ -135,6 +137,9 @@ public class McpDispatcher {
             case "get_bid_analysis_input"      -> bidAnalysisMcpTool.getBidAnalysisInput(args);
             case "search_award_history"        -> bidAnalysisMcpTool.searchAwardHistory(args);
             case "save_bid_analysis"           -> bidAnalysisMcpTool.saveBidAnalysis(args);
+            // CR-171: 수주 전략
+            case "get_win_strategy_input"      -> winStrategyMcpTool.getWinStrategyInput(args);
+            case "save_win_strategy"           -> winStrategyMcpTool.saveWinStrategy(args);
             default -> throw new IllegalArgumentException("알 수 없는 도구: " + toolName);
         };
     }

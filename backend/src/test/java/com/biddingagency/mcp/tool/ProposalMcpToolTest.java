@@ -79,6 +79,7 @@ class ProposalMcpToolTest {
     @Mock private DocumentReadingService documentReadingService;
     @Mock private com.biddingagency.domain.analysis.service.BidAnalysisService bidAnalysisService;
     @Mock private com.biddingagency.domain.compliance.service.SubmissionCheckService submissionCheckService;
+    @Mock private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ComplianceFixture f = new ComplianceFixture();
@@ -94,7 +95,7 @@ class ProposalMcpToolTest {
                 Clock.systemDefaultZone());
         tool = new ProposalMcpTool(bidRequestService, bidDocumentService, noticeRepository, proposalService,
                 referenceSampleService, verificationLogService, complianceService, compositionService, documentReadingService,
-                bidAnalysisService, submissionCheckService, objectMapper);
+                bidAnalysisService, submissionCheckService, winStrategyService, objectMapper);
         lenient().when(bidAnalysisService.decisionConditions(any())).thenReturn(
                 new com.biddingagency.domain.analysis.service.BidAnalysisService.DecisionConditions(null, List.of()));
         req1 = f.shallPlatform("REQ-001", ComplianceFixture.QC);
@@ -593,5 +594,30 @@ class ProposalMcpToolTest {
         org.assertj.core.api.Assertions.assertThat(objectMapper.readTree(
                 tool.getSectionContext(Map.of("sectionId", section.getId().toString()))).get("decisionConditions").size())
                 .isZero();
+    }
+
+    // TC-DOC-357: 승인된 지금 수주 전략을 목차 설계 입력에 싣는다 (CR-171, BIZ-121)
+    @Test
+    @DisplayName("TC-DOC-357 목차설계입력_승인전략_winStrategy실림")
+    void 목차설계입력_승인전략_winStrategy실림() throws Exception {
+        Map<String, Object> approved = new java.util.LinkedHashMap<>();
+        approved.put("method", "LPTA");
+        approved.put("hotButtons", List.of(Map.of("id", "HB-1", "title", "적시 납품", "reqIds", List.of("REQ-001"))));
+        given(winStrategyService.approvedForDesign(f.bidRequest.getId())).willReturn(approved);
+
+        JsonNode input = designInput(f.document);
+
+        assertThat(input.get("winStrategy").get("hotButtons")).isEqualTo(objectMapper.valueToTree(approved.get("hotButtons")));
+    }
+
+    // TC-DOC-358: 승인된 지금 전략이 없으면 winStrategy 는 null 이다 (CR-171, BIZ-121)
+    @Test
+    @DisplayName("TC-DOC-358 목차설계입력_미승인_null")
+    void 목차설계입력_미승인_null() throws Exception {
+        given(winStrategyService.approvedForDesign(f.bidRequest.getId())).willReturn(null);
+
+        JsonNode input = designInput(f.document);
+
+        assertThat(input.get("winStrategy").isNull()).isTrue();
     }
 }

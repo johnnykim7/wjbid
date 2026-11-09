@@ -46,6 +46,8 @@ class McpServerControllerTest {
     private DocumentReadingMcpTool documentReadingMcpTool;
     @Mock
     private BidAnalysisMcpTool bidAnalysisMcpTool;
+    @Mock
+    private com.biddingagency.mcp.tool.WinStrategyMcpTool winStrategyMcpTool;
 
     private McpServerController mcpServerController;
 
@@ -54,7 +56,8 @@ class McpServerControllerTest {
         McpDispatcher dispatcher = new McpDispatcher(
             opportunityMcpTool, documentMcpTool,
             documentTemplateMcpTool, stateMcpTool, opportunityAnalysisMcpTool,
-            patternGuideMcpTool, proposalMcpTool, documentReadingMcpTool, bidAnalysisMcpTool);
+            patternGuideMcpTool, proposalMcpTool, documentReadingMcpTool, bidAnalysisMcpTool,
+            winStrategyMcpTool);
         mcpServerController = new McpServerController(dispatcher);
     }
 

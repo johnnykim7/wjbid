@@ -107,7 +107,8 @@ public class BidAnalysisInputService {
         return result;
     }
 
-    private Map<String, Object> meta(Opportunity opp) {
+    /** 공고 메타. 수주 전략 입력도 같은 칸을 쓴다 (CR-171) */
+    public static Map<String, Object> meta(Opportunity opp) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("opportunityId", opp.getId().toString());
         m.put("solicitationNumber", opp.getSolicitationNumber());
@@ -180,7 +181,7 @@ public class BidAnalysisInputService {
     }
 
     /** 회원 칸. 연락처는 분석에 쓰지 않아 싣지 않는다 */
-    private static Map<String, Object> company(Member member) {
+    public static Map<String, Object> company(Member member) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("companyName", member.getCompanyName());
         m.put("businessRegistrationNumber", member.getBusinessRegistrationNumber());
@@ -191,7 +192,7 @@ public class BidAnalysisInputService {
     }
 
     /** 고객이 스스로 답한 것이다. 판정이 아니다(BIZ-032) */
-    private List<Map<String, Object>> eligibilityAnswers(Member member, Notice notice) {
+    public List<Map<String, Object>> eligibilityAnswers(Member member, Notice notice) {
         if (notice == null) return List.of();
         List<Map<String, Object>> out = new ArrayList<>();
         for (EligibilityAnswer a : eligibilityAnswerRepository.findByMemberIdAndNoticeId(member.getId(), notice.getId())) {
@@ -235,7 +236,7 @@ public class BidAnalysisInputService {
         return m;
     }
 
-    private static String opportunityText(Opportunity opp) {
+    public static String opportunityText(Opportunity opp) {
         StringBuilder sb = new StringBuilder();
         sb.append("공고 제목: ").append(opp.getTitle()).append("\n");
         if (opp.getOrganizationName() != null) sb.append("기관: ").append(opp.getOrganizationName()).append("\n");

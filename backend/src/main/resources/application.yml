@@ -209,6 +209,7 @@ app:
       # CR-169: 고객 서류 읽기
       client-document-read: ${AIMBASE_WF_CLIENT_DOCUMENT_READ:client-document-read}
       bid-analysis: ${AIMBASE_WF_BID_ANALYSIS:bid-analysis}  # CR-170
+      win-strategy: ${AIMBASE_WF_WIN_STRATEGY:win-strategy}  # CR-171
       # CR-022 (재구현): 공고 본문 영→한 번역
       opportunity-description-translation: ${AIMBASE_WF_OPP_DESC_TRANSLATION:translate-opportunity-description}
       # CR-022 (재구현): 공고 제목 영→한 번역
