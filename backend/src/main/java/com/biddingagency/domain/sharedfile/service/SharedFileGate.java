@@ -42,6 +42,14 @@ public class SharedFileGate {
         SharedFile file = fileRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new SharedFileException(SharedFileError.NOT_FOUND));
         LocalDateTime now = LocalDateTime.now(clock);
+        if (!file.isSecret()) {
+            log(file, SharedFileLog.Action.DOWNLOAD, member, clientIp, now);
+            return new Verdict(Outcome.GRANTED, file, null, 0, 0);
+        }
+        // 화면이 빈 칸을 보내는 것은 잘못 친 것이 아니므로 틀림으로 세지 않는다
+        if (password == null || password.isBlank()) {
+            throw new SharedFileException(SharedFileError.PASSWORD_REQUIRED);
+        }
         if (file.isLocked(now)) {
             log(file, SharedFileLog.Action.LOCKED, member, clientIp, now);
             return locked(file, now);

@@ -5,8 +5,6 @@ import com.biddingagency.dto.SharedFileResponses;
 import com.biddingagency.security.CustomUserDetails;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -41,7 +39,8 @@ public class SharedFileAdminController {
 
     private final SharedFileService sharedFileService;
 
-    public record DownloadRequest(@NotBlank String password) {
+    // 일반자료는 비밀번호 없이 받으므로 본문이 비어도 된다. 비밀자료의 빈 비밀번호는 서비스가 거절한다 (CR-199)
+    public record DownloadRequest(String password) {
     }
 
     @GetMapping
@@ -54,30 +53,31 @@ public class SharedFileAdminController {
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<SharedFileResponses.Uploaded> upload(@RequestPart("file") MultipartFile file,
+                                                               @RequestParam(defaultValue = "false") boolean secret,
                                                                @AuthenticationPrincipal CustomUserDetails user,
                                                                HttpServletRequest request) {
         // 응답에 파일 비밀번호가 실려 브라우저나 중간 서버가 담아 두지 않게 한다
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
-                .body(sharedFileService.upload(file, user.getMember(), clientIp(request)));
+                .body(sharedFileService.upload(file, secret, user.getMember(), clientIp(request)));
     }
 
     // StreamingResponseBody 는 비동기 재진입 때 JWT 필터를 다시 타지 않아 인증이 풀리므로 응답에 직접 쓴다
     @PostMapping("/{id}/download")
     public void download(@PathVariable UUID id,
-                         @Valid @RequestBody DownloadRequest body,
+                         @RequestBody(required = false) DownloadRequest body,
                          @AuthenticationPrincipal CustomUserDetails user,
                          HttpServletRequest request,
                          HttpServletResponse response) throws IOException {
         SharedFileService.Download download =
-                sharedFileService.authorizeDownload(id, body.password(), user.getMember(), clientIp(request));
+                sharedFileService.authorizeDownload(id, body == null ? null : body.password(), user.getMember(), clientIp(request));
         response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
         response.setContentLengthLong(download.sizeBytes());
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
                 ContentDisposition.attachment().filename(download.fileName(), StandardCharsets.UTF_8).build().toString());
         try {
-            sharedFileService.writeDecrypted(download, response.getOutputStream());
+            sharedFileService.writeContent(download, response.getOutputStream());
         } catch (RuntimeException | IOException e) {
             if (!response.isCommitted()) {
                 response.reset();

@@ -30,10 +30,14 @@ public class SharedFile extends BaseEntity {
     @Column(name = "storage_path", nullable = false, length = 500)
     private String storagePath;
 
-    @Column(name = "key_salt", nullable = false, columnDefinition = "BINARY(16)")
+    /** 비밀자료만 암호화하고 비밀번호를 묻는다. 일반자료는 아래 두 칸이 비어 있다 (CR-199) */
+    @Column(name = "secret", nullable = false)
+    private boolean secret;
+
+    @Column(name = "key_salt", columnDefinition = "BINARY(16)")
     private byte[] keySalt;
 
-    @Column(name = "password_check", nullable = false, columnDefinition = "BINARY(32)")
+    @Column(name = "password_check", columnDefinition = "BINARY(32)")
     private byte[] passwordCheck;
 
     @Column(name = "uploaded_by_id", nullable = false, columnDefinition = "BINARY(16)")

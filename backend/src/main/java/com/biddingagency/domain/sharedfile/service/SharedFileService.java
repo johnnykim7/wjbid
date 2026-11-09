@@ -35,7 +35,8 @@ public class SharedFileService {
 
     private static final String STORAGE_PREFIX = "shared-files";
     // 저장 경로에 원래 파일 이름이 드러나지 않도록 모든 파일을 같은 이름으로 넘긴다
-    private static final String STORED_NAME = "data.enc";
+    private static final String ENCRYPTED_NAME = "data.enc";
+    private static final String PLAIN_NAME = "data.bin";
     private static final String MAIL_TEMPLATE = "BID_SHARED_FILE_PASSWORD";
     private static final int MAX_NAME_LENGTH = 255;
     private static final int MAX_KEYWORD_LENGTH = 100;
@@ -53,30 +54,28 @@ public class SharedFileService {
     public record Download(String fileName, long sizeBytes, String storagePath, byte[] key) {
     }
 
-    public SharedFileResponses.Uploaded upload(MultipartFile file, Member uploader, String clientIp) {
+    public SharedFileResponses.Uploaded upload(MultipartFile file, boolean secret, Member uploader, String clientIp) {
         String fileName = cleanName(file.getOriginalFilename());
         validate(file, fileName);
+        SharedFile.SharedFileBuilder row = SharedFile.builder()
+                .fileName(fileName)
+                .sizeBytes(file.getSize())
+                .secret(secret)
+                .uploadedById(uploader.getId())
+                .uploadedByEmail(uploader.getEmail());
+
+        if (!secret) {
+            SharedFile saved = saveRow(row, store(file, PLAIN_NAME, plain -> plain));
+            gate.log(saved, SharedFileLog.Action.UPLOAD, uploader, clientIp, LocalDateTime.now(clock));
+            return new SharedFileResponses.Uploaded(saved.getId(), saved.getFileName(), false, saved.getSizeBytes(),
+                    saved.getCreatedAt(), null, null);
+        }
 
         String password = crypto.newPassword(policy.passwordLength());
         byte[] salt = crypto.newSalt();
         SharedFileCrypto.Keys keys = crypto.derive(password, salt);
-        String storagePath = storeEncrypted(file, keys.encryptionKey());
-
-        SharedFile saved;
-        try {
-            saved = fileRepository.save(SharedFile.builder()
-                    .fileName(fileName)
-                    .sizeBytes(file.getSize())
-                    .storagePath(storagePath)
-                    .keySalt(salt)
-                    .passwordCheck(keys.passwordCheck())
-                    .uploadedById(uploader.getId())
-                    .uploadedByEmail(uploader.getEmail())
-                    .build());
-        } catch (RuntimeException e) {
-            storageService.delete(storagePath);
-            throw e;
-        }
+        String storagePath = store(file, ENCRYPTED_NAME, plain -> crypto.encrypting(plain, keys.encryptionKey()));
+        SharedFile saved = saveRow(row.keySalt(salt).passwordCheck(keys.passwordCheck()), storagePath);
 
         if (!mailPassword(uploader.getEmail(), fileName, password)) {
             fileRepository.delete(saved);
@@ -85,7 +84,7 @@ public class SharedFileService {
         }
 
         gate.log(saved, SharedFileLog.Action.UPLOAD, uploader, clientIp, LocalDateTime.now(clock));
-        return new SharedFileResponses.Uploaded(saved.getId(), saved.getFileName(), saved.getSizeBytes(),
+        return new SharedFileResponses.Uploaded(saved.getId(), saved.getFileName(), true, saved.getSizeBytes(),
                 saved.getCreatedAt(), maskEmail(uploader.getEmail()), password);
     }
 
@@ -115,9 +114,14 @@ public class SharedFileService {
         }
     }
 
-    public void writeDecrypted(Download download, OutputStream out) throws IOException {
-        try (InputStream cipher = storageService.open(download.storagePath())) {
-            crypto.decrypt(cipher, out, download.key());
+    /** 비밀자료는 풀어서, 일반자료(key 가 없음)는 저장된 그대로 쓴다. */
+    public void writeContent(Download download, OutputStream out) throws IOException {
+        try (InputStream stored = storageService.open(download.storagePath())) {
+            if (download.key() == null) {
+                stored.transferTo(out);
+            } else {
+                crypto.decrypt(stored, out, download.key());
+            }
         }
     }
 
@@ -154,12 +158,25 @@ public class SharedFileService {
         }
     }
 
-    private String storeEncrypted(MultipartFile file, byte[] key) {
+    private interface StreamTransform {
+        InputStream apply(InputStream plain) throws IOException;
+    }
+
+    private String store(MultipartFile file, String storedName, StreamTransform transform) {
         try (InputStream plain = file.getInputStream();
-             InputStream encrypted = crypto.encrypting(plain, key)) {
-            return storageService.store(STORAGE_PREFIX, STORED_NAME, encrypted);
+             InputStream content = transform.apply(plain)) {
+            return storageService.store(STORAGE_PREFIX, storedName, content);
         } catch (IOException e) {
             throw new UncheckedIOException("자료실 파일 저장 실패", e);
+        }
+    }
+
+    private SharedFile saveRow(SharedFile.SharedFileBuilder row, String storagePath) {
+        try {
+            return fileRepository.save(row.storagePath(storagePath).build());
+        } catch (RuntimeException e) {
+            storageService.delete(storagePath);
+            throw e;
         }
     }
 

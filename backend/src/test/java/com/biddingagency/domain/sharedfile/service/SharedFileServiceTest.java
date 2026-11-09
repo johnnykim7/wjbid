@@ -139,7 +139,7 @@ class SharedFileServiceTest {
     }
 
     private SharedFileResponses.Uploaded upload(String name) {
-        return service.upload(sample(name), alice, IP);
+        return service.upload(sample(name), true, alice, IP);
     }
 
     private String lastPassword() {
@@ -149,12 +149,12 @@ class SharedFileServiceTest {
     private byte[] download(SharedFileService target, UUID id, String password) throws IOException {
         SharedFileService.Download granted = target.authorizeDownload(id, password, bob, IP);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        target.writeDecrypted(granted, out);
+        target.writeContent(granted, out);
         return out.toByteArray();
     }
 
     private SharedFileException failingUpload(MultipartFile file) {
-        return catchThrowableOfType(() -> service.upload(file, alice, IP), SharedFileException.class);
+        return catchThrowableOfType(() -> service.upload(file, true, alice, IP), SharedFileException.class);
     }
 
     private SharedFileException failingDownload(UUID id, String password) {
@@ -273,7 +273,7 @@ class SharedFileServiceTest {
     @DisplayName("TC-SHARE-011")
     void 받기_맞는비밀번호_원본과같음() throws IOException {
         byte[] original = randomBytes(2 * 1024 * 1024 + 123);
-        UUID id = service.upload(fileOf("a.zip", original), alice, IP).id();
+        UUID id = service.upload(fileOf("a.zip", original), true, alice, IP).id();
 
         assertThat(download(service, id, lastPassword())).isEqualTo(original);
         assertThat(actions()).contains(SharedFileLog.Action.DOWNLOAD);
@@ -283,7 +283,7 @@ class SharedFileServiceTest {
     @DisplayName("한 조각에 꼭 맞는 파일도 원본으로 돌아온다")
     void 받기_조각크기와같은파일_원본과같음() throws IOException {
         byte[] original = randomBytes(SharedFileCrypto.CHUNK_BYTES * 2);
-        UUID id = service.upload(fileOf("a.zip", original), alice, IP).id();
+        UUID id = service.upload(fileOf("a.zip", original), true, alice, IP).id();
 
         assertThat(download(service, id, lastPassword())).isEqualTo(original);
     }
@@ -366,7 +366,7 @@ class SharedFileServiceTest {
         SharedFileService.Download granted = service.authorizeDownload(id, lastPassword(), bob, IP);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 
-        SharedFileException failure = catchThrowableOfType(() -> service.writeDecrypted(granted, out), SharedFileException.class);
+        SharedFileException failure = catchThrowableOfType(() -> service.writeContent(granted, out), SharedFileException.class);
 
         assertThat(failure.getError()).isEqualTo(SharedFileError.CORRUPT);
         assertThat(out.size()).isZero();
@@ -375,7 +375,7 @@ class SharedFileServiceTest {
     @Test
     @DisplayName("TC-SHARE-019")
     void 받기_저장파일잘림_실패() {
-        UUID id = service.upload(fileOf("a.zip", randomBytes(2 * 1024 * 1024 + 123)), alice, IP).id();
+        UUID id = service.upload(fileOf("a.zip", randomBytes(2 * 1024 * 1024 + 123)), true, alice, IP).id();
         String path = rows.get(id).getStoragePath();
         storage.files.put(path, Arrays.copyOf(storage.files.get(path), CHUNK_WITH_TAG * 2));
 
@@ -386,7 +386,7 @@ class SharedFileServiceTest {
     @DisplayName("TC-SHARE-020")
     void 목록_관리자전부_mine구분() {
         upload("mine.pdf");
-        service.upload(sample("other.pdf"), bob, IP);
+        service.upload(sample("other.pdf"), true, bob, IP);
 
         SharedFileResponses.ListView view = service.list(0, 20, null, alice);
 
@@ -476,6 +476,73 @@ class SharedFileServiceTest {
         service.logs(0, 20, "alice@");
 
         verify(logRepository).search(eq("%alice@%"), any(Pageable.class));
+    }
+
+    private SharedFileResponses.Uploaded uploadGeneral(MultipartFile file) {
+        return service.upload(file, false, alice, IP);
+    }
+
+    @Test
+    @DisplayName("TC-SHARE-029")
+    void 올리기_일반자료_원본그대로_메일없음() {
+        byte[] original = KNOWN_TEXT.getBytes(StandardCharsets.UTF_8);
+
+        SharedFileResponses.Uploaded response = uploadGeneral(fileOf("a.pdf", original));
+
+        SharedFile row = rows.get(response.id());
+        assertThat(storage.files.get(row.getStoragePath())).isEqualTo(original);
+        assertThat(mailedPasswords).isEmpty();
+        assertThat(response).extracting(SharedFileResponses.Uploaded::secret, SharedFileResponses.Uploaded::mailedTo,
+                SharedFileResponses.Uploaded::password).containsExactly(false, null, null);
+        assertThat(row.getKeySalt()).isNull();
+        assertThat(row.getPasswordCheck()).isNull();
+    }
+
+    @Test
+    @DisplayName("TC-SHARE-030")
+    void 받기_일반자료_비밀번호없이_원본과같음() throws IOException {
+        byte[] original = randomBytes(2 * 1024 * 1024 + 123);
+        UUID id = uploadGeneral(fileOf("a.zip", original)).id();
+
+        assertThat(download(service, id, null)).isEqualTo(original);
+        assertThat(actions()).containsExactly(SharedFileLog.Action.UPLOAD, SharedFileLog.Action.DOWNLOAD);
+    }
+
+    @Test
+    @DisplayName("TC-SHARE-031")
+    void 받기_일반자료_틀림과잠금없음() throws IOException {
+        limitAttemptsTo(1);
+        UUID id = uploadGeneral(sample("a.pdf")).id();
+
+        download(service, id, "WRONG");
+        download(service, id, "WRONG");
+
+        assertThat(rows.get(id).getFailedAttempts()).isZero();
+        assertThat(actions()).doesNotContain(SharedFileLog.Action.WRONG_PASSWORD, SharedFileLog.Action.LOCKED);
+    }
+
+    @ParameterizedTest(name = "TC-SHARE-032 [{0}]")
+    @ValueSource(strings = {"", "   "})
+    void 받기_비밀자료_비밀번호없음_거절횟수안셈(String blank) {
+        UUID id = upload("a.pdf").id();
+        int logsBefore = logs.size();
+
+        assertThat(failingDownload(id, blank).getError()).isEqualTo(SharedFileError.PASSWORD_REQUIRED);
+        assertThat(failingDownload(id, null).getError()).isEqualTo(SharedFileError.PASSWORD_REQUIRED);
+        assertThat(rows.get(id).getFailedAttempts()).isZero();
+        assertThat(logs).hasSize(logsBefore);
+    }
+
+    @Test
+    @DisplayName("TC-SHARE-033")
+    void 목록_비밀자료구분_표시() {
+        upload("secret.pdf");
+        uploadGeneral(sample("general.pdf"));
+
+        assertThat(service.list(0, 20, null, alice).files())
+                .extracting(SharedFileResponses.Item::fileName, SharedFileResponses.Item::secret)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("secret.pdf", true),
+                        org.assertj.core.groups.Tuple.tuple("general.pdf", false));
     }
 
     private static final class FakeStorage implements StorageService {

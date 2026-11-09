@@ -1,6 +1,7 @@
 /**
  * CR-196: 자료실 (T3-3 「자료실」, T3-4 「CR-196: 자료실」).
  * CR-198: 서버는 비밀번호를 남기지 않아 올리기 응답에 한 번만 온다. 안내를 닫으면 화면에서도 지운다.
+ * CR-199: 비밀자료만 비밀번호를 건다. 일반자료가 초기값이고, 비밀자료를 잇달아 올리다 실수하지 않게 올린 뒤에도 고른 구분을 그대로 둔다.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, Download, Info, Search, Trash2, Upload } from 'lucide-react'
@@ -22,6 +23,8 @@ import {
   Input,
   InputWrapper,
   Label,
+  RadioGroup,
+  RadioGroupItem,
   Spinner,
   Table,
   TableBody,
@@ -44,13 +47,16 @@ import {
   type SharedFileList,
   type SharedFileLogPage,
   type SharedFileRules,
+  type SharedFileUploaded,
 } from '../api/client'
 import ListPagination from '../components/ListPagination'
 import { TableMessageRow } from '../components/LoadState'
 import { ToneBadge } from '../components/StateBadge'
 
 const T = {
-  intro: '파일을 올리면 비밀번호가 화면에 한 번 보이고 내 메일로도 옵니다. 함께 볼 관리자에게 그 비밀번호를 알려 주세요',
+  intro: '비밀자료로 올리면 비밀번호가 화면에 한 번 보이고 내 메일로도 옵니다. 함께 볼 관리자에게 그 비밀번호를 알려 주세요. 일반자료는 비밀번호 없이 받습니다',
+  general: '일반자료',
+  secret: '비밀자료',
   upload: '파일 올리기',
   uploading: '보내는 중',
   rules: (r: SharedFileRules) =>
@@ -75,6 +81,7 @@ const T = {
   uploadFail: '올리지 못했습니다.',
   uploadedTitle: (name: string) => `${name} 파일 비밀번호`,
   uploaded: (mailedTo: string) => `${mailedTo}로도 보냈습니다. 이 안내를 닫으면 비밀번호를 다시 볼 수 없습니다`,
+  uploadedGeneral: (name: string) => `${name} 파일을 일반자료로 올렸습니다`,
   copy: '복사',
   copied: '복사했습니다',
   copyFail: '복사하지 못했습니다. 비밀번호를 직접 적어 두세요',
@@ -143,14 +150,16 @@ export default function SharedFilePage() {
   const [page, setPage] = useState(0)
   const [failed, setFailed] = useState(false)
   const [uploading, setUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
-  const [uploaded, setUploaded] = useState<{ fileName: string; mailedTo: string; password: string } | null>(null)
+  const [secret, setSecret] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [uploaded, setUploaded] = useState<SharedFileUploaded | null>(null)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [logKeywordInput, setLogKeywordInput] = useState('')
   const [logKeyword, setLogKeyword] = useState('')
   const [receivingFile, setReceivingFile] = useState<SharedFileItem | null>(null)
+  const [receivingGeneralId, setReceivingGeneralId] = useState<string | null>(null)
   const [password, setPassword] = useState('')
   const [receiving, setReceiving] = useState(false)
   const [receiveError, setReceiveError] = useState<string | null>(null)
@@ -199,7 +208,7 @@ export default function SharedFilePage() {
   }
 
   const copyPassword = async () => {
-    if (!uploaded) return
+    if (!uploaded?.password) return
     try {
       await navigator.clipboard.writeText(uploaded.password)
       setCopyState('copied')
@@ -212,30 +221,48 @@ export default function SharedFilePage() {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file || !list) return
-    setUploadError(null)
+    setActionError(null)
     closeUploaded()
     if (list.rules.blockedExtensions.includes(extensionOf(file.name))) {
-      setUploadError(T.blocked(file.name))
+      setActionError(T.blocked(file.name))
       return
     }
     if (file.size > list.rules.maxUploadMb * 1024 * 1024) {
-      setUploadError(T.tooLarge(file.name, list.rules.maxUploadMb))
+      setActionError(T.tooLarge(file.name, list.rules.maxUploadMb))
       return
     }
     setUploading(true)
     try {
-      const { data } = await uploadSharedFile(file)
-      setUploaded({ fileName: data.fileName, mailedTo: data.mailedTo, password: data.password })
+      const { data } = await uploadSharedFile(file, secret)
+      setUploaded(data)
       if (page === 0) loadFiles()
       else setPage(0)
     } catch (err) {
-      setUploadError(serverMessage(err) ?? T.uploadFail)
+      setActionError(serverMessage(err) ?? T.uploadFail)
     } finally {
       setUploading(false)
     }
   }
 
+  const receiveGeneral = async (file: SharedFileItem) => {
+    setActionError(null)
+    setReceivingGeneralId(file.id)
+    try {
+      const { data } = await downloadSharedFile(file.id)
+      saveAs(data, file.fileName)
+    } catch (err) {
+      const { body } = await downloadFailure(err)
+      setActionError(body.message ?? T.receiveFail)
+    } finally {
+      setReceivingGeneralId(null)
+    }
+  }
+
   const openReceive = (file: SharedFileItem) => {
+    if (!file.secret) {
+      receiveGeneral(file)
+      return
+    }
     setPassword('')
     setReceiveError(null)
     setLocked(false)
@@ -288,10 +315,25 @@ export default function SharedFilePage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <p className="text-sm text-muted-foreground">{T.intro}</p>
-        <Button variant="primary" disabled={uploading || !list} onClick={() => fileInput.current?.click()}>
-          {uploading ? <Spinner /> : <Upload />}
-          {uploading ? T.uploading : T.upload}
-        </Button>
+        <div className="flex shrink-0 items-center gap-4">
+          <RadioGroup
+            value={secret ? 'secret' : 'general'}
+            onValueChange={(v) => setSecret(v === 'secret')}
+            disabled={uploading}
+            className="flex items-center gap-4"
+          >
+            {(['general', 'secret'] as const).map((kind) => (
+              <div key={kind} className="flex items-center gap-2">
+                <RadioGroupItem value={kind} id={`shared-file-${kind}`} />
+                <Label htmlFor={`shared-file-${kind}`} className="cursor-pointer whitespace-nowrap">{T[kind]}</Label>
+              </div>
+            ))}
+          </RadioGroup>
+          <Button variant="primary" disabled={uploading || !list} onClick={() => fileInput.current?.click()}>
+            {uploading ? <Spinner /> : <Upload />}
+            {uploading ? T.uploading : T.upload}
+          </Button>
+        </div>
         <Input ref={fileInput} type="file" className="hidden" onChange={onPick} />
       </div>
 
@@ -306,13 +348,19 @@ export default function SharedFilePage() {
           <Button variant="outline" size="sm" className="ms-auto" onClick={loadFiles}>{T.retry}</Button>
         </Alert>
       )}
-      {uploadError && (
+      {actionError && (
         <Alert variant="destructive" appearance="light" className="items-center">
-          <AlertDescription>{uploadError}</AlertDescription>
-          <Button variant="outline" size="sm" className="ms-auto" onClick={() => setUploadError(null)}>{T.close}</Button>
+          <AlertDescription>{actionError}</AlertDescription>
+          <Button variant="outline" size="sm" className="ms-auto" onClick={() => setActionError(null)}>{T.close}</Button>
         </Alert>
       )}
-      {uploaded && (
+      {uploaded && !uploaded.password && (
+        <Alert variant="success" appearance="light" className="items-center">
+          <AlertDescription className="break-all">{T.uploadedGeneral(uploaded.fileName)}</AlertDescription>
+          <Button variant="outline" size="sm" className="ms-auto" onClick={closeUploaded}>{T.close}</Button>
+        </Alert>
+      )}
+      {uploaded?.password && (
         <Alert variant="info" appearance="light" className="items-start">
           <AlertDescription className="space-y-2">
             <p className="break-all font-semibold">{T.uploadedTitle(uploaded.fileName)}</p>
@@ -325,7 +373,7 @@ export default function SharedFilePage() {
                 {copyState === 'copied' ? T.copied : T.copy}
               </Button>
             </div>
-            <p>{copyState === 'failed' ? T.copyFail : T.uploaded(uploaded.mailedTo)}</p>
+            <p>{copyState === 'failed' ? T.copyFail : T.uploaded(uploaded.mailedTo ?? '')}</p>
           </AlertDescription>
           <Button variant="outline" size="sm" className="ms-auto" onClick={closeUploaded}>{T.close}</Button>
         </Alert>
@@ -369,15 +417,21 @@ export default function SharedFilePage() {
                     <TableRow key={file.id}>
                       <TableCell className="font-semibold">
                         <span className="me-2 break-all">{file.fileName}</span>
+                        {file.secret && <ToneBadge tone="info" className="me-1">{T.secret}</ToneBadge>}
                         {file.lockedUntil && <ToneBadge tone="warning">{T.locked}</ToneBadge>}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{sizeText(file.sizeBytes)}</TableCell>
                       <TableCell>{file.uploadedByEmail}</TableCell>
                       <TableCell className="whitespace-nowrap">{timeText(file.createdAt)}</TableCell>
                       <TableCell className="whitespace-nowrap text-right">
-                        <Button variant="outline" size="sm" onClick={() => openReceive(file)}>
-                          <Download />
-                          {T.receive}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={receivingGeneralId === file.id}
+                          onClick={() => openReceive(file)}
+                        >
+                          {receivingGeneralId === file.id ? <Spinner /> : <Download />}
+                          {receivingGeneralId === file.id ? T.receiving : T.receive}
                         </Button>
                         {file.mine && (
                           <Button variant="ghost" size="sm" className="ms-1" onClick={() => setRemoving(file)}>

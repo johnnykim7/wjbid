@@ -589,6 +589,7 @@ export interface SharedFileRules {
 export interface SharedFileItem {
   id: string
   fileName: string
+  secret: boolean
   sizeBytes: number
   uploadedByEmail: string
   createdAt: string
@@ -623,16 +624,26 @@ export interface SharedFileLogPage {
 export const getSharedFiles = (page: number, q?: string) =>
   api.get<SharedFileList>('/admin/shared-files', { params: { page, q: q || undefined } })
 
-export const uploadSharedFile = (file: File) => {
+export interface SharedFileUploaded {
+  id: string
+  fileName: string
+  secret: boolean
+  mailedTo: string | null
+  password: string | null
+}
+
+export const uploadSharedFile = (file: File, secret: boolean) => {
   const formData = new FormData()
   formData.append('file', file)
-  return api.post<{ id: string; fileName: string; mailedTo: string; password: string }>('/admin/shared-files', formData, {
+  formData.append('secret', String(secret))
+  return api.post<SharedFileUploaded>('/admin/shared-files', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
 }
 
-export const downloadSharedFile = (id: string, password: string) =>
-  api.post<Blob>(`/admin/shared-files/${id}/download`, { password }, { responseType: 'blob' })
+// 일반자료는 비밀번호 없이 받는다 (CR-199)
+export const downloadSharedFile = (id: string, password?: string) =>
+  api.post<Blob>(`/admin/shared-files/${id}/download`, password ? { password } : {}, { responseType: 'blob' })
 
 export const deleteSharedFile = (id: string) => api.delete(`/admin/shared-files/${id}`)
 
