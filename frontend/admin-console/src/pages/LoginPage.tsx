@@ -1,11 +1,33 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Alert, AlertDescription, Button, Card, CardContent, Input, Label, Spinner } from '@therecommerce-develop/ds-ui'
+import { Alert, AlertDescription, Button, Card, CardContent, Checkbox, Input, Label, Spinner } from '@therecommerce-develop/ds-ui'
 import { login } from '../api/client'
+
+// CR-200: 아이디 저장. 이메일만 이 브라우저에 두고 비밀번호는 두지 않는다
+const SAVED_EMAIL_KEY = 'adminSavedEmail'
+
+// 사생활 보호 창처럼 저장소를 막은 브라우저에서도 로그인은 되어야 한다
+const readSavedEmail = () => {
+  try {
+    return localStorage.getItem(SAVED_EMAIL_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+const writeSavedEmail = (email: string | null) => {
+  try {
+    if (email) localStorage.setItem(SAVED_EMAIL_KEY, email)
+    else localStorage.removeItem(SAVED_EMAIL_KEY)
+  } catch {
+    // 저장하지 못해도 로그인은 이어 간다
+  }
+}
 
 export default function LoginPage() {
   const navigate = useNavigate()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(readSavedEmail)
+  const [rememberEmail, setRememberEmail] = useState(() => readSavedEmail() !== '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -21,6 +43,7 @@ export default function LoginPage() {
         setError('관리자 권한이 없습니다.')
         return
       }
+      writeSavedEmail(rememberEmail ? email.trim() : null)
       localStorage.setItem('adminToken', data.accessToken)
       navigate('/')
     } catch (err) {
@@ -62,8 +85,17 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
+                autoFocus={email !== ''}
                 placeholder="••••••••"
               />
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="login-remember-email"
+                checked={rememberEmail}
+                onCheckedChange={(v) => setRememberEmail(v === true)}
+              />
+              <Label htmlFor="login-remember-email" className="cursor-pointer">아이디 저장</Label>
             </div>
 
             {error && (
