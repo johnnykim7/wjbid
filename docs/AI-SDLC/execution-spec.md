@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.29 | 최종 수정: 2026-11-10 | 관련 CR: CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196
+> 설계 버전: 1.30 | 최종 수정: 2026-11-10 | 관련 CR: CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -349,6 +349,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 - **(CR-189)** 공고 분석 build_compliance_matrix 가 priceItems.items[{clin, description, quantity, unit, period, sourceRef}](가격 표를 옵션 연도까지 줄마다, 단가와 금액 없음)를 내고, save 단계 입력에 실어 save_opportunity_analysis 가 price_items_json 에 담는다. 보내지 않으면 앞 값을 둔다(BIZ-100). get_section_context, get_section_verify_input 은 documentType, noticeFacts(설계가 보는 공고문의 extracted_facts_json 전부), priceItems(그 문서가 구성의 priceOwner 일 때만), company(회원 회사 칸)를 더 주고, write-section, verify-fidelity 지시문이 공고 사실은 거기서만 쓰고 대조하게 한다(BIZ-101). 문서 구성은 공고문 required_documents_json 의 하위 항목이나 compliance_matrix_json 줄에 fulfillmentParty SYSTEM_FORM 이 있으면 구성 맨 끝에 GOVERNMENT_FORMS(평가받지 않음)를 더한다. 옛 공고(POL-005 목록)도 같다. get_proposal_design_input 은 company 를 모든 문서에, formRequirements(SYSTEM_FORM 요구 항목, opportunity_requirement_items 에서)를 GOVERNMENT_FORMS 에 준다. proposal-design 지시문은 양식마다 장 하나, 절 하나로 짠다(BIZ-102). 마이그레이션 없음. Aimbase 소스는 고치지 않고 `docs/workflows/` 의 opportunity-analysis.steps.v3, proposal-design, proposal-write-section, proposal-verify-fidelity 를 고쳐 다시 올리고, BE 배포 뒤 Aimbase 연결을 다시 맺는다. 화면은 문서 이름표에 Government Forms 를 더한다
 - **(CR-194)** 절 검증은 작업 흐름이 실패하거나 이번 시도 결과가 없으면 UNVERIFIED 를 남기고 통과로 치지 않는다. SubmissionCheckService 가 SHALL 줄 전부, 절 판정, 결정 조건, 가격 표, 입력 묶음으로 제출 가능을 내고 산출물을 바꾸지 않는다. 입찰 상태 전이는 막지 않는다. 가격 표는 공고문 가격 항목과 bid_price_inputs 의 단가로 서버가 계산한다. 절 작성과 검증 입력에 decisionConditions 를 더한다. 최소 단어는 모든 절에서 끈다(설계와 작성 지시문이 하한을 쓰지 않아 min_words 가 비고 서버 분량 규칙이 돌지 않는다)
 - **(CR-196)** 자료실 파일은 파일별 비밀번호로 암호화해서만 저장하고 비밀번호는 BpNotificationClient 메일(틀 BID_SHARED_FILE_PASSWORD, 알림 서버 CR-028 로 본문 미저장)로만 내보낸다. 메일 실패면 저장을 되돌린다. 응답을 쓰는 동안 인증이 필요하므로 StreamingResponseBody 를 쓰지 않고 HttpServletResponse 로 동기 전송한다. 로그인은 LoginAttemptService 가 잠금을 본다.
+- **(CR-199)** 비밀자료(secret TRUE)만 위 암호화, 메일, 틀림 잠금을 탄다. 일반자료는 원본 그대로 저장하고 메일을 보내지 않으며 SharedFileGate 가 비밀번호를 보지 않고 받기 기록만 남긴다. 비밀자료에 빈 비밀번호가 오면 틀림으로 세지 않고 PASSWORD_REQUIRED 로 거절한다.
 
 **핵심 검증:** 템플릿 등록 → **사전 분석 캐시 확인** → Aimbase Workflow 실행 (3파이프라인 입력) → 문서 생성 → DB 저장 → 관리자 이메일
 

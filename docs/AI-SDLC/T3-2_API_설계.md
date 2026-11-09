@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.38 | 최종 수정: 2026-11-10 | 관련 CR: CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198
+> 설계 버전: 1.39 | 최종 수정: 2026-11-10 | 관련 CR: CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -179,22 +179,22 @@
 | 메서드 | 경로 | 설명 | 인증 | 기능 ID |
 |--------|------|------|------|---------|
 | GET | /admin/shared-files | 파일 목록(최근 순, 쪽 나눔)과 올리기 규칙. `q` 를 주면 파일 이름이나 올린 사람 이메일에 그 글자가 든 파일만(CR-198) | ADMIN | BID-SHARE-003 |
-| POST | /admin/shared-files | 파일 올리기. multipart `file`. 암호화 저장 뒤 비밀번호 메일 발송(201), 응답에 비밀번호 한 번 | ADMIN | BID-SHARE-001 |
-| POST | /admin/shared-files/{id}/download | 파일 받기. 본문 `{ password }`. 맞으면 파일 내용 | ADMIN | BID-SHARE-002 |
+| POST | /admin/shared-files | 파일 올리기. multipart `file`, `secret`(`true` 비밀자료, 생략하거나 `false` 면 일반자료, CR-199). 비밀자료는 암호화 저장 뒤 비밀번호 메일 발송, 응답에 비밀번호 한 번. 일반자료는 그대로 저장하고 메일 없음(201) | ADMIN | BID-SHARE-001 |
+| POST | /admin/shared-files/{id}/download | 파일 받기. 비밀자료는 본문 `{ password }` 가 맞으면 파일 내용. 일반자료는 본문 없이 파일 내용(보낸 비밀번호는 쓰지 않음, CR-199) | ADMIN | BID-SHARE-002 |
 | DELETE | /admin/shared-files/{id} | 지우기(204). 올린 사람만 | ADMIN | BID-SHARE-003 |
 | GET | /admin/shared-files/logs | 기록(최근 순, 쪽 나눔). `q` 를 주면 파일 이름이나 관리자 이메일에 그 글자가 든 기록만(CR-198) | ADMIN | BID-SHARE-004 |
 
 **검색어 `q`(CR-198)**: 앞뒤 빈칸을 떼고 대소문자를 가리지 않는다. 100자까지만 쓴다. `%`, `_` 는 글자 그대로 찾는다. 비었으면 전체 목록.
 
-**목록 응답**: `rules`(`maxUploadMb`, `blockedExtensions[]`), `files[]`(`id`, `fileName`, `sizeBytes`, `uploadedByEmail`, `createdAt`, `lockedUntil`, `mine`), 쪽 정보. 비밀번호와 관련된 값은 내보내지 않는다.
+**목록 응답**: `rules`(`maxUploadMb`, `blockedExtensions[]`), `files[]`(`id`, `fileName`, `secret`(CR-199), `sizeBytes`, `uploadedByEmail`, `createdAt`, `lockedUntil`, `mine`), 쪽 정보. 비밀번호와 관련된 값은 내보내지 않는다.
 
-**올리기 응답**: `id`, `fileName`, `sizeBytes`, `createdAt`, `mailedTo`(가린 주소), `password`(CR-198, 4자리마다 하이픈). 서버는 비밀번호를 남기지 않아 이 응답에서 한 번만 준다. `Cache-Control: no-store`.
+**올리기 응답**: `id`, `fileName`, `secret`(CR-199), `sizeBytes`, `createdAt`, `mailedTo`(가린 주소), `password`(CR-198, 4자리마다 하이픈). 서버는 비밀번호를 남기지 않아 이 응답에서 한 번만 준다. 일반자료는 `mailedTo`, `password` 가 null 이다. `Cache-Control: no-store`.
 
-**올리기 오류**: 400 받지 않는 확장자, 무게 상한 넘음, 빈 파일. 502 메일을 보내지 못함(저장을 되돌린다, BIZ-112).
+**올리기 오류**: 400 받지 않는 확장자, 무게 상한 넘음, 빈 파일. 502 비밀자료 메일을 보내지 못함(저장을 되돌린다, BIZ-112).
 
 **받기 응답**: `Content-Disposition: attachment`, `Content-Type: application/octet-stream`, `X-Content-Type-Options: nosniff`.
 
-**받기 오류**: 404 파일 없음. 400 비밀번호 틀림(`remainingAttempts`). 429 잠김(`retryAfterMinutes`). 500 저장 파일이 바뀌었거나 잘림.
+**받기 오류**: 404 파일 없음. 400 비밀자료인데 비밀번호가 없음(`PASSWORD_REQUIRED`, 틀림으로 세지 않음, CR-199). 400 비밀번호 틀림(`remainingAttempts`). 429 잠김(`retryAfterMinutes`). 500 저장 파일이 바뀌었거나 잘림. 일반자료에는 틀림과 잠김이 없다.
 
 **지우기 오류**: 403 올린 사람이 아님. 404 파일 없음.
 
