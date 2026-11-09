@@ -38,6 +38,7 @@ public class SharedFileService {
     private static final String STORED_NAME = "data.enc";
     private static final String MAIL_TEMPLATE = "BID_SHARED_FILE_PASSWORD";
     private static final int MAX_NAME_LENGTH = 255;
+    private static final int MAX_KEYWORD_LENGTH = 100;
     private static final long BYTES_PER_MB = 1024L * 1024L;
 
     private final SharedFileRepository fileRepository;
@@ -56,7 +57,7 @@ public class SharedFileService {
         String fileName = cleanName(file.getOriginalFilename());
         validate(file, fileName);
 
-        String password = crypto.newPassword();
+        String password = crypto.newPassword(policy.passwordLength());
         byte[] salt = crypto.newSalt();
         SharedFileCrypto.Keys keys = crypto.derive(password, salt);
         String storagePath = storeEncrypted(file, keys.encryptionKey());
@@ -85,11 +86,14 @@ public class SharedFileService {
 
         gate.log(saved, SharedFileLog.Action.UPLOAD, uploader, clientIp, LocalDateTime.now(clock));
         return new SharedFileResponses.Uploaded(saved.getId(), saved.getFileName(), saved.getSizeBytes(),
-                saved.getCreatedAt(), maskEmail(uploader.getEmail()));
+                saved.getCreatedAt(), maskEmail(uploader.getEmail()), password);
     }
 
-    public SharedFileResponses.ListView list(int page, int size, Member viewer) {
-        Page<SharedFile> files = fileRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(page, size));
+    public SharedFileResponses.ListView list(int page, int size, String keyword, Member viewer) {
+        PageRequest request = PageRequest.of(page, size);
+        Page<SharedFile> files = hasKeyword(keyword)
+                ? fileRepository.search(likePattern(keyword), request)
+                : fileRepository.findAllByOrderByCreatedAtDesc(request);
         return new SharedFileResponses.ListView(
                 new SharedFileResponses.Rules(policy.maxUploadMb(), policy.blockedExtensions()),
                 files.map(f -> SharedFileResponses.Item.of(f, viewer.getId(), LocalDateTime.now(clock))).getContent(),
@@ -128,8 +132,11 @@ public class SharedFileService {
         storageService.delete(file.getStoragePath());
     }
 
-    public SharedFileResponses.LogPage logs(int page, int size) {
-        Page<SharedFileLog> logs = logRepository.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(page, size));
+    public SharedFileResponses.LogPage logs(int page, int size, String keyword) {
+        PageRequest request = PageRequest.of(page, size);
+        Page<SharedFileLog> logs = hasKeyword(keyword)
+                ? logRepository.search(likePattern(keyword), request)
+                : logRepository.findAllByOrderByCreatedAtDescIdDesc(request);
         return new SharedFileResponses.LogPage(
                 logs.map(SharedFileResponses.LogItem::of).getContent(),
                 logs.getNumber(), logs.getTotalPages(), logs.getTotalElements());
@@ -184,6 +191,19 @@ public class SharedFileService {
         String trimmed = fileName.replaceAll("[. ]+$", "");
         int dot = trimmed.lastIndexOf('.');
         return dot < 0 ? "" : trimmed.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean hasKeyword(String keyword) {
+        return keyword != null && !keyword.isBlank();
+    }
+
+    // 파일 이름의 %, _ 를 글자 그대로 찾게 한다. 역슬래시는 MariaDB 문자열 안에서 다시 풀려 '!' 를 쓴다
+    private static String likePattern(String keyword) {
+        String text = keyword.strip().toLowerCase(Locale.ROOT);
+        if (text.length() > MAX_KEYWORD_LENGTH) {
+            text = text.substring(0, MAX_KEYWORD_LENGTH);
+        }
+        return "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     private static String maskEmail(String email) {

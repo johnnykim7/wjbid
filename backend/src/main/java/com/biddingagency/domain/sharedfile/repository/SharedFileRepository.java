@@ -16,6 +16,12 @@ public interface SharedFileRepository extends JpaRepository<SharedFile, UUID> {
 
     Page<SharedFile> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
+    @Query(value = "select f from SharedFile f where lower(f.fileName) like :pattern escape '!'"
+            + " or lower(f.uploadedByEmail) like :pattern escape '!' order by f.createdAt desc",
+            countQuery = "select count(f) from SharedFile f where lower(f.fileName) like :pattern escape '!'"
+                    + " or lower(f.uploadedByEmail) like :pattern escape '!'")
+    Page<SharedFile> search(@Param("pattern") String pattern, Pageable pageable);
+
     // 동시에 틀려도 횟수가 빠지지 않도록 행을 잡고 센다
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from SharedFile f where f.id = :id")

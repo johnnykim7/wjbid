@@ -620,13 +620,13 @@ export interface SharedFileLogPage {
   totalElements: number
 }
 
-export const getSharedFiles = (page: number) =>
-  api.get<SharedFileList>('/admin/shared-files', { params: { page } })
+export const getSharedFiles = (page: number, q?: string) =>
+  api.get<SharedFileList>('/admin/shared-files', { params: { page, q: q || undefined } })
 
 export const uploadSharedFile = (file: File) => {
   const formData = new FormData()
   formData.append('file', file)
-  return api.post<{ id: string; fileName: string; mailedTo: string }>('/admin/shared-files', formData, {
+  return api.post<{ id: string; fileName: string; mailedTo: string; password: string }>('/admin/shared-files', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
 }
@@ -636,5 +636,5 @@ export const downloadSharedFile = (id: string, password: string) =>
 
 export const deleteSharedFile = (id: string) => api.delete(`/admin/shared-files/${id}`)
 
-export const getSharedFileLogs = (page: number) =>
-  api.get<SharedFileLogPage>('/admin/shared-files/logs', { params: { page } })
+export const getSharedFileLogs = (page: number, q?: string) =>
+  api.get<SharedFileLogPage>('/admin/shared-files/logs', { params: { page, q: q || undefined } })

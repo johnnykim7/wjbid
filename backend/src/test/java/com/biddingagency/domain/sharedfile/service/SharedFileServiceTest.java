@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.mock.web.MockMultipartFile;
@@ -53,6 +54,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /** 복호화까지 실제로 돌려 보려고 암호화는 진짜를 쓰고, 저장소와 메일만 가짜로 둔다. */
 class SharedFileServiceTest {
@@ -168,11 +171,11 @@ class SharedFileServiceTest {
 
     @Test
     @DisplayName("TC-SHARE-001")
-    void 올리기_정상_메일에만비밀번호_응답에없음() {
+    void 올리기_정상_화면과메일에같은8자리비밀번호() {
         SharedFileResponses.Uploaded response = upload("a.pdf");
 
-        assertThat(lastPassword()).matches("[2-9A-HJ-NP-Z]{5}(-[2-9A-HJ-NP-Z]{5}){3}");
-        assertThat(response.toString()).doesNotContain(lastPassword());
+        assertThat(response.password()).isEqualTo(lastPassword())
+                .matches("[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}");
     }
 
     @Test
@@ -385,7 +388,7 @@ class SharedFileServiceTest {
         upload("mine.pdf");
         service.upload(sample("other.pdf"), bob, IP);
 
-        SharedFileResponses.ListView view = service.list(0, 20, alice);
+        SharedFileResponses.ListView view = service.list(0, 20, null, alice);
 
         assertThat(view.files()).extracting(SharedFileResponses.Item::fileName, SharedFileResponses.Item::mine)
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("mine.pdf", true), org.assertj.core.groups.Tuple.tuple("other.pdf", false));
@@ -423,8 +426,56 @@ class SharedFileServiceTest {
         UUID id = upload("a.pdf").id();
         service.delete(id, alice, IP);
 
-        assertThat(service.logs(0, 20).logs()).extracting(SharedFileResponses.LogItem::action)
+        assertThat(service.logs(0, 20, null).logs()).extracting(SharedFileResponses.LogItem::action)
                 .containsExactly("UPLOAD", "DELETE");
+    }
+
+    @Test
+    @DisplayName("TC-SHARE-024")
+    void 비밀번호_글자수설정12_네자리씩세묶음() {
+        given(settings.findLong(SettingKey.SHARED_FILE_PASSWORD_LENGTH)).willReturn(Optional.of(12L));
+
+        assertThat(upload("a.pdf").password()).matches("[2-9A-HJ-NP-Z]{4}(-[2-9A-HJ-NP-Z]{4}){2}");
+    }
+
+    @Test
+    @DisplayName("TC-SHARE-025")
+    void 비밀번호_글자수설정이범위밖_8자리() {
+        given(settings.findLong(SettingKey.SHARED_FILE_PASSWORD_LENGTH)).willReturn(Optional.of(4L), Optional.of(33L));
+
+        String shortSetting = upload("a.pdf").password();
+        String longSetting = upload("b.pdf").password();
+
+        assertThat(List.of(SharedFileCrypto.normalize(shortSetting), SharedFileCrypto.normalize(longSetting)))
+                .allSatisfy(p -> assertThat(p).hasSize(8));
+    }
+
+    @Test
+    @DisplayName("TC-SHARE-026")
+    void 목록검색_특수문자_글자그대로찾음() {
+        given(fileRepository.search(anyString(), any(Pageable.class))).willReturn(Page.empty());
+
+        service.list(0, 20, "  Bid_50% ", alice);
+
+        verify(fileRepository).search(eq("%bid!_50!%%"), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("TC-SHARE-027")
+    void 목록검색_빈검색어_전체목록() {
+        service.list(0, 20, "   ", alice);
+
+        verify(fileRepository, never()).search(anyString(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("TC-SHARE-028")
+    void 기록검색_검색어로찾음() {
+        given(logRepository.search(anyString(), any(Pageable.class))).willReturn(Page.empty());
+
+        service.logs(0, 20, "alice@");
+
+        verify(logRepository).search(eq("%alice@%"), any(Pageable.class));
     }
 
     private static final class FakeStorage implements StorageService {

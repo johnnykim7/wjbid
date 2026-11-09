@@ -20,8 +20,19 @@ public class SharedFilePolicy {
     static final long DEFAULT_LOCK_MINUTES = 30;
     static final String DEFAULT_BLOCKED_EXTENSIONS =
             "exe,bat,cmd,com,scr,msi,ps1,vbs,js,jar,sh,html,htm,xhtml,svg,php,jsp";
+    static final int DEFAULT_PASSWORD_LENGTH = 8;
+    // 8 자리보다 짧으면 저장 파일이 새어 나갔을 때 대입으로 너무 빨리 풀린다
+    static final int MIN_PASSWORD_LENGTH = 8;
+    static final int MAX_PASSWORD_LENGTH = 32;
 
     private final SystemSettingService systemSettingService;
+
+    public int passwordLength() {
+        return systemSettingService.findLong(SettingKey.SHARED_FILE_PASSWORD_LENGTH)
+                .filter(v -> v >= MIN_PASSWORD_LENGTH && v <= MAX_PASSWORD_LENGTH)
+                .map(Long::intValue)
+                .orElse(DEFAULT_PASSWORD_LENGTH);
+    }
 
     public long maxUploadMb() {
         return read(SettingKey.SHARED_FILE_MAX_UPLOAD_MB, DEFAULT_MAX_UPLOAD_MB);

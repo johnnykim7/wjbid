@@ -28,7 +28,9 @@ public final class SharedFileResponses {
     public record ListView(Rules rules, List<Item> files, int page, int totalPages, long totalElements) {
     }
 
-    public record Uploaded(UUID id, String fileName, long sizeBytes, LocalDateTime createdAt, String mailedTo) {
+    // 서버는 비밀번호를 남기지 않으므로 올린 직후 이 응답에서 한 번만 돌려준다
+    public record Uploaded(UUID id, String fileName, long sizeBytes, LocalDateTime createdAt, String mailedTo,
+                           String password) {
     }
 
     public record LogItem(Long id, LocalDateTime createdAt, String memberEmail, String fileName, String action,

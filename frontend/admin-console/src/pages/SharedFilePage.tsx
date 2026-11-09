@@ -1,15 +1,16 @@
 /**
  * CR-196: 자료실 (T3-3 「자료실」, T3-4 「CR-196: 자료실」).
- * 파일 비밀번호는 메일로만 오므로 이 화면은 비밀번호를 보여 주지도 기억하지도 않는다.
+ * CR-198: 서버는 비밀번호를 남기지 않아 올리기 응답에 한 번만 온다. 안내를 닫으면 화면에서도 지운다.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Info, Trash2, Upload } from 'lucide-react'
+import { Check, Copy, Download, Info, Search, Trash2, Upload } from 'lucide-react'
 import {
   Alert,
   AlertDescription,
   Button,
   Card,
   CardFooter,
+  CardHeader,
   CardTable,
   ConfirmDialog,
   Dialog,
@@ -19,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  InputWrapper,
   Label,
   Spinner,
   Table,
@@ -48,7 +50,7 @@ import { TableMessageRow } from '../components/LoadState'
 import { ToneBadge } from '../components/StateBadge'
 
 const T = {
-  intro: '파일을 올리면 비밀번호가 내 메일로 옵니다. 함께 볼 관리자에게는 그 메일을 전달해 주세요',
+  intro: '파일을 올리면 비밀번호가 화면에 한 번 보이고 내 메일로도 옵니다. 함께 볼 관리자에게 그 비밀번호를 알려 주세요',
   upload: '파일 올리기',
   uploading: '보내는 중',
   rules: (r: SharedFileRules) =>
@@ -59,6 +61,11 @@ const T = {
   logCols: ['때', '관리자', '파일 이름', '구분', 'IP'],
   empty: '올라온 파일이 없습니다',
   logsEmpty: '기록이 없습니다',
+  search: '검색',
+  fileSearch: '파일 이름이나 올린 사람을 입력하세요',
+  logSearch: '파일 이름이나 관리자를 입력하세요',
+  notFound: '찾는 파일이 없습니다',
+  logsNotFound: '찾는 기록이 없습니다',
   locked: '잠김',
   receive: '받기',
   remove: '지우기',
@@ -66,8 +73,11 @@ const T = {
   loadFail: '불러오지 못했습니다.',
   retry: '다시 시도',
   uploadFail: '올리지 못했습니다.',
-  uploaded: (mailedTo: string) =>
-    `비밀번호를 ${mailedTo}로 보냈습니다. 메일이 오지 않으면 이 파일은 열 수 없으니 지우고 다시 올려 주세요`,
+  uploadedTitle: (name: string) => `${name} 파일 비밀번호`,
+  uploaded: (mailedTo: string) => `${mailedTo}로도 보냈습니다. 이 안내를 닫으면 비밀번호를 다시 볼 수 없습니다`,
+  copy: '복사',
+  copied: '복사했습니다',
+  copyFail: '복사하지 못했습니다. 비밀번호를 직접 적어 두세요',
   blocked: (name: string) => `${name}: 이 종류의 파일은 올릴 수 없습니다`,
   tooLarge: (name: string, mb: number) => `${name}: 한 파일 ${mb}MB 를 넘어 올릴 수 없습니다`,
   receiveTitle: '내려받기',
@@ -134,7 +144,12 @@ export default function SharedFilePage() {
   const [failed, setFailed] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
-  const [uploadedTo, setUploadedTo] = useState<string | null>(null)
+  const [uploaded, setUploaded] = useState<{ fileName: string; mailedTo: string; password: string } | null>(null)
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [keywordInput, setKeywordInput] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [logKeywordInput, setLogKeywordInput] = useState('')
+  const [logKeyword, setLogKeyword] = useState('')
   const [receivingFile, setReceivingFile] = useState<SharedFileItem | null>(null)
   const [password, setPassword] = useState('')
   const [receiving, setReceiving] = useState(false)
@@ -146,13 +161,13 @@ export default function SharedFilePage() {
   const fileInput = useRef<HTMLInputElement>(null)
 
   const loadFiles = useCallback(() => {
-    getSharedFiles(page)
+    getSharedFiles(page, keyword)
       .then(({ data }) => {
         setList(data)
         setFailed(false)
       })
       .catch(() => setFailed(true))
-  }, [page])
+  }, [page, keyword])
 
   useEffect(() => {
     loadFiles()
@@ -160,20 +175,45 @@ export default function SharedFilePage() {
 
   useEffect(() => {
     if (tab !== 'logs') return
-    getSharedFileLogs(logPage)
+    getSharedFileLogs(logPage, logKeyword)
       .then(({ data }) => {
         setLogs(data)
         setFailed(false)
       })
       .catch(() => setFailed(true))
-  }, [tab, logPage])
+  }, [tab, logPage, logKeyword])
+
+  const applyKeyword = () => {
+    setKeyword(keywordInput.trim())
+    setPage(0)
+  }
+
+  const applyLogKeyword = () => {
+    setLogKeyword(logKeywordInput.trim())
+    setLogPage(0)
+  }
+
+  const closeUploaded = () => {
+    setUploaded(null)
+    setCopyState('idle')
+  }
+
+  const copyPassword = async () => {
+    if (!uploaded) return
+    try {
+      await navigator.clipboard.writeText(uploaded.password)
+      setCopyState('copied')
+    } catch {
+      setCopyState('failed')
+    }
+  }
 
   const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file || !list) return
     setUploadError(null)
-    setUploadedTo(null)
+    closeUploaded()
     if (list.rules.blockedExtensions.includes(extensionOf(file.name))) {
       setUploadError(T.blocked(file.name))
       return
@@ -185,7 +225,7 @@ export default function SharedFilePage() {
     setUploading(true)
     try {
       const { data } = await uploadSharedFile(file)
-      setUploadedTo(data.mailedTo)
+      setUploaded({ fileName: data.fileName, mailedTo: data.mailedTo, password: data.password })
       if (page === 0) loadFiles()
       else setPage(0)
     } catch (err) {
@@ -272,10 +312,22 @@ export default function SharedFilePage() {
           <Button variant="outline" size="sm" className="ms-auto" onClick={() => setUploadError(null)}>{T.close}</Button>
         </Alert>
       )}
-      {uploadedTo && (
-        <Alert variant="info" appearance="light" className="items-center">
-          <AlertDescription>{T.uploaded(uploadedTo)}</AlertDescription>
-          <Button variant="outline" size="sm" className="ms-auto" onClick={() => setUploadedTo(null)}>{T.close}</Button>
+      {uploaded && (
+        <Alert variant="info" appearance="light" className="items-start">
+          <AlertDescription className="space-y-2">
+            <p className="break-all font-semibold">{T.uploadedTitle(uploaded.fileName)}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="select-all font-mono text-2xl font-bold tracking-widest text-foreground">
+                {uploaded.password}
+              </span>
+              <Button variant="outline" size="sm" onClick={copyPassword}>
+                {copyState === 'copied' ? <Check /> : <Copy />}
+                {copyState === 'copied' ? T.copied : T.copy}
+              </Button>
+            </div>
+            <p>{copyState === 'failed' ? T.copyFail : T.uploaded(uploaded.mailedTo)}</p>
+          </AlertDescription>
+          <Button variant="outline" size="sm" className="ms-auto" onClick={closeUploaded}>{T.close}</Button>
         </Alert>
       )}
 
@@ -287,6 +339,20 @@ export default function SharedFilePage() {
 
         <TabsContent value="files">
           <Card className="overflow-hidden">
+            <CardHeader className="py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <InputWrapper className="w-72">
+                  <Search />
+                  <Input
+                    value={keywordInput}
+                    onChange={(e) => setKeywordInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') applyKeyword() }}
+                    placeholder={T.fileSearch}
+                  />
+                </InputWrapper>
+                <Button variant="outline" size="sm" onClick={applyKeyword}>{T.search}</Button>
+              </div>
+            </CardHeader>
             <CardTable>
               <Table>
                 <TableHeader className="bg-muted">
@@ -296,7 +362,9 @@ export default function SharedFilePage() {
                 </TableHeader>
                 <TableBody>
                   {list === null && !failed && <TableMessageRow colSpan={T.fileCols.length} loading />}
-                  {list?.files.length === 0 && <TableMessageRow colSpan={T.fileCols.length}>{T.empty}</TableMessageRow>}
+                  {list?.files.length === 0 && (
+                    <TableMessageRow colSpan={T.fileCols.length}>{keyword ? T.notFound : T.empty}</TableMessageRow>
+                  )}
                   {list?.files.map((file) => (
                     <TableRow key={file.id}>
                       <TableCell className="font-semibold">
@@ -333,6 +401,20 @@ export default function SharedFilePage() {
 
         <TabsContent value="logs">
           <Card className="overflow-hidden">
+            <CardHeader className="py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <InputWrapper className="w-72">
+                  <Search />
+                  <Input
+                    value={logKeywordInput}
+                    onChange={(e) => setLogKeywordInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') applyLogKeyword() }}
+                    placeholder={T.logSearch}
+                  />
+                </InputWrapper>
+                <Button variant="outline" size="sm" onClick={applyLogKeyword}>{T.search}</Button>
+              </div>
+            </CardHeader>
             <CardTable>
               <Table>
                 <TableHeader className="bg-muted">
@@ -342,7 +424,9 @@ export default function SharedFilePage() {
                 </TableHeader>
                 <TableBody>
                   {logs === null && !failed && <TableMessageRow colSpan={T.logCols.length} loading />}
-                  {logs?.logs.length === 0 && <TableMessageRow colSpan={T.logCols.length}>{T.logsEmpty}</TableMessageRow>}
+                  {logs?.logs.length === 0 && (
+                    <TableMessageRow colSpan={T.logCols.length}>{logKeyword ? T.logsNotFound : T.logsEmpty}</TableMessageRow>
+                  )}
                   {logs?.logs.map((log) => (
                     <TableRow key={log.id}>
                       <TableCell className="whitespace-nowrap">{timeText(log.createdAt)}</TableCell>

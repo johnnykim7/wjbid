@@ -34,6 +34,8 @@ public final class SettingKey {
     public static final String SHARED_FILE_MAX_ATTEMPTS = "SHARED_FILE_MAX_ATTEMPTS";
     /** 자료실 파일 잠금 시간(분). 비었거나 1 보다 작으면 30 (POL-042, CR-196) */
     public static final String SHARED_FILE_LOCK_MINUTES = "SHARED_FILE_LOCK_MINUTES";
+    /** 자료실 파일 비밀번호 글자 수. 비었거나 8 보다 작거나 32 보다 크면 8 (POL-042, CR-198) */
+    public static final String SHARED_FILE_PASSWORD_LENGTH = "SHARED_FILE_PASSWORD_LENGTH";
     /** 로그인을 틀릴 수 있는 횟수. 비었거나 1 보다 작으면 5 (POL-042, CR-196) */
     public static final String LOGIN_MAX_ATTEMPTS = "LOGIN_MAX_ATTEMPTS";
     /** 로그인 잠금 시간(분). 비었거나 1 보다 작으면 15 (POL-042, CR-196) */

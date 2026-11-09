@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -46,15 +47,18 @@ public class SharedFileAdminController {
     @GetMapping
     public ResponseEntity<SharedFileResponses.ListView> list(@RequestParam(defaultValue = "0") int page,
                                                              @RequestParam(defaultValue = "20") int size,
+                                                             @RequestParam(required = false) String q,
                                                              @AuthenticationPrincipal CustomUserDetails user) {
-        return ResponseEntity.ok(sharedFileService.list(page, clampSize(size), user.getMember()));
+        return ResponseEntity.ok(sharedFileService.list(page, clampSize(size), q, user.getMember()));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<SharedFileResponses.Uploaded> upload(@RequestPart("file") MultipartFile file,
                                                                @AuthenticationPrincipal CustomUserDetails user,
                                                                HttpServletRequest request) {
+        // 응답에 파일 비밀번호가 실려 브라우저나 중간 서버가 담아 두지 않게 한다
         return ResponseEntity.status(HttpStatus.CREATED)
+                .cacheControl(CacheControl.noStore())
                 .body(sharedFileService.upload(file, user.getMember(), clientIp(request)));
     }
 
@@ -92,8 +96,9 @@ public class SharedFileAdminController {
 
     @GetMapping("/logs")
     public ResponseEntity<SharedFileResponses.LogPage> logs(@RequestParam(defaultValue = "0") int page,
-                                                            @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(sharedFileService.logs(page, clampSize(size)));
+                                                            @RequestParam(defaultValue = "20") int size,
+                                                            @RequestParam(required = false) String q) {
+        return ResponseEntity.ok(sharedFileService.logs(page, clampSize(size), q));
     }
 
     private static int clampSize(int size) {

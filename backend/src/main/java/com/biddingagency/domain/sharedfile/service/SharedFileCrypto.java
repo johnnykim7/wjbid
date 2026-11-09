@@ -29,8 +29,7 @@ public class SharedFileCrypto {
     public static final int CHUNK_BYTES = 1 << 20;
 
     private static final char[] ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ".toCharArray();
-    private static final int PASSWORD_LENGTH = 20;
-    private static final int PASSWORD_GROUP = 5;
+    private static final int PASSWORD_GROUP = 4;
     private static final int SALT_BYTES = 16;
     private static final int KDF_ITERATIONS = 210_000;
     private static final int DERIVED_BITS = 512;
@@ -44,9 +43,9 @@ public class SharedFileCrypto {
     public record Keys(byte[] encryptionKey, byte[] passwordCheck) {
     }
 
-    public String newPassword() {
+    public String newPassword(int length) {
         StringBuilder out = new StringBuilder();
-        for (int i = 0; i < PASSWORD_LENGTH; i++) {
+        for (int i = 0; i < length; i++) {
             if (i > 0 && i % PASSWORD_GROUP == 0) {
                 out.append('-');
             }
