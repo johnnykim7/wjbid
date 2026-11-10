@@ -23,7 +23,7 @@ export const FOOTER_LINKS = [
 
 /**
  * 사업자 정보. "(사업자등록번호)" 처럼 괄호로 둘러싼 값은 아직 정해지지 않은 것이라 꼬리말에 내지 않는다.
- * 주소는 통신판매업 신고증의 소재지와 같아야 해서 평택 본점이고, 서울지사는 소비자 응대 주소로 따로 낸다 (CR-190)
+ * 주소는 통신판매업 신고증의 소재지와 같아야 해서 평택 본점이다 (CR-190). 서울지사 주소는 내리지 않는다 (CR-201)
  */
 export const COMPANY = {
   name: '(주)우진이엔씨',
@@ -31,9 +31,8 @@ export const COMPANY = {
   businessNumber: '141-81-27181',
   mailOrderNumber: '제2018-경기평택-0288호',
   address: '경기도 평택시 팽성읍 안정순환로 153-16',
-  branchAddress: '서울 강서구 화곡로68길 82, 402호(강서IT밸리)',
   tel: '031-651-0433',
-  mobile: '010-7156-7707',
+  mobile: '010-5264-2905',
   email: 'woojinenc25@gmail.com',
 }
 
