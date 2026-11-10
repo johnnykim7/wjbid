@@ -424,4 +424,42 @@ dict(id='IT-14-045', flow='수주 전략 도구', kind='예외', title='save_win
      judge=['서버', '서버', '서버'],
      req=['BID-MCP-004'], fc=['BID-DOC-010'], screen='', pri='High'),
 
+dict(id='IT-14-046', flow='목차와 절 기획 도구', kind='정상', title='save_proposal_structure 는 목차 전략표 줄을 저장하고 걸리지 않은 줄과 Hot Button 을 돌려준다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 기획 중 회차가 있고 수주 전략이 승인된 GENERATING 입찰 요청 1건의 기술 제안서 문서',
+     steps='1. 절마다 outline 을 넣되 그 문서가 담당하는 SHOULD 고객 제출 줄 하나와 Hot Button 하나를 어느 절에도 걸지 않고 save_proposal_structure 를 보낸다\n'
+           '2. 그 문서의 proposal_section 을 조회한다\n3. 승인된 전략에 없는 Hot Button id 로 보낸다\n4. pages 0 으로 보낸다',
+     expect='1. 1단계 응답 unassignedReqIds 에 걸지 않은 REQ ID 가 있다\n'
+            '2. 1단계 응답 unassignedHotButtonIds 에 걸지 않은 id 가 있다\n'
+            '3. 2단계 절마다 outline_json 이 보낸 값과 같다\n'
+            '4. 3단계 응답에 오류가 담긴다\n'
+            '5. 4단계 응답에 오류가 담긴다',
+     judge=['서버', '서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-011'], screen='', pri='High'),
+
+dict(id='IT-14-047', flow='목차와 절 기획 도구', kind='정상', title='get_section_plan_input 과 save_section_plans 로 섹션 기획서를 저장하고 검사에 걸린 절만 거부된다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 기획 중 회차의 기술 제안서 문서 1건(절 4개 이상, 목차 전략표 줄 저장됨)',
+     steps='1. 앞 절 3개로 get_section_plan_input 을 보낸다\n'
+           '2. 절 1 은 검사를 채운 기획서, 절 2 는 충실도 체크리스트에서 REQ ID 하나를 뺀 기획서, 절 3 은 그래픽 유형 CHART 인 기획서로 save_section_plans 를 보낸다\n'
+           '3. 그 문서의 proposal_section 을 조회한다\n4. 절 4 로 get_section_plan_input 을 보낸다',
+     expect='1. 1단계 응답의 절마다 requirements, 줄마다 answerFormDefault, outline 이 있다\n'
+            '2. 2단계 응답 saved 에 절 1 이 있고 rejected 에 절 2 와 절 3 이 사유와 함께 있다\n'
+            '3. 3단계 절 1 에만 plan_json 과 planned_at 이 있다\n'
+            '4. 4단계 응답에 절 1 의 sectionStrategy 와 topic 이 있다',
+     judge=['서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-011'], screen='', pri='High'),
+
+dict(id='IT-14-048', flow='목차와 절 기획 도구', kind='예외', title='기획 중이 아닌 회차에는 저장되지 않고 절 작성과 검증 입력에 답의 형태가 실린다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 확정 대기 회차의 문서 1건, 확정 회차 건의 섹션 기획서가 있는 절 1개',
+     steps='1. 확정 대기 문서로 save_proposal_structure 를 보낸 뒤 그 문서의 장과 절을 조회한다\n'
+           '2. 같은 문서로 save_section_plans 를 보낸 뒤 그 문서의 plan_json 을 조회한다\n'
+           '3. 확정 건의 절로 get_section_context 를 보낸다\n4. 같은 절로 get_section_verify_input 을 보낸다',
+     expect='1. 1단계 응답에 오류가 담긴다\n'
+            '2. 1단계 장과 절 수와 id 가 보내기 전과 같다\n'
+            '3. 2단계 응답에 오류가 담긴다\n'
+            '4. 2단계 plan_json 이 보내기 전과 같다\n'
+            '5. 3단계 응답에 outline 과 plan 이 있고 requirements 줄마다 answerForm 이 있다\n'
+            '6. 4단계 requirements 줄마다 answerForm 이 3단계 같은 REQ ID 의 값과 같다',
+     judge=['서버', '서버', '서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-011'], screen='', pri='High'),
+
 ]

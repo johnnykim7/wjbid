@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.32 | 최종 수정: 2026-11-11 | 관련 CR: CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.33 | 최종 수정: 2026-11-11 | 관련 CR: CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -306,7 +306,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 ### Sprint 6: 문서 생성 + 템플릿
 
 **전제:** Sprint 5 완료
-**기능:** 10개 (BID-TPL-001~002, BID-DOC-001~007, BID-DOC-010). BID-DOC-004~005 는 CR-169, BID-DOC-006~007 은 CR-170, BID-DOC-010 은 CR-171
+**기능:** 11개 (BID-TPL-001~002, BID-DOC-001~007, BID-DOC-010~011). BID-DOC-004~005 는 CR-169, BID-DOC-006~007 은 CR-170, BID-DOC-010 은 CR-171, BID-DOC-011 은 CR-172
 
 #### BE 참조
 
@@ -344,6 +344,10 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 - **(CR-171)** 승인은 회차가 작성 완료이고, 입찰 분석 결정과 결정 시각이 회차 입력과 같고, 평가 방식이 정해졌거나 미상인 채 진행이 기록되고, 조건 해소가 전부 RESOLVED 일 때만 된다(BIZ-119). 승인된 전략이 없으면 GENERATING 전환 409 `WIN_STRATEGY_REQUIRED`(BIZ-120). 목차 설계 입력 get_proposal_design_input 에 승인 전략 winStrategy 를 싣고, 절 작성과 절 검증 지시는 그대로다(BIZ-121)
 - **(CR-171 후속)** 관리자가 결정 조건마다 고객 확인을 기록한다(win_strategy_confirmations, V65_1). 기록은 회차의 입력 결정(bid_analysis_id, input_decided_at)에 묶이고 조건은 SHA-256 으로 유일하다. 회차를 시작하기 전에 기록한 것을 get_win_strategy_input STRATEGY 의 conditionConfirmations 로 싣고, 저장 검사가 그 조건의 해소 줄이 RESOLVED, needsCustomer false 인지 본다. 승인 조건은 바꾸지 않는다(BIZ-124). win-strategy 지시문 규칙 9 를 고쳐 상용 현행과 대조한 뒤 PUT 한다
 - **(CR-171)** Aimbase 소스는 고치지 않는다. 워크플로우 정의 `docs/workflows/win-strategy.steps.json` 을 신설하고 proposal-design 설계 지시를 고쳐 올린다. MCP 도구가 둘 늘어나므로 배포 뒤 Aimbase 연결을 다시 맺는다
+- **(CR-172)** 입찰 건이 GENERATING 에 들어가면 서버가 기획 회차(proposal_plannings, V66)를 RUNNING 으로 만들고 문서 구성의 문서마다 proposal-design 을 부른 뒤, 평가받는 문서는 proposal-section-plan 을 장 순서, 절 순서로 절 세 개씩 부른다. 섹션 기획서가 없는 절은 한 번 더 부른다. 끝나면 WAITING, 실패하거나 장과 절이 없는 문서가 있으면 FAILED(BIZ-125). 서버 시작 때 RUNNING 회차는 FAILED 로 바꾼다
+- **(CR-172)** 목차 전략표 줄은 save_proposal_structure 의 절 outline 으로 받아 proposal_section.outline_json 에, 섹션 기획서는 save_section_plans 로 받아 plan_json 에 저장한다. 섹션 기획서는 저장 검사 일곱(BIZ-128)을 절마다 하고 통과한 절만 저장한다. 답의 형태 기본값은 이행 주체로 계산한다(BIZ-127)
+- **(CR-172)** 목차 확정(BIZ-129)이 되면 커밋 뒤 문서마다 절 작성, 절 검증, 묶기를 실행하고 하나라도 묶이면 REVIEW 로 전환한다(CR-169 그대로). 다시 기획(BIZ-130)은 GENERATING 에서 회차가 없거나 WAITING, FAILED 일 때만 신규 회차로 시작한다. 절 작성과 절 검증 입력은 목차 전략표 줄, 섹션 기획서, 요구마다 답의 형태를 받고, 답하지 않음 줄은 충족 매핑에 남기지 않는다(BIZ-131)
+- **(CR-172)** Aimbase 소스는 고치지 않는다. 워크플로우 정의 `docs/workflows/proposal-section-plan.steps.json` 을 신설하고 proposal-design, proposal-write-section, proposal-verify-fidelity 지시를 고쳐 올린다. MCP 도구가 둘 늘어나므로 배포 뒤 Aimbase 연결을 다시 맺는다
 - **(CR-181)** 입찰 분석 PDF 다운로드는 관리자 콘솔만 바꾼다. 서버 API, 표, 워크플로우는 그대로다. 버튼이 인쇄용 문서를 body 바로 아래에 따로 그리고 window.print 를 부른다. 인쇄 전용 스타일로 인쇄 때는 그 문서만 보이게 한다. 세 탭과 확인 필요를 이어 그리되 그리는 조각은 화면 탭과 같은 것(BidAnalysisSections)을 쓰고, 접히는 내용은 인쇄 모드에서 펼친 채로 그린다. 인쇄 창이 닫히면(afterprint) 문서 제목을 되돌리고 인쇄용 문서를 지운다
 - **(CR-178)** 목차 설계는 문서 종류를 따른다. 평가받는 문서(TECHNICAL_PROPOSAL, PAST_PERFORMANCE, PRICING_SUMMARY)만 설계 입력에 factorTree, priceItems, complianceMatrix 를 받고 절에 requirementRefs 를 건다. 커버레터는 장 1, 절 1 의 1쪽 제출 편지로 짠다. 평가받지 않는 문서의 requirementRefs 는 저장 거부, unassignedReqIds 는 빈 배열, 커버리지 응답은 evaluatedDocument false(BIZ-095). Aimbase 소스는 고치지 않고 `docs/workflows/proposal-design.steps.json` 의 설계 지시를 고쳐 다시 올린다
 - **(CR-180)** 문서 구성은 공고를 따른다. 공고 분석 build_compliance_matrix 가 factorTree.factors[].documentType(TECHNICAL_PROPOSAL, PAST_PERFORMANCE, PRICING_SUMMARY, Section L 볼륨 구분이 없으면 TECHNICAL_PROPOSAL)과 factorTree.coverLetterRequired(Section L 이 cover letter, transmittal letter 를 요구할 때만 true)를 내고, save_opportunity_analysis 가 factor_tree_json 에 그대로 담는다(마이그레이션 없음). 문서 작성 시작은 구성(평가 항목의 문서 종류를 enum 순으로 한 번씩, 커버레터는 요구할 때만 맨 앞)대로 문서를 만들고, 두 키가 다 없는 옛 공고는 `app.ai.auto-generate-document-types`(POL-005)를 쓴다. 매트릭스 줄은 그 줄 factorId 의 평가 항목(하위 항목 ID 면 상위 항목)이 담기는 문서에 속하고, factorId 가 없거나 모르는 줄과 문서 종류가 없거나 모르는 평가 항목은 구성의 첫 평가받는 문서에 속한다. get_proposal_design_input, save_proposal_structure, 커버리지를 이 문서별 범위로 좁힌다(BIZ-096). Aimbase 소스는 고치지 않고 `docs/workflows/opportunity-analysis.steps.v3.json` 과 `docs/workflows/proposal-design.steps.json` 의 지시를 고쳐 다시 올린다
@@ -579,6 +583,7 @@ sequenceDiagram
 | Admin 제안서 Section 관리 (CR-030, CR-159) | `GET /admin/bid-documents/{documentId}/chapters`, `/sections/{sectionId}[/verification]`, `POST .../regenerate, /lock, /unlock, /reverify`, `GET .../coverage` | 커버리지 검증은 볼 때 계산, 경고만 하고 막지 않는다(BIZ-078). CR-169: 절 상세에 근거 서류 |
 | Admin 입찰 상세 관리의 고객 서류 읽기 (CR-169) | `GET /admin/bid-requests/{id}/document-readings`, `GET /admin/document-readings/{readingId}`, `POST /admin/bid-requests/{id}/document-readings/run` | 읽는 중이면 10초마다 다시 부르고 문서 작성 중 전환을 막는다(BIZ-087) |
 | Admin 입찰 상세 관리의 입찰 분석 (CR-170) | `GET /admin/bid-requests/{id}/bid-analysis`, `POST /admin/bid-requests/{id}/bid-analysis/run`, `POST /admin/bid-requests/{id}/bid-analysis/decision` | 분석 중이거나 읽는 중이면 10초마다 다시 부른다. Go, 조건부 Go 가 아니면 문서 작성 중 전환을 막는다(BIZ-092). PDF 다운로드는 서버 호출 없이 불러온 회차로 인쇄용 문서를 그린다(CR-181) |
+| Admin 입찰 상세 관리의 목차와 절 기획 (CR-172) | `GET /admin/bid-requests/{id}/proposal-planning`, `POST .../proposal-planning/confirm, /rerun` | 기획 중이면 10초마다 다시 부른다. 목차 확정 전에는 절 작성을 시작하지 않는다(BIZ-125, 129) |
 | Admin 입찰 상세 관리의 수주 전략 (CR-171) | `GET /admin/bid-requests/{id}/win-strategy`, `POST .../win-strategy/rerun, /supplement, /method, /approve, /confirmations` | 작성 중이면 10초마다 다시 부른다. 승인된 전략이 없으면 문서 작성 중 전환을 막는다(BIZ-120). 시작과 승인 막힘 사유는 서버가 내려 준다 |
 | 입찰 상세 관리 제출 검사 | `GET /admin/bid-requests/{id}/submission-check`, `PUT, DELETE .../lines/{reqId}`, `PUT, DELETE .../conditions/{key}` | CR-194 |
 | 입찰 상세 가격 표 | `GET, PUT /bid-requests/{id}/price-table`, `GET .../export` | CR-194, 관리자는 조회와 내려받기 |
