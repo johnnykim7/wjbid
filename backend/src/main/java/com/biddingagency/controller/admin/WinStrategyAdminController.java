@@ -71,6 +71,18 @@ public class WinStrategyAdminController {
                 userDetails.getMember().getId()));
     }
 
+    @PostMapping("/confirmations")
+    @Operation(summary = "결정 조건 고객 확인 기록", description = "작성 완료이고 승인 전인 지금 회차의 조건마다. 다시 쓰기 회차에서 해소로 작성된다(BIZ-124)")
+    public ResponseEntity<Overview> confirm(@PathVariable UUID id,
+                                            @Valid @RequestBody ConfirmRequest request,
+                                            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(strategyService.confirm(id, request.condition(), request.note(),
+                userDetails.getMember().getId()));
+    }
+
+    public record ConfirmRequest(@NotNull String condition, @Size(max = 1000) String note) {
+    }
+
     public record RerunRequest(@Size(max = 2000) String instruction) {
     }
 

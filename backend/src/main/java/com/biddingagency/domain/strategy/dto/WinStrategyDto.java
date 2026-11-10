@@ -47,7 +47,13 @@ public final class WinStrategyDto {
             Person approvedBy,
             LocalDateTime approvedAt,
             String approvalNote,
-            Person startedBy
+            Person startedBy,
+            List<Confirmation> confirmations,
+            int unappliedConfirmations
     ) {
+    }
+
+    /** 고객 확인 (CR-171 후속, BIZ-124). 회차의 입력 결정에 묶인 기록 */
+    public record Confirmation(String condition, String note, Person confirmedBy, LocalDateTime confirmedAt) {
     }
 }

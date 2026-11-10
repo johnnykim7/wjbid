@@ -87,6 +87,12 @@ public final class WinStrategyBodyValidator {
      */
     public static void strategy(Map<String, Object> body, EvaluationMethod effective, List<String> goConditions,
                                 Set<String> matrixReqIds) {
+        strategy(body, effective, goConditions, matrixReqIds, Set.of());
+    }
+
+    /** confirmedConditions 는 그 회차가 받은 고객 확인의 조건이다. 그 조건의 줄은 해소로 써야 한다(BIZ-124) */
+    public static void strategy(Map<String, Object> body, EvaluationMethod effective, List<String> goConditions,
+                                Set<String> matrixReqIds, Set<String> confirmedConditions) {
         if (!effective.name().equals(body.get("method"))) {
             throw invalid("method", "이 회차가 따르는 평가 방식 " + effective.name() + " 여야 합니다");
         }
@@ -111,7 +117,8 @@ public final class WinStrategyBodyValidator {
             gateEvidence(array(body.get("gateEvidence"), "gateEvidence"), !tradeoff, matrixReqIds);
         }
         delivery(array(body.get("delivery"), "delivery"));
-        conditionResolutions(array(body.get("conditionResolutions"), "conditionResolutions"), goConditions);
+        conditionResolutions(array(body.get("conditionResolutions"), "conditionResolutions"), goConditions,
+                confirmedConditions);
 
         if (tradeoff || body.get("winningTheme") != null) {
             winningTheme(object(body.get("winningTheme"), "winningTheme"), tradeoff);
@@ -224,7 +231,8 @@ public final class WinStrategyBodyValidator {
     }
 
     /** BIZ-119: 조건은 회차 입력 조건과 글자 그대로 같고, 조건마다 한 줄이다 */
-    private static void conditionResolutions(List<Object> rows, List<String> goConditions) {
+    private static void conditionResolutions(List<Object> rows, List<String> goConditions,
+                                             Set<String> confirmedConditions) {
         List<String> remaining = new ArrayList<>(goConditions);
         for (int i = 0; i < rows.size(); i++) {
             String p = "conditionResolutions[" + i + "]";
@@ -234,7 +242,11 @@ public final class WinStrategyBodyValidator {
                 throw invalid(p + ".condition", "입력 goConditions 에 없는 조건이거나 겹칩니다: " + condition);
             }
             text(c.get("resolution"), p + ".resolution");
-            oneOf(c.get("status"), RESOLUTION_STATUSES, p + ".status");
+            String status = oneOf(c.get("status"), RESOLUTION_STATUSES, p + ".status");
+            if (confirmedConditions.contains(condition)
+                    && (!"RESOLVED".equals(status) || !Boolean.FALSE.equals(c.get("needsCustomer")))) {
+                throw invalid(p, "고객 확인(conditionConfirmations)이 있는 조건은 status RESOLVED, needsCustomer false 여야 합니다");
+            }
         }
         if (!remaining.isEmpty()) {
             throw invalid("conditionResolutions", "해소가 없는 조건이 있습니다: " + String.join(" / ", remaining));

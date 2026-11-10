@@ -12,13 +12,15 @@ import java.util.List;
 @Getter
 public class WinStrategyException extends RuntimeException {
 
-    /** 시작, 다시 쓰기, 보완, 평가 방식 선택이 막힌 사유 */
+    /** 시작, 다시 쓰기, 보완, 평가 방식 선택, 고객 확인 기록이 막힌 사유 */
     public enum Reason {
         NOT_ANALYZING,
         NOT_GO,
         RUNNING,
         NOT_DONE,
-        NOT_UNKNOWN
+        NOT_UNKNOWN,
+        DECISION_CHANGED,
+        ALREADY_APPROVED
     }
 
     /** 승인을 막는 사유 (BIZ-119) */
@@ -57,6 +59,17 @@ public class WinStrategyException extends RuntimeException {
     public static WinStrategyException reasonRequired() {
         return new WinStrategyException(HttpStatus.BAD_REQUEST, "METHOD_REASON_REQUIRED", null, null,
                 "사유를 기재하세요");
+    }
+
+    /** BIZ-124: 지금 회차의 결정 조건 목록에 글자 그대로 있는 조건만 고객 확인을 기록한다 */
+    public static WinStrategyException conditionUnknown() {
+        return new WinStrategyException(HttpStatus.BAD_REQUEST, "CONDITION_UNKNOWN", null, null,
+                "이 회차의 결정 조건이 아닙니다");
+    }
+
+    public static WinStrategyException confirmationNoteRequired() {
+        return new WinStrategyException(HttpStatus.BAD_REQUEST, "CONFIRMATION_NOTE_REQUIRED", null, null,
+                "고객에게 확인한 내용을 적으세요");
     }
 
     /** BIZ-120: 지금 결정에 연결된 승인 전략이 있어야 문서 작성 중으로 전환한다 */

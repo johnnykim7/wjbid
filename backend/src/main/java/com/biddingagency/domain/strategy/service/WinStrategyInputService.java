@@ -88,6 +88,7 @@ public class WinStrategyInputService {
                 result.put("eligibilityAnswers", analysisInputService.eligibilityAnswers(bidRequest.getMember(), notice));
                 result.put("complianceMatrix", matrixSummary(opp.getId()));
                 result.put("instruction", strategy.getInstruction());
+                result.put("conditionConfirmations", strategyService.conditionConfirmations(strategy));
                 result.put("priorQuestions", priorQuestions(strategy, step));
             }
         }

@@ -21,7 +21,9 @@ import com.biddingagency.domain.strategy.entity.EvaluationMethod;
 import com.biddingagency.domain.strategy.entity.EvaluationRating;
 import com.biddingagency.domain.strategy.entity.MethodChoice;
 import com.biddingagency.domain.strategy.entity.WinStrategy;
+import com.biddingagency.domain.strategy.entity.WinStrategyConfirmation;
 import com.biddingagency.domain.strategy.entity.WinStrategyStatus;
+import com.biddingagency.domain.strategy.repository.WinStrategyConfirmationRepository;
 import com.biddingagency.domain.strategy.repository.WinStrategyRepository;
 import com.biddingagency.domain.strategy.service.WinStrategyBodyValidator.Part;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -72,6 +74,7 @@ class WinStrategyServiceTest {
     private static final Duration LIMIT = Duration.ofMinutes(30);
 
     @Mock private WinStrategyRepository strategyRepository;
+    @Mock private WinStrategyConfirmationRepository confirmationRepository;
     @Mock private BidAnalysisRepository analysisRepository;
     @Mock private BidAnalysisService analysisService;
     @Mock private BidRequestRepository bidRequestRepository;
@@ -80,6 +83,7 @@ class WinStrategyServiceTest {
 
     private final MovableClock clock = new MovableClock(Instant.parse("2026-11-10T01:00:00Z"));
     private final Map<UUID, WinStrategy> store = new LinkedHashMap<>();
+    private final List<WinStrategyConfirmation> confirmations = new ArrayList<>();
     private final UUID adminId = UUID.randomUUID();
 
     private WinStrategyService service;
@@ -88,7 +92,7 @@ class WinStrategyServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new WinStrategyService(strategyRepository, analysisRepository, analysisService, bidRequestRepository,
+        service = new WinStrategyService(strategyRepository, confirmationRepository, analysisRepository, analysisService, bidRequestRepository,
                 complianceService, aiWorkflowService, new ObjectMapper(), clock, 5000, 360);
         bid = bidIn(BidRequestState.ANALYZING);
         analysis = analysisDone();
@@ -99,6 +103,24 @@ class WinStrategyServiceTest {
             store.put(s.getId(), s);
             return s;
         });
+        lenient().when(confirmationRepository.save(any(WinStrategyConfirmation.class))).thenAnswer(inv -> {
+            WinStrategyConfirmation c = inv.getArgument(0);
+            if (c.getId() == null) TestHelper.withId(c);
+            confirmations.add(c);
+            return c;
+        });
+        lenient().when(confirmationRepository.findByBidAnalysisIdAndInputDecidedAtOrderByConfirmedAtAsc(any(), any()))
+                .thenAnswer(inv -> confirmations.stream()
+                        .filter(c -> c.getBidAnalysisId().equals(inv.getArgument(0))
+                                && c.getInputDecidedAt().equals(inv.getArgument(1)))
+                        .sorted(Comparator.comparing(WinStrategyConfirmation::getConfirmedAt))
+                        .toList());
+        lenient().when(confirmationRepository.findByBidAnalysisIdAndInputDecidedAtAndConditionHash(any(), any(), any()))
+                .thenAnswer(inv -> confirmations.stream()
+                        .filter(c -> c.getBidAnalysisId().equals(inv.getArgument(0))
+                                && c.getInputDecidedAt().equals(inv.getArgument(1))
+                                && c.getConditionHash().equals(inv.getArgument(2)))
+                        .findFirst());
         lenient().when(strategyRepository.findById(any()))
                 .thenAnswer(inv -> Optional.ofNullable(store.get(inv.<UUID>getArgument(0))));
         lenient().when(strategyRepository.findFirstByBidRequestIdOrderByStartedAtDesc(any()))
@@ -444,6 +466,185 @@ class WinStrategyServiceTest {
         doneLpta();
 
         assertThat(service.approvedForDesign(bid.getId())).isNull();
+    }
+
+    // ─── 고객 확인 (CR-171 후속, BIZ-124) ─────────────────────────────────
+
+    private static final String COND = "보증 확보";
+
+    /** 결정 조건 하나가 미해소인 작성 완료 회차 */
+    private WinStrategy doneWithOpenCondition() {
+        given(analysisService.decisionConditions(bid.getId()))
+                .willAnswer(inv -> new DecisionConditions(analysis.getId(), List.of(COND)));
+        return done(new EvaluationRating[]{PASS_FAIL}, gateStrategy("LPTA", List.of(COND), "OPEN"));
+    }
+
+    /** 회차가 끝난 뒤 시각에 고객 확인을 기록한다 */
+    private Overview confirmLater(String note) {
+        clock.advance(Duration.ofMinutes(1));
+        return service.confirm(bid.getId(), COND, note, adminId);
+    }
+
+    private WinStrategy rerunLater() {
+        clock.advance(Duration.ofMinutes(1));
+        service.rerun(bid.getId(), null, adminId);
+        return latest();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> resolvedByCustomer() {
+        Map<String, Object> body = gateStrategy("LPTA", List.of(COND), "RESOLVED");
+        ((Map<String, Object>) ((List<Object>) body.get("conditionResolutions")).get(0)).put("needsCustomer", false);
+        return body;
+    }
+
+    private static String codeOf(Runnable call) {
+        try {
+            call.run();
+        } catch (WinStrategyException e) {
+            return e.getCode();
+        }
+        return null;
+    }
+
+    @Test
+    @DisplayName("TC-DOC-359 고객확인기록_완료미승인_개요에실림")
+    void 고객확인기록_완료미승인_개요에실림() {
+        doneWithOpenCondition();
+
+        Overview o = confirmLater("고객이 이행보증서 발급을 확인함");
+
+        assertThat(List.<Object>of(o.strategy().confirmations().get(0).condition(),
+                o.strategy().confirmations().get(0).note(), o.strategy().unappliedConfirmations()))
+                .containsExactly(COND, "고객이 이행보증서 발급을 확인함", 1);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-360 고객확인기록_같은조건다시_한줄로바뀜")
+    void 고객확인기록_같은조건다시_한줄로바뀜() {
+        doneWithOpenCondition();
+        confirmLater("첫 확인");
+
+        Overview o = confirmLater("두 번째 확인");
+
+        assertThat(List.<Object>of(o.strategy().confirmations().size(), o.strategy().confirmations().get(0).note()))
+                .containsExactly(1, "두 번째 확인");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-361 고객확인기록_목록에없는조건_400")
+    void 고객확인기록_목록에없는조건_400() {
+        doneWithOpenCondition();
+
+        assertThat(codeOf(() -> service.confirm(bid.getId(), "없는 조건", "확인함", adminId)))
+                .isEqualTo("CONDITION_UNKNOWN");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-362 고객확인기록_빈내용_400")
+    void 고객확인기록_빈내용_400() {
+        doneWithOpenCondition();
+
+        assertThat(codeOf(() -> service.confirm(bid.getId(), COND, "  ", adminId)))
+                .isEqualTo("CONFIRMATION_NOTE_REQUIRED");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-363 고객확인기록_작성중_409")
+    void 고객확인기록_작성중_409() {
+        decide(BidDecision.GO, null);
+
+        assertThat(reasonOf(() -> service.confirm(bid.getId(), COND, "확인함", adminId))).isEqualTo(Reason.NOT_DONE);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-364 고객확인기록_승인된회차_409")
+    void 고객확인기록_승인된회차_409() {
+        doneLpta();
+        service.approve(bid.getId(), null, adminId);
+
+        assertThat(reasonOf(() -> service.confirm(bid.getId(), COND, "확인함", adminId)))
+                .isEqualTo(Reason.ALREADY_APPROVED);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-365 고객확인기록_결정변경_409")
+    void 고객확인기록_결정변경_409() {
+        doneWithOpenCondition();
+        clock.advance(Duration.ofMinutes(1));
+        analysis.decide(BidDecision.GO, null, adminId, now());
+
+        assertThat(reasonOf(() -> service.confirm(bid.getId(), COND, "확인함", adminId)))
+                .isEqualTo(Reason.DECISION_CHANGED);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-366 전략입력_고객확인_conditionConfirmations실림")
+    void 전략입력_고객확인_conditionConfirmations실림() {
+        doneWithOpenCondition();
+        confirmLater("고객이 이행보증서 발급을 확인함");
+
+        WinStrategy next = rerunLater();
+
+        assertThat(service.conditionConfirmations(next))
+                .containsExactly(Map.of("condition", COND, "note", "고객이 이행보증서 발급을 확인함"));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-367 전략입력_다른결정의고객확인_안실림")
+    void 전략입력_다른결정의고객확인_안실림() {
+        doneWithOpenCondition();
+        confirmLater("확인함");
+
+        WinStrategy next = decide(BidDecision.GO, null);
+
+        assertThat(service.conditionConfirmations(next)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("TC-DOC-368 전략저장_고객확인조건OPEN_거부")
+    void 전략저장_고객확인조건OPEN_거부() {
+        doneWithOpenCondition();
+        confirmLater("확인함");
+        WinStrategy next = rerunLater();
+        service.save(bid.getId(), next.getId(), Part.EVALUATION, evaluation(PASS_FAIL), List.of());
+
+        assertThatThrownBy(() -> service.save(bid.getId(), next.getId(), Part.STRATEGY,
+                gateStrategy("LPTA", List.of(COND), "OPEN"), List.of()))
+                .hasMessageStartingWith("conditionResolutions[0]");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-369 전략저장_고객확인조건RESOLVED_DONE")
+    void 전략저장_고객확인조건RESOLVED_DONE() {
+        doneWithOpenCondition();
+        confirmLater("확인함");
+        WinStrategy next = rerunLater();
+        service.save(bid.getId(), next.getId(), Part.EVALUATION, evaluation(PASS_FAIL), List.of());
+
+        service.save(bid.getId(), next.getId(), Part.STRATEGY, resolvedByCustomer(), List.of());
+
+        assertThat(next.getStatus()).isEqualTo(WinStrategyStatus.DONE);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-370 승인_고객확인만있고OPEN_막힘")
+    void 승인_고객확인만있고OPEN_막힘() {
+        doneWithOpenCondition();
+        confirmLater("확인함");
+
+        assertThat(blockersOf(() -> service.approve(bid.getId(), null, adminId)))
+                .containsExactly(ApproveBlocker.CONDITION_OPEN);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-371 개요_기록뒤새회차_반영안된수0")
+    void 개요_기록뒤새회차_반영안된수0() {
+        doneWithOpenCondition();
+        confirmLater("확인함");
+        rerunLater();
+
+        assertThat(service.overview(bid.getId()).strategy().unappliedConfirmations()).isZero();
     }
 
     /** 결정을 다시 정한 시각과 회차 시작 시각을 앞 것과 가르려고 쓴다 */

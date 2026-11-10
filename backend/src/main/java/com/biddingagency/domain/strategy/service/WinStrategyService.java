@@ -1,5 +1,6 @@
 package com.biddingagency.domain.strategy.service;
 
+import com.biddingagency.common.ContentHash;
 import com.biddingagency.domain.analysis.entity.BidAnalysis;
 import com.biddingagency.domain.analysis.entity.BidDecision;
 import com.biddingagency.domain.analysis.repository.BidAnalysisRepository;
@@ -13,13 +14,16 @@ import com.biddingagency.domain.compliance.service.ComplianceService;
 import com.biddingagency.domain.strategy.WinStrategyException;
 import com.biddingagency.domain.strategy.WinStrategyException.ApproveBlocker;
 import com.biddingagency.domain.strategy.WinStrategyException.Reason;
+import com.biddingagency.domain.strategy.dto.WinStrategyDto.Confirmation;
 import com.biddingagency.domain.strategy.dto.WinStrategyDto.Overview;
 import com.biddingagency.domain.strategy.dto.WinStrategyDto.Strategy;
 import com.biddingagency.domain.strategy.entity.EvaluationMethod;
 import com.biddingagency.domain.strategy.entity.EvaluationRating;
 import com.biddingagency.domain.strategy.entity.MethodChoice;
 import com.biddingagency.domain.strategy.entity.WinStrategy;
+import com.biddingagency.domain.strategy.entity.WinStrategyConfirmation;
 import com.biddingagency.domain.strategy.entity.WinStrategyStatus;
+import com.biddingagency.domain.strategy.repository.WinStrategyConfirmationRepository;
 import com.biddingagency.domain.strategy.repository.WinStrategyRepository;
 import com.biddingagency.domain.strategy.service.WinStrategyBodyValidator.Part;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -32,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -67,6 +72,7 @@ public class WinStrategyService {
             List.of("hotButtons", "winningTheme", "whyUs", "delivery", "gateEvidence", "conditionResolutions");
 
     private final WinStrategyRepository strategyRepository;
+    private final WinStrategyConfirmationRepository confirmationRepository;
     private final BidAnalysisRepository analysisRepository;
     private final BidAnalysisService analysisService;
     private final BidRequestRepository bidRequestRepository;
@@ -78,6 +84,7 @@ public class WinStrategyService {
     private final Duration strategyLimit;
 
     public WinStrategyService(WinStrategyRepository strategyRepository,
+                              WinStrategyConfirmationRepository confirmationRepository,
                               BidAnalysisRepository analysisRepository,
                               BidAnalysisService analysisService,
                               BidRequestRepository bidRequestRepository,
@@ -88,6 +95,7 @@ public class WinStrategyService {
                               @Value("${app.aimbase.polling.interval-ms:3000}") long pollingIntervalMs,
                               @Value("${app.aimbase.polling.max-attempts:60}") int maxPollingAttempts) {
         this.strategyRepository = strategyRepository;
+        this.confirmationRepository = confirmationRepository;
         this.analysisRepository = analysisRepository;
         this.analysisService = analysisService;
         this.bidRequestRepository = bidRequestRepository;
@@ -174,6 +182,69 @@ public class WinStrategyService {
         current.approve(adminId, blankToNull(note), now());
         log.info("[CR-171] 수주 전략 승인: bidRequest={}, strategy={}", bidRequestId, current.getId());
         return overviewOf(bidRequest);
+    }
+
+    /**
+     * 고객 확인 기록(BIZ-124). 지금 회차가 그 결정으로 작성 완료되고 승인 전일 때, 그 회차의 조건마다 남긴다.
+     * 기록은 회차의 입력 결정에 묶이고 같은 조건을 다시 기록하면 바뀐다. 승인 조건은 바뀌지 않아 다시 쓰기로 반영한다
+     */
+    @Transactional
+    public Overview confirm(UUID bidRequestId, String condition, String note, UUID adminId) {
+        String trimmed = blankToNull(note);
+        if (trimmed == null) {
+            throw WinStrategyException.confirmationNoteRequired();
+        }
+        BidRequest bidRequest = lockedBidRequest(bidRequestId);
+        if (bidRequest.getState() != BidRequestState.ANALYZING) {
+            throw WinStrategyException.notAllowed(Reason.NOT_ANALYZING);
+        }
+        BidAnalysis analysis = currentAnalysis(bidRequestId);
+        if (analysis == null || analysis.getAdminDecision() == null || !analysis.getAdminDecision().allowsGeneration()) {
+            throw WinStrategyException.notAllowed(Reason.NOT_GO);
+        }
+        WinStrategy current = current(bidRequestId);
+        if (current == null || !current.isDone()) {
+            throw WinStrategyException.notAllowed(Reason.NOT_DONE);
+        }
+        if (current.isApproved()) {
+            throw WinStrategyException.notAllowed(Reason.ALREADY_APPROVED);
+        }
+        if (!linked(current, analysis)) {
+            throw WinStrategyException.notAllowed(Reason.DECISION_CHANGED);
+        }
+        if (condition == null || !goConditions(current).contains(condition)) {
+            throw WinStrategyException.conditionUnknown();
+        }
+        String hash = ContentHash.of(condition.getBytes(StandardCharsets.UTF_8));
+        LocalDateTime now = now();
+        confirmationRepository.findByBidAnalysisIdAndInputDecidedAtAndConditionHash(
+                        current.getBidAnalysisId(), current.getInputDecidedAt(), hash)
+                .ifPresentOrElse(c -> c.rewrite(trimmed, adminId, now),
+                        () -> confirmationRepository.save(WinStrategyConfirmation.builder()
+                                .bidRequestId(bidRequestId)
+                                .bidAnalysisId(current.getBidAnalysisId())
+                                .inputDecidedAt(current.getInputDecidedAt())
+                                .conditionText(condition)
+                                .conditionHash(hash)
+                                .note(trimmed)
+                                .confirmedBy(adminId)
+                                .confirmedAt(now)
+                                .build()));
+        log.info("[CR-171] 고객 확인 기록: bidRequest={}, strategy={}", bidRequestId, current.getId());
+        return overviewOf(bidRequest);
+    }
+
+    /** 수주 전략 입력의 conditionConfirmations. 그 회차의 입력 결정에 묶이고 회차 시작 전에 기록한 것이다(BIZ-124) */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> conditionConfirmations(WinStrategy strategy) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (WinStrategyConfirmation c : appliedConfirmations(strategy)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("condition", c.getConditionText());
+            m.put("note", c.getNote());
+            out.add(m);
+        }
+        return out;
     }
 
     // ─── 입찰 분석 결정과 상태 전이 ─────────────────────────────────────
@@ -290,7 +361,10 @@ public class WinStrategyService {
                 if (s.getEvaluationJson() == null) {
                     throw new IllegalArgumentException("평가 방식 판정(EVALUATION)을 먼저 저장해야 합니다");
                 }
-                WinStrategyBodyValidator.strategy(body, s.effectiveMethod(), goConditions(s), matrixReqIds(bidRequestId));
+                Set<String> confirmed = appliedConfirmations(s).stream()
+                        .map(WinStrategyConfirmation::getConditionText).collect(Collectors.toSet());
+                WinStrategyBodyValidator.strategy(body, s.effectiveMethod(), goConditions(s), matrixReqIds(bidRequestId),
+                        confirmed);
                 s.markDone(toJson(body), now());
             }
         }
@@ -445,7 +519,18 @@ public class WinStrategyService {
         return merged;
     }
 
+    private List<WinStrategyConfirmation> confirmationsOf(WinStrategy s) {
+        return confirmationRepository.findByBidAnalysisIdAndInputDecidedAtOrderByConfirmedAtAsc(
+                s.getBidAnalysisId(), s.getInputDecidedAt());
+    }
+
+    private List<WinStrategyConfirmation> appliedConfirmations(WinStrategy s) {
+        return confirmationsOf(s).stream().filter(c -> !c.getConfirmedAt().isAfter(s.getStartedAt())).toList();
+    }
+
     private Strategy toDto(WinStrategy s) {
+        List<WinStrategyConfirmation> confirmations = confirmationsOf(s);
+        int unapplied = (int) confirmations.stream().filter(c -> c.getConfirmedAt().isAfter(s.getStartedAt())).count();
         return new Strategy(
                 s.getId(), s.getStatus(), s.getStartedAt(), s.getFinishedAt(), s.getFailureReason(),
                 s.isSupplement(), s.getInstruction(),
@@ -455,7 +540,10 @@ public class WinStrategyService {
                 s.getMethodChosenAt(), s.effectiveMethod(),
                 parse(s.getStrategyJson()), parseQuestions(s.getQuestionsJson()),
                 analysisService.person(s.getApprovedBy()), s.getApprovedAt(), s.getApprovalNote(),
-                analysisService.person(s.getStartedBy()));
+                analysisService.person(s.getStartedBy()),
+                confirmations.stream().map(c -> new Confirmation(c.getConditionText(), c.getNote(),
+                        analysisService.person(c.getConfirmedBy()), c.getConfirmedAt())).toList(),
+                unapplied);
     }
 
     private BidRequest bidRequest(UUID bidRequestId) {
