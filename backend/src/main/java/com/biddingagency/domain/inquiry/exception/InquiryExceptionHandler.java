@@ -33,6 +33,11 @@ public class InquiryExceptionHandler {
         return body(HttpStatus.BAD_GATEWAY, "INQUIRY_ANSWER_MAIL_FAILED", ex);
     }
 
+    @ExceptionHandler(InquiryAttachmentException.class)
+    public ResponseEntity<Map<String, Object>> handle(InquiryAttachmentException ex) {
+        return body(ex.getError().status(), ex.getError().code(), ex);
+    }
+
     private ResponseEntity<Map<String, Object>> body(HttpStatus status, String error, RuntimeException ex) {
         return ResponseEntity.status(status).body(Map.of("error", error, "message", ex.getMessage()));
     }

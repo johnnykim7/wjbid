@@ -26,6 +26,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -53,6 +54,7 @@ public class InquiryService {
     private final NotificationService notificationService;
     private final NotificationLogRepository notificationLogRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final InquiryAttachmentService attachmentService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -68,9 +70,18 @@ public class InquiryService {
      */
     @Transactional
     public InquiryResponses.Submitted submit(InquirySubmitRequest request, Member member) {
+        return submit(request, member, List.of());
+    }
+
+    /**
+     * 파일을 붙인 문의를 접수한다(CR-202). 파일은 로그인한 고객만 붙이고, 하나라도 어긋나면 문의도 저장하지 않는다(BIZ-122).
+     */
+    @Transactional
+    public InquiryResponses.Submitted submit(InquirySubmitRequest request, Member member, List<MultipartFile> files) {
         InquiryType type = inquiryTypeRepository.findById(request.getTypeCode())
                 .filter(t -> Boolean.TRUE.equals(t.getActive()))
                 .orElseThrow(InquiryTypeInvalidException::new);
+        List<InquiryAttachmentService.Accepted> accepted = attachmentService.check(files, member);
         UUID memberId = member != null ? member.getId() : null;
 
         Inquiry saved = inquiryRepository.save(Inquiry.builder()
@@ -82,6 +93,7 @@ public class InquiryService {
                 .memberId(memberId)
                 .status(InquiryStatus.RECEIVED)
                 .build());
+        attachmentService.save(saved.getId(), accepted);
 
         eventPublisher.publishEvent(new InquiryReceivedEvent(saved.getId(), type.getLabel(), saved.getTitle(),
                 saved.getContent(), saved.getName(), saved.getEmail(), memberId, saved.getCreatedAt()));
@@ -121,7 +133,17 @@ public class InquiryService {
                 i.getContent(), i.getName(), i.getEmail(),
                 i.getMemberId() != null ? i.getMemberId().toString() : null, companyName,
                 i.getStatus().name(), format(i.getCreatedAt()), adminNotice(i.getId()),
-                i.getAnswer(), format(i.getAnsweredAt()), answeredByEmail);
+                i.getAnswer(), format(i.getAnsweredAt()), answeredByEmail, attachmentService.list(i.getId()));
+    }
+
+    public InquiryResponses.AttachmentRules attachmentRules() {
+        return attachmentService.rules();
+    }
+
+    /** 관리자 내려받기(BIZ-123). 받은 흐름은 부른 쪽이 닫는다. */
+    @Transactional(readOnly = true)
+    public InquiryAttachmentService.Download openAttachment(UUID inquiryId, UUID attachmentId) {
+        return attachmentService.open(inquiryId, attachmentId);
     }
 
     /**

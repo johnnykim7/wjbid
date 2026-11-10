@@ -182,9 +182,32 @@ export interface InquiryTypeItem {
 export const getInquiryTypes = () =>
   api.get<InquiryTypeItem[]>('/inquiries/types')
 
-export const submitInquiry = (data: {
+export interface InquirySubmit {
   typeCode: string; title: string; content: string; name: string; email: string
-}) => api.post<{ id: string; status: string; createdAt: string }>('/inquiries', data)
+}
+
+/** 파일이 있으면 본문을 request 부분에 JSON 으로 싣고 파일을 files 로 붙인다(CR-202) */
+export const submitInquiry = (data: InquirySubmit, files: File[] = []) => {
+  if (files.length === 0) {
+    return api.post<{ id: string; status: string; createdAt: string }>('/inquiries', data)
+  }
+  const formData = new FormData()
+  formData.append('request', new Blob([JSON.stringify(data)], { type: 'application/json' }))
+  files.forEach((f) => formData.append('files', f))
+  return api.post<{ id: string; status: string; createdAt: string }>('/inquiries', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+}
+
+/** 1:1 문의 파일 붙이기 제한(POL-043, CR-202) */
+export interface InquiryAttachmentRules {
+  maxFiles: number
+  maxMb: number
+  blockedExtensions: string[]
+}
+
+export const getInquiryAttachmentRules = () =>
+  api.get<InquiryAttachmentRules>('/inquiries/attachment-rules')
 
 export const getMyProfile = () =>
   api.get('/members/me')

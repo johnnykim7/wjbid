@@ -21,6 +21,7 @@ import { DatePick } from '../components/expiry/DatePick'
 import { daysLeftKst } from '../utils/kstDate'
 import { EXPIRY_TEXT, VAULT_EXPIRY_TEXT as XT } from '../data/expiryContent'
 import { VAULT_TEXT as VT } from '../data/vaultContent'
+import { formatSize } from '../utils/fileSize'
 
 const EXPIRY_PATH = '/documents/expiry'
 
@@ -82,12 +83,6 @@ function ExpiryLine({ doc, withLink }: { doc: MemberDocumentDto; withLink?: bool
 }
 
 const slotKey = (category: string, language: Language | null) => `${category}:${language ?? ''}`
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
 
 export default function DocumentsPage() {
   const [vault, setVault] = useState<VaultResponse | null>(null)

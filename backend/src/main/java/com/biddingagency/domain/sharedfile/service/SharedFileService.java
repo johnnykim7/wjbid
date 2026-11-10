@@ -1,5 +1,6 @@
 package com.biddingagency.domain.sharedfile.service;
 
+import com.biddingagency.common.UploadFileNames;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.notification.service.MailHtmlValues;
 import com.biddingagency.domain.sharedfile.SharedFileError;
@@ -38,7 +39,6 @@ public class SharedFileService {
     private static final String ENCRYPTED_NAME = "data.enc";
     private static final String PLAIN_NAME = "data.bin";
     private static final String MAIL_TEMPLATE = "BID_SHARED_FILE_PASSWORD";
-    private static final int MAX_NAME_LENGTH = 255;
     private static final int MAX_KEYWORD_LENGTH = 100;
     private static final long BYTES_PER_MB = 1024L * 1024L;
 
@@ -150,7 +150,7 @@ public class SharedFileService {
         if (file.isEmpty()) {
             throw new SharedFileException(SharedFileError.EMPTY_FILE);
         }
-        if (policy.blockedExtensions().contains(extensionOf(fileName))) {
+        if (policy.blockedExtensions().contains(UploadFileNames.extensionOf(fileName))) {
             throw new SharedFileException(SharedFileError.BLOCKED_EXTENSION);
         }
         if (file.getSize() > policy.maxUploadMb() * BYTES_PER_MB) {
@@ -191,23 +191,7 @@ public class SharedFileService {
     }
 
     private static String cleanName(String original) {
-        if (original == null) {
-            throw new SharedFileException(SharedFileError.INVALID_NAME);
-        }
-        String name = original.substring(Math.max(original.lastIndexOf('/'), original.lastIndexOf('\\')) + 1)
-                .replaceAll("\\p{Cntrl}", "")
-                .trim();
-        if (name.isEmpty()) {
-            throw new SharedFileException(SharedFileError.INVALID_NAME);
-        }
-        return name.length() <= MAX_NAME_LENGTH ? name : name.substring(name.length() - MAX_NAME_LENGTH);
-    }
-
-    // Windows 는 끝의 점과 공백을 버리고 실행하므로 "a.exe." 도 exe 로 본다
-    private static String extensionOf(String fileName) {
-        String trimmed = fileName.replaceAll("[. ]+$", "");
-        int dot = trimmed.lastIndexOf('.');
-        return dot < 0 ? "" : trimmed.substring(dot + 1).toLowerCase(Locale.ROOT);
+        return UploadFileNames.clean(original).orElseThrow(() -> new SharedFileException(SharedFileError.INVALID_NAME));
     }
 
     private static boolean hasKeyword(String keyword) {

@@ -41,6 +41,13 @@ public final class SettingKey {
     /** 로그인 잠금 시간(분). 비었거나 1 보다 작으면 15 (POL-042, CR-196) */
     public static final String LOGIN_LOCK_MINUTES = "LOGIN_LOCK_MINUTES";
 
+    /** 1:1 문의 한 건에 붙일 수 있는 파일 수. 비었거나 1 보다 작으면 5 (POL-043, CR-202) */
+    public static final String INQUIRY_ATTACHMENT_MAX_FILES = "INQUIRY_ATTACHMENT_MAX_FILES";
+    /** 1:1 문의 파일당 크기 상한(MB). 비었거나 1 보다 작으면 10, 서버 한 파일 상한을 넘으면 그 상한 (POL-043, CR-202) */
+    public static final String INQUIRY_ATTACHMENT_MAX_MB = "INQUIRY_ATTACHMENT_MAX_MB";
+    /** 1:1 문의에서 받지 않는 확장자(쉼표로 나눔) (POL-043, CR-202) */
+    public static final String INQUIRY_ATTACHMENT_BLOCKED_EXTENSIONS = "INQUIRY_ATTACHMENT_BLOCKED_EXTENSIONS";
+
     /** 이메일 인증번호 유효 시간(분). 비었거나 1 보다 작으면 10 (POL-037, CR-146) */
     public static final String EMAIL_CODE_TTL_MINUTES = "EMAIL_CODE_TTL_MINUTES";
     /** 인증번호 다시 받기 간격(초). 비었거나 0 보다 작으면 60 (POL-037, CR-146) */

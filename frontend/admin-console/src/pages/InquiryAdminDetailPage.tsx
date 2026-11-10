@@ -1,11 +1,12 @@
 /**
  * CR-132: 1:1 문의 상세와 답변.
  * 답변은 고객 메일이 나간 뒤에만 저장되므로, 메일이 실패하면 쓴 답변을 칸에 그대로 두고 다시 보내게 한다.
+ * CR-202: 고객이 붙인 파일은 문의 내용 아래에서 내려받는다.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import axios from 'axios'
-import { Check, Send, User, X } from 'lucide-react'
+import { Check, Download, FileText, Send, User, X } from 'lucide-react'
 import {
   Alert,
   AlertDescription,
@@ -21,12 +22,15 @@ import {
 } from '@therecommerce-develop/ds-ui'
 import {
   answerAdminInquiry,
+  downloadInquiryAttachment,
   getAdminInquiry,
   INQUIRY_ALREADY_ANSWERED,
+  type InquiryAttachment,
   type InquiryDetail,
 } from '../api/client'
 import { InquiryMemberPill, InquiryStatusPill, InquiryTypePill } from '../components/InquiryPills'
 import { notifyInquiryCountsChanged } from '../components/inquiryCounts'
+import { saveAs, sizeText } from '../utils/files'
 
 const ANSWER_MAX = 5000
 
@@ -39,6 +43,8 @@ export default function InquiryAdminDetailPage() {
   const [answer, setAnswer] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState<string | null>(null)
+  const [downloadError, setDownloadError] = useState<{ id: string; message: string } | null>(null)
 
   const load = useCallback(() => {
     if (!id) return
@@ -83,6 +89,24 @@ export default function InquiryAdminDetailPage() {
         }
       })
       .finally(() => setSending(false))
+  }
+
+  const download = (file: InquiryAttachment) => {
+    if (!id) return
+    setDownloading(file.id)
+    setDownloadError(null)
+    downloadInquiryAttachment(id, file.id)
+      .then((res) => saveAs(res.data, file.fileName))
+      .catch((err) =>
+        setDownloadError({
+          id: file.id,
+          message:
+            axios.isAxiosError(err) && err.response?.status === 404
+              ? '파일을 찾을 수 없습니다.'
+              : '파일을 받지 못했습니다. 잠시 뒤 다시 받아 주세요.',
+        }),
+      )
+      .finally(() => setDownloading(null))
   }
 
   if (notFound || loadFailed) {
@@ -149,6 +173,42 @@ export default function InquiryAdminDetailPage() {
               </div>
             </CardContent>
           </Card>
+
+          {detail.attachments.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>붙은 파일 {detail.attachments.length}개</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="divide-y divide-border rounded-lg border border-border">
+                  {detail.attachments.map((file) => (
+                    <li key={file.id} className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <FileText className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground" title={file.fileName}>
+                          {file.fileName}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">{sizeText(file.sizeBytes)}</span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="shrink-0"
+                          disabled={downloading === file.id}
+                          onClick={() => download(file)}
+                        >
+                          {downloading === file.id ? <Spinner /> : <Download />}
+                          {downloading === file.id ? '받는 중' : '내려받기'}
+                        </Button>
+                      </div>
+                      {downloadError?.id === file.id && (
+                        <p className="mt-2 text-xs text-destructive">{downloadError.message}</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>

@@ -198,6 +198,22 @@
 .wj .sup .done b { display:block; margin-top:18px; font-size:21px; font-weight:800; letter-spacing:-.03em; }
 .wj .sup .done span { display:block; margin-top:6px; font-size:16.5px; color:var(--color-ink-sub); }
 .wj .sup .done .bigb { margin-top:24px; cursor:pointer; }
+.wj .sup .att .pickrow { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; }
+.wj .sup .att .pick { height:48px; padding:0 20px; font-size:16.5px; border-radius:8px; cursor:pointer; }
+.wj .sup .att .pick:disabled { opacity:.6; cursor:default; }
+.wj .sup .att .hint { font-size:15.5px; color:var(--color-ink-sub); }
+.wj .sup .att ul { list-style:none; margin:12px 0 0; padding:0; border:1px solid var(--color-line); border-radius:8px; }
+.wj .sup .att li { display:flex; align-items:center; gap:10px; padding:10px 12px 10px 16px; border-top:1px solid var(--color-line); font-size:16px; }
+.wj .sup .att li:first-child { border-top:0; }
+.wj .sup .att li svg { flex:none; width:18px; height:18px; color:var(--color-ink-mute); }
+.wj .sup .att li .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; color:var(--color-ink); }
+.wj .sup .att li .sz { flex:none; color:var(--color-ink-sub); }
+.wj .sup .att li .rm { flex:none; height:36px; padding:0 12px; border:1px solid var(--color-line); border-radius:6px; background:white; font-size:15px; color:var(--color-ink-sub); cursor:pointer; }
+.wj .sup .att li .rm:disabled { opacity:.6; cursor:default; }
+.wj .sup .att .msg { margin-top:12px; }
+.wj .sup .att .guest { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; padding:14px 16px; border-radius:8px; background:var(--color-surface); border:1px solid var(--color-line); font-size:16px; color:var(--color-ink-sub); }
+.wj .sup .att .guest svg { flex:none; width:18px; height:18px; color:var(--color-ink-mute); }
+.wj .sup .att .guest a { font-weight:700; color:var(--color-brand); text-decoration:underline; text-underline-offset:3px; }
 .wj .sd .cbx { padding:24px 24px; }
 .wj .sd b.xtx { display:block; font-size:18px; font-weight:800; }
 .wj .sd p { margin:6px 0 0; font-size:15.5px; color:var(--color-ink-sub); line-height:1.6; }

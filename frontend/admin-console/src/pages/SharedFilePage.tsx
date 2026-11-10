@@ -52,6 +52,7 @@ import {
 import ListPagination from '../components/ListPagination'
 import { TableMessageRow } from '../components/LoadState'
 import { ToneBadge } from '../components/StateBadge'
+import { saveAs, sizeText } from '../utils/files'
 
 const T = {
   intro: '비밀자료로 올리면 비밀번호가 화면에 한 번 보이고 내 메일로도 옵니다. 함께 볼 관리자에게 그 비밀번호를 알려 주세요. 일반자료는 비밀번호 없이 받습니다',
@@ -125,23 +126,12 @@ const downloadFailure = async (e: unknown): Promise<{ status?: number; body: Dow
   }
 }
 
-const sizeText = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`
 const timeText = (value: string) => value.slice(0, 16).replace('T', ' ')
 
 const extensionOf = (name: string) => {
   const trimmed = name.replace(/[. ]+$/, '')
   const dot = trimmed.lastIndexOf('.')
   return dot < 0 ? '' : trimmed.slice(dot + 1).toLowerCase()
-}
-
-const saveAs = (blob: Blob, fileName: string) => {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  link.click()
-  URL.revokeObjectURL(url)
 }
 
 export default function SharedFilePage() {

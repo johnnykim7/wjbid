@@ -7,6 +7,7 @@ import type { OpportunityFile } from '../types'
 import { useAuth } from '../context/AuthContext'
 import { Badge } from './ui/badge'
 import { ATTACHMENT_TEXT as T } from '../data/attachmentContent'
+import { formatSize } from '../utils/fileSize'
 
 interface Props {
   /** 모은 공고 id. 공고문 상세는 그 공고문이 만들어진 공고다 */
@@ -21,12 +22,6 @@ function fileIcon(name: string) {
   if (['doc', 'docx'].includes(ext)) return 'fa-solid fa-file-word'
   if (['xls', 'xlsx'].includes(ext)) return 'fa-solid fa-file-excel'
   return 'fa-solid fa-file'
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 /** 받아 둔 파일을 먼저 두고, 받아 두지 못한 SAM.gov 첨부 주소를 그 아래에 둔다 (CR-168, BIZ-084) */

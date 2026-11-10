@@ -52,13 +52,14 @@ class InquiryServiceTest {
     @Mock private NotificationService notificationService;
     @Mock private NotificationLogRepository notificationLogRepository;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private InquiryAttachmentService attachmentService;
 
     private InquiryService inquiryService;
 
     @BeforeEach
     void setUp() {
         inquiryService = new InquiryService(inquiryRepository, inquiryTypeRepository, memberRepository,
-                notificationService, notificationLogRepository, eventPublisher, CLOCK);
+                notificationService, notificationLogRepository, eventPublisher, attachmentService, CLOCK);
     }
 
     private InquirySubmitRequest request(String typeCode) {
@@ -217,7 +218,7 @@ class InquiryServiceTest {
 
         for (Clock clock : clocks) {
             InquiryService service = new InquiryService(inquiryRepository, inquiryTypeRepository, memberRepository,
-                    notificationService, notificationLogRepository, eventPublisher, clock);
+                    notificationService, notificationLogRepository, eventPublisher, attachmentService, clock);
             try {
                 service.answer(id, "답변", member(UUID.randomUUID()));
             } catch (InquiryAnswerMailFailedException ignored) {

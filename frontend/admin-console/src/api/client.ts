@@ -455,6 +455,14 @@ export interface InquiryDetail {
   answer: string | null
   answeredAt: string | null
   answeredByEmail: string | null
+  attachments: InquiryAttachment[]
+}
+
+/** 고객이 붙인 파일 (CR-202) */
+export interface InquiryAttachment {
+  id: string
+  fileName: string
+  sizeBytes: number
 }
 
 export const INQUIRY_ALREADY_ANSWERED = 'INQUIRY_ALREADY_ANSWERED'
@@ -474,6 +482,9 @@ export const getAdminInquiry = (id: string) =>
 
 export const answerAdminInquiry = (id: string, answer: string) =>
   api.post<InquiryDetail>(`/admin/inquiries/${id}/answer`, { answer })
+
+export const downloadInquiryAttachment = (inquiryId: string, attachmentId: string) =>
+  api.get<Blob>(`/admin/inquiries/${inquiryId}/attachments/${attachmentId}`, { responseType: 'blob' })
 
 // ── CR-136: 기지 관리와 지난 낙찰 공지 다시 받기 ──
 
