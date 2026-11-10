@@ -250,6 +250,22 @@ export const rerunBidAnalysis = (bidRequestId: string) =>
 export const saveBidDecision = (bidRequestId: string, decision: string, note: string | null) =>
   api.post(`/admin/bid-requests/${bidRequestId}/bid-analysis/decision`, { decision, note })
 
+// CR-171 수주 전략과 승인 관문
+export const getWinStrategy = (bidRequestId: string) =>
+  api.get(`/admin/bid-requests/${bidRequestId}/win-strategy`)
+
+export const rerunWinStrategy = (bidRequestId: string, instruction: string | null) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/rerun`, { instruction })
+
+export const supplementWinStrategy = (bidRequestId: string) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/supplement`)
+
+export const chooseWinStrategyMethod = (bidRequestId: string, choice: string, reason: string) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/method`, { choice, reason })
+
+export const approveWinStrategy = (bidRequestId: string, note: string | null) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/approve`, { note })
+
 // Collection Runs
 export const getCollectionRuns = (page = 0) =>
   api.get('/admin/collection/runs', { params: { page, size: 20 } })

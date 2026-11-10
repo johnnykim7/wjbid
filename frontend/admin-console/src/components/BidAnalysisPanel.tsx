@@ -210,13 +210,15 @@ function PrintDocument({ analysis, reqTexts }: { analysis: BidAnalysis; reqTexts
  * 분석 중이거나 서류를 읽는 중이면 10초마다 다시 부르고, 관리자 결정이 문서 작성 중 전환을 허용하는지 상태 패널에 알린다.
  * 불러오지 못하면 알 수 없음(null)으로 알려 전환을 막지 않는다. 서버가 409 로 막는다.
  */
-export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, reloadKey, onDecisionChange }: {
+export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, reloadKey, onDecisionChange, onAnalysisChanged }: {
   bidRequestId: string
   bidState: string
   /** REQ ID 옆에 요구 문장을 붙일 공고. 없으면 REQ ID 만 보인다 */
   noticeId?: string
   reloadKey?: number
   onDecisionChange?: (allowsGeneration: boolean | null) => void
+  /** 결정 저장이나 다시 분석 뒤. 수주 전략 영역이 다시 부른다 (CR-171) */
+  onAnalysisChanged?: () => void
 }) {
   const [overview, setOverview] = useState<BidAnalysisOverview | null>(null)
   const [loading, setLoading] = useState(true)
@@ -306,6 +308,7 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
       const { data } = await rerunBidAnalysis(bidRequestId)
       apply(data)
       setTab('report')
+      onAnalysisChanged?.()
     } catch (err) {
       handleNotAllowed(err, '다시 분석을 걸지 못했습니다.')
     } finally {
@@ -332,6 +335,7 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
       const { data } = await saveBidDecision(bidRequestId, choice, noteLabel ? note.trim() : null)
       formKey.current = null
       apply(data)
+      onAnalysisChanged?.()
     } catch (err) {
       const res = errorOf(err)
       if (!handleNotAllowed(err, '결정을 저장하지 못했습니다.') && res?.status === 400) {

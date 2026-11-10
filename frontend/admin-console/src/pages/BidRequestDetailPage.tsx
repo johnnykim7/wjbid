@@ -38,6 +38,7 @@ import { Loading } from '../components/LoadState'
 import { docTypeLabel } from '../utils/documentType'
 import DocumentReadingPanel from '../components/DocumentReadingPanel'
 import BidAnalysisPanel from '../components/BidAnalysisPanel'
+import WinStrategyPanel from '../components/WinStrategyPanel'
 import SubmissionCheckPanel from '../components/SubmissionCheckPanel'
 
 const NEXT_STATES: Record<string, string[]> = {
@@ -52,6 +53,7 @@ const NEXT_STATES: Record<string, string[]> = {
 }
 
 const DECISION_REQUIRED_MESSAGE = 'Bid/No-Bid 결정을 Go 나 조건부 Go 로 정해야 문서 작성으로 넘어갑니다'
+const STRATEGY_REQUIRED_MESSAGE = '수주 전략을 승인해야 문서 작성으로 넘어갑니다'
 
 const DOC_STATUS_LABELS: Record<string, string> = {
   DRAFT: '초안',
@@ -126,6 +128,11 @@ export default function BidRequestDetailPage() {
   const [decisionAllowsGeneration, setDecisionAllowsGeneration] = useState<boolean | null>(null)
   const [analysisReloadKey, setAnalysisReloadKey] = useState(0)
 
+  // CR-171: Go 결정이 있어도 지금 수주 전략이 승인되지 않았으면 문서 작성 중 전환을 막는다(BIZ-120, 서버도 409 로 막는다).
+  // 수주 전략을 불러오지 못하면 null 이고 화면에서는 막지 않는다
+  const [strategyApproved, setStrategyApproved] = useState<boolean | null>(null)
+  const [strategyReloadKey, setStrategyReloadKey] = useState(0)
+
   const loadData = async () => {
     if (!id) return
     setLoading(true)
@@ -160,6 +167,8 @@ export default function BidRequestDetailPage() {
   const blockedByReading = bidRequest?.state === 'ANALYZING' && selectedState === 'GENERATING' && readingInProgress
   const blockedByDecision = bidRequest?.state === 'ANALYZING' && selectedState === 'GENERATING'
     && !readingInProgress && decisionAllowsGeneration === false
+  const blockedByStrategy = bidRequest?.state === 'ANALYZING' && selectedState === 'GENERATING'
+    && !readingInProgress && decisionAllowsGeneration === true && strategyApproved === false
 
   const openTransition = (first: string) => {
     setSelectedState(first)
@@ -190,6 +199,9 @@ export default function BidRequestDetailPage() {
       } else if (res?.status === 409 && res.data?.error === 'BID_DECISION_REQUIRED') {
         toast.error(DECISION_REQUIRED_MESSAGE)
         setAnalysisReloadKey((k) => k + 1)
+      } else if (res?.status === 409 && res.data?.error === 'WIN_STRATEGY_REQUIRED') {
+        toast.error(STRATEGY_REQUIRED_MESSAGE)
+        setStrategyReloadKey((k) => k + 1)
       } else {
         setTransitionError('상태 전환에 실패했습니다.')
       }
@@ -359,6 +371,17 @@ export default function BidRequestDetailPage() {
           noticeId={bidRequest.noticeId}
           reloadKey={analysisReloadKey}
           onDecisionChange={setDecisionAllowsGeneration}
+          onAnalysisChanged={() => setStrategyReloadKey((k) => k + 1)}
+        />
+      )}
+
+      {analysisStarted && (
+        <WinStrategyPanel
+          bidRequestId={bidRequest.id}
+          bidState={bidRequest.state}
+          noticeId={bidRequest.noticeId}
+          reloadKey={strategyReloadKey}
+          onApprovalChange={setStrategyApproved}
         />
       )}
 
@@ -429,6 +452,11 @@ export default function BidRequestDetailPage() {
                 <AlertDescription>{DECISION_REQUIRED_MESSAGE}</AlertDescription>
               </Alert>
             )}
+            {blockedByStrategy && (
+              <Alert variant="warning" appearance="light">
+                <AlertDescription>{STRATEGY_REQUIRED_MESSAGE}</AlertDescription>
+              </Alert>
+            )}
             <div>
               <Textarea
                 value={notes}
@@ -447,7 +475,7 @@ export default function BidRequestDetailPage() {
             <Button
               variant="primary"
               onClick={handleTransition}
-              disabled={!selectedState || transitioning || blockedByReading || blockedByDecision}
+              disabled={!selectedState || transitioning || blockedByReading || blockedByDecision || blockedByStrategy}
             >
               {transitioning && <Spinner />}
               전환

@@ -34,9 +34,9 @@ import {
 import type { CompanyScore, Json, RankedIssue, ThemeGap } from './bidAnalysis'
 import { ToneBadge } from './StateBadge'
 
-type Tone = 'success' | 'warning' | 'destructive' | 'info' | 'neutral'
+export type Tone = 'success' | 'warning' | 'destructive' | 'info' | 'neutral'
 
-function Tag({ tone, children }: { tone: Tone; children: ReactNode }) {
+export function Tag({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <ToneBadge size="sm" tone={tone === 'neutral' ? 'gray' : tone}>{children}</ToneBadge>
 }
 
@@ -67,12 +67,12 @@ const REQ_SHOWN = 2
 
 const NUMERIC_COL = 'text-right tabular-nums whitespace-nowrap'
 
-function label(map: Record<string, string>, v: unknown): string {
+export function label(map: Record<string, string>, v: unknown): string {
   const s = str(v)
   return map[s] ?? s
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
@@ -81,7 +81,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Empty() {
+export function Empty() {
   return <p className="text-sm text-muted-foreground">없음</p>
 }
 
@@ -142,7 +142,7 @@ function shortColumns(rows: ReactNode[][]): Set<number> {
 }
 
 /** colClass 는 칸 번호별로 머리와 몸 칸에 함께 붙일 class */
-function SimpleTable({ title, head, rows, colClass = {} }: {
+export function SimpleTable({ title, head, rows, colClass = {} }: {
   title?: string
   head: string[]
   rows: ReactNode[][]
@@ -176,7 +176,7 @@ function SimpleTable({ title, head, rows, colClass = {} }: {
   )
 }
 
-function joined(v: unknown): string {
+export function joined(v: unknown): string {
   return arr(v).map(str).filter(Boolean).join(', ') || '-'
 }
 
@@ -206,7 +206,7 @@ function Period({ value }: { value: unknown }) {
 }
 
 /** REQ ID 와 그 요구 문장. 문장을 모르면 ID 만 보인다 */
-function ReqList({ ids, texts }: { ids: unknown; texts: Record<string, string> }) {
+export function ReqList({ ids, texts }: { ids: unknown; texts: Record<string, string> }) {
   const [open, setOpen] = useState(false)
   const printing = useContext(PrintMode)
   const list = arr(ids).map(str).filter(Boolean)
@@ -231,7 +231,7 @@ function ReqList({ ids, texts }: { ids: unknown; texts: Record<string, string> }
   )
 }
 
-function Card({ title, badges, rows }: { title: string; badges?: ReactNode; rows: [string, ReactNode][] }) {
+export function Card({ title, badges, rows }: { title: string; badges?: ReactNode; rows: [string, ReactNode][] }) {
   const shown = rows.filter(([, v]) => v !== null && v !== undefined && v !== '')
   return (
     <div className="space-y-2.5 rounded-lg border border-border px-4 py-3.5 break-inside-avoid">
