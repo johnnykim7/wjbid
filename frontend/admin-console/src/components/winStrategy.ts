@@ -31,6 +31,17 @@ export interface WinStrategy {
   approvedAt: string | null
   approvalNote: string | null
   startedBy: Person | null
+  /** 고객 확인 (CR-171 후속). 지금 회차의 입력 결정에 묶인 기록 */
+  confirmations: ConditionConfirmation[] | null
+  /** 그 가운데 지금 회차 시작 뒤에 기록해 아직 작성에 반영되지 않은 수 */
+  unappliedConfirmations: number
+}
+
+export interface ConditionConfirmation {
+  condition: string
+  note: string
+  confirmedBy: Person | null
+  confirmedAt: string | null
 }
 
 export interface WinStrategyOverview {
@@ -132,6 +143,10 @@ export const STRATEGY_QUESTION_PART_LABEL: Record<string, string> = {
 export const INSTRUCTION_MAX = 2000
 export const METHOD_REASON_MAX = 1000
 export const APPROVAL_NOTE_MAX = 2000
+export const CONFIRMATION_NOTE_MAX = 1000
+
+export const unappliedConfirmationsMessage = (count: number) =>
+  `고객 확인 ${count}건이 아직 반영되지 않았습니다. 다시 쓰기를 실행하세요`
 
 export function isTradeoff(method: EvaluationMethod | null | undefined): boolean {
   return method === 'TRADEOFF'

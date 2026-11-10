@@ -19,6 +19,7 @@ import {
 import {
   approveWinStrategy,
   chooseWinStrategyMethod,
+  confirmWinStrategyCondition,
   getNoticeComplianceMatrix,
   getWinStrategy,
   rerunWinStrategy,
@@ -31,11 +32,13 @@ import { ApprovalSummary, EvaluationView, StrategyQuestions, StrategyView } from
 import {
   APPROVAL_NOTE_MAX,
   APPROVE_BLOCKER_LABEL,
+  CONFIRMATION_NOTE_MAX,
   INSTRUCTION_MAX,
   METHOD_CHOICE_LABEL,
   METHOD_LABEL,
   METHOD_REASON_MAX,
   STRATEGY_STATUS_LABEL,
+  unappliedConfirmationsMessage,
 } from './winStrategy'
 import type { MethodChoice, WinStrategy, WinStrategyOverview, WinStrategyStatus } from './winStrategy'
 import { Loading } from './LoadState'
@@ -46,6 +49,8 @@ const POLL_INTERVAL_MS = 10_000
 const NOT_ALLOWED_MESSAGE = '지금은 할 수 없습니다'
 const TOO_LONG_MESSAGE = (max: number) => `${max}자까지 입력할 수 있습니다`
 const NO_RUN_MESSAGE = 'Bid/No-Bid 결정을 Go 나 조건부 Go 로 저장하면 수주 전략을 작성합니다'
+const CONFIRMATION_NOTE_REQUIRED_MESSAGE = '고객에게 확인한 내용을 적으세요'
+const CONDITION_UNKNOWN_MESSAGE = '이 회차의 결정 조건이 아닙니다'
 
 const STATUS_TONE: Record<WinStrategyStatus, StateTone> = {
   RUNNING: 'info',
@@ -130,6 +135,10 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
   const [approveOpen, setApproveOpen] = useState(false)
   const [approvalNote, setApprovalNote] = useState('')
   const [approvalError, setApprovalError] = useState('')
+
+  const [confirmCondition, setConfirmCondition] = useState<string | null>(null)
+  const [confirmNote, setConfirmNote] = useState('')
+  const [confirmError, setConfirmError] = useState('')
 
   const [choice, setChoice] = useState<MethodChoice | ''>('')
   const [reason, setReason] = useState('')
@@ -295,6 +304,47 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
     }
   }
 
+  const openConfirm = (condition: string) => {
+    const found = (strategy?.confirmations ?? []).find((c) => c.condition === condition)
+    setConfirmNote(found?.note ?? '')
+    setConfirmError('')
+    setConfirmCondition(condition)
+  }
+
+  const confirm = async () => {
+    if (confirmCondition === null) return
+    if (!confirmNote.trim()) {
+      setConfirmError(CONFIRMATION_NOTE_REQUIRED_MESSAGE)
+      return
+    }
+    if (confirmNote.length > CONFIRMATION_NOTE_MAX) {
+      setConfirmError(TOO_LONG_MESSAGE(CONFIRMATION_NOTE_MAX))
+      return
+    }
+    setBusy(true)
+    try {
+      const { data } = await confirmWinStrategyCondition(bidRequestId, confirmCondition, confirmNote.trim())
+      apply(data)
+      setConfirmCondition(null)
+    } catch (err) {
+      if (handleBlocked(err, '고객 확인을 저장하지 못했습니다.')) {
+        setConfirmCondition(null)
+      } else if (errorOf(err)?.status === 400) {
+        const code = errorOf(err)?.data?.error
+        if (code === 'CONDITION_UNKNOWN') {
+          toast.error(CONDITION_UNKNOWN_MESSAGE)
+          setConfirmCondition(null)
+          load(true)
+        } else {
+          setConfirmError(code === 'CONFIRMATION_NOTE_REQUIRED'
+            ? CONFIRMATION_NOTE_REQUIRED_MESSAGE : TOO_LONG_MESSAGE(CONFIRMATION_NOTE_MAX))
+        }
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const canStart = overview?.canStart ?? false
   const approvable = overview?.approvable ?? false
   const blockers = (overview?.approveBlockers ?? [])
@@ -302,6 +352,8 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
     .filter((t): t is string => Boolean(t))
   const showMethodForm = analyzing && strategy?.status === 'DONE' && strategy.evaluationMethod === 'UNKNOWN'
     && strategy.methodChoice === null && !approved
+  const canConfirm = analyzing && strategy?.status === 'DONE' && !approved
+  const unapplied = strategy?.unappliedConfirmations ?? 0
   const body = (strategy?.strategy ?? null) as Json | null
   const evaluation = (strategy?.evaluation ?? null) as Json | null
 
@@ -354,12 +406,15 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
           <>
             <Summary strategy={strategy} />
 
-            {analyzing && !approved && blockers.length > 0 && (
+            {analyzing && !approved && (blockers.length > 0 || unapplied > 0) && (
               <Alert variant="warning" appearance="light">
-                <AlertDescription>
-                  <ul className="list-disc pl-5 space-y-0.5">
-                    {blockers.map((b) => <li key={b}>{b}</li>)}
-                  </ul>
+                <AlertDescription className="space-y-1.5">
+                  {blockers.length > 0 && (
+                    <ul className="list-disc pl-5 space-y-0.5">
+                      {blockers.map((b) => <li key={b}>{b}</li>)}
+                    </ul>
+                  )}
+                  {unapplied > 0 && <p>{unappliedConfirmationsMessage(unapplied)}</p>}
                 </AlertDescription>
               </Alert>
             )}
@@ -398,7 +453,8 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
 
             <Section title="수주 전략서">
               {body
-                ? <StrategyView body={body} method={strategy.effectiveMethod} reqTexts={reqTexts} />
+                ? <StrategyView body={body} method={strategy.effectiveMethod} reqTexts={reqTexts}
+                    confirmation={{ confirmations: strategy.confirmations ?? [], onConfirm: canConfirm && !busy ? openConfirm : undefined }} />
                 : <NotSaved running={running} />}
             </Section>
 
@@ -434,6 +490,28 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
         onConfirm={supplement}
         isLoading={busy}
       />
+
+      <ConfirmDialog
+        open={confirmCondition !== null}
+        onOpenChange={(open) => { if (!open) setConfirmCondition(null) }}
+        title="고객 확인"
+        description="기록한 내용은 다음 회차 작성에 들어가고 그 조건은 해소로 작성됩니다. 다시 쓰기를 실행해야 반영됩니다"
+        confirmLabel="저장"
+        onConfirm={confirm}
+        isLoading={busy}
+        disabled={!confirmNote.trim()}
+        error={confirmError || undefined}
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-foreground whitespace-pre-line rounded-md bg-muted px-3 py-2">{confirmCondition}</p>
+          <div className="space-y-1">
+            <Label htmlFor="win-confirm-note">고객에게 확인한 내용</Label>
+            <Textarea id="win-confirm-note" rows={4} value={confirmNote} maxLength={CONFIRMATION_NOTE_MAX}
+              onChange={(e) => { setConfirmNote(e.target.value); setConfirmError('') }} />
+            <p className="text-xs text-muted-foreground text-right">{confirmNote.length}/{CONFIRMATION_NOTE_MAX}</p>
+          </div>
+        </div>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={approveOpen}

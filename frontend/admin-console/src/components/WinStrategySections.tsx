@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@therecommerce-develop/ds-ui'
 import { Card, Empty, Evidence, ReqList, Section, SimpleTable, Tag, joined, label } from './BidAnalysisSections'
-import { QUESTION_TARGET_LABEL, arr, obj, str } from './bidAnalysis'
+import { Button } from '@therecommerce-develop/ds-ui'
+import { QUESTION_TARGET_LABEL, arr, formatDateTime, obj, str } from './bidAnalysis'
 import type { BidQuestion, Json } from './bidAnalysis'
 import {
   AUDIENCE_LABEL,
@@ -16,7 +17,7 @@ import {
   STRATEGY_QUESTION_PART_LABEL,
   isTradeoff,
 } from './winStrategy'
-import type { EvaluationMethod } from './winStrategy'
+import type { ConditionConfirmation, EvaluationMethod } from './winStrategy'
 
 const NOT_WRITTEN_FOR_METHOD = '이 평가 방식에서는 작성하지 않습니다'
 
@@ -193,7 +194,35 @@ function CompetitionTab({ body }: { body: Json }) {
   )
 }
 
-function DeliveryTab({ body, reqTexts }: { body: Json; reqTexts: Record<string, string> }) {
+/** 조건 해소 표에서 조건마다 고객 확인을 보이고, 기록할 수 있으면 버튼을 둔다 (CR-171 후속) */
+export interface ConfirmationProps {
+  confirmations: ConditionConfirmation[]
+  onConfirm?: (condition: string) => void
+}
+
+function ConfirmationCell({ condition, confirmations, onConfirm }: ConfirmationProps & { condition: string }) {
+  const found = confirmations.find((c) => c.condition === condition)
+  return (
+    <div className="space-y-1.5">
+      {found && (
+        <>
+          <p className="whitespace-pre-line">{found.note}</p>
+          <p className="text-xs text-muted-foreground">{found.confirmedBy?.name ?? '-'} · {formatDateTime(found.confirmedAt)}</p>
+        </>
+      )}
+      {!found && !onConfirm && '-'}
+      {onConfirm && condition && (
+        <Button variant="outline" size="sm" onClick={() => onConfirm(condition)}>고객 확인</Button>
+      )}
+    </div>
+  )
+}
+
+function DeliveryTab({ body, reqTexts, confirmation }: {
+  body: Json
+  reqTexts: Record<string, string>
+  confirmation: ConfirmationProps
+}) {
   return (
     <div className="space-y-6">
       <Section title="수행전략">
@@ -225,7 +254,7 @@ function DeliveryTab({ body, reqTexts }: { body: Json; reqTexts: Record<string, 
       </Section>
       <Section title="조건 해소">
         <SimpleTable
-          head={['조건', '조건 해소', '상태']}
+          head={['조건', '조건 해소', '상태', '고객 확인']}
           rows={rows(body.conditionResolutions).map((c) => [
             str(c.condition) || '-',
             str(c.resolution) || '-',
@@ -233,6 +262,7 @@ function DeliveryTab({ body, reqTexts }: { body: Json; reqTexts: Record<string, 
               {str(c.status) === 'OPEN' ? <Tag tone="destructive">미해소</Tag> : <Tag tone="success">해소</Tag>}
               {c.needsCustomer === true && <Tag tone="neutral">{QUESTION_TARGET_LABEL.CUSTOMER}</Tag>}
             </div>,
+            <ConfirmationCell condition={str(c.condition)} {...confirmation} />,
           ])}
         />
       </Section>
@@ -260,10 +290,11 @@ function BlueTeamTab({ body }: { body: Json }) {
   )
 }
 
-export function StrategyView({ body, method, reqTexts }: {
+export function StrategyView({ body, method, reqTexts, confirmation }: {
   body: Json
   method: EvaluationMethod | null
   reqTexts: Record<string, string>
+  confirmation: ConfirmationProps
 }) {
   const [tab, setTab] = useState('strategy')
   return (
@@ -283,7 +314,7 @@ export function StrategyView({ body, method, reqTexts }: {
           : <p className="text-sm text-muted-foreground">{NOT_WRITTEN_FOR_METHOD}</p>}
       </TabsContent>
       <TabsContent value="delivery" className="pt-4">
-        <DeliveryTab body={body} reqTexts={reqTexts} />
+        <DeliveryTab body={body} reqTexts={reqTexts} confirmation={confirmation} />
       </TabsContent>
       <TabsContent value="blueTeam" className="pt-4">
         <BlueTeamTab body={body} />

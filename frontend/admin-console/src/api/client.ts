@@ -266,6 +266,9 @@ export const chooseWinStrategyMethod = (bidRequestId: string, choice: string, re
 export const approveWinStrategy = (bidRequestId: string, note: string | null) =>
   api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/approve`, { note })
 
+export const confirmWinStrategyCondition = (bidRequestId: string, condition: string, note: string) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/confirmations`, { condition, note })
+
 // Collection Runs
 export const getCollectionRuns = (page = 0) =>
   api.get('/admin/collection/runs', { params: { page, size: 20 } })
