@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.39 | 최종 수정: 2026-11-10 | 관련 CR: CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199
+> 설계 버전: 1.40 | 최종 수정: 2026-11-10 | 관련 CR: CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -752,10 +752,12 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | 메서드 | 경로 | 설명 | 인증 | 기능 ID |
 |--------|------|------|------|---------|
 | GET | /inquiries/types | 문의 유형 목록(사용 중인 것만, 순서대로) | | BID-SUPPORT-001 |
-| POST | /inquiries | 문의 등록. 로그인 토큰이 있으면 회원과 묶는다 | 선택 | BID-SUPPORT-001 |
+| POST | /inquiries | 문의 등록. 로그인 토큰이 있으면 회원과 묶는다. 파일을 붙이면 multipart(CR-202) | 선택 | BID-SUPPORT-001, BID-SUPPORT-006 |
+| GET | /inquiries/attachment-rules | 파일 붙이기 제한(POL-043). 화면이 보내기 전에 먼저 거른다 (CR-202) | | BID-SUPPORT-006 |
 | GET | /admin/inquiries | 문의 목록. `status`(RECEIVED, ANSWERED, 없으면 전체), `typeCode`, `page`, `size`. 최근 접수가 위 | 🔒 ADMIN | BID-SUPPORT-003 |
 | GET | /admin/inquiries/counts | 상태별 건수(목록 거르기, 메뉴 미답변 숫자) | 🔒 ADMIN | BID-SUPPORT-003 |
-| GET | /admin/inquiries/{id} | 문의 상세(관리자 알림 결과, 답변 포함) | 🔒 ADMIN | BID-SUPPORT-003 |
+| GET | /admin/inquiries/{id} | 문의 상세(관리자 알림 결과, 답변, 붙은 파일 목록 포함) | 🔒 ADMIN | BID-SUPPORT-003 |
+| GET | /admin/inquiries/{id}/attachments/{attachmentId} | 붙은 파일 내려받기(BIZ-123) (CR-202) | 🔒 ADMIN | BID-SUPPORT-006 |
 | POST | /admin/inquiries/{id}/answer | 답변 보내기. 고객 메일 발송이 성공하면 답변완료(BIZ-024) | 🔒 ADMIN | BID-SUPPORT-003 |
 
 **GET /inquiries/types 응답**
@@ -782,6 +784,27 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | name | 필수, 100자 이하 |
 | email | 필수, 이메일 형식, 255자 이하 |
 
+**POST /inquiries 파일 붙여 보내기 (CR-202)**
+
+파일이 있으면 `multipart/form-data` 로 보낸다. 파일이 없으면 위 JSON 그대로 보낸다.
+
+| 부분 | 내용 |
+|------|------|
+| request | 위 JSON 과 같은 본문. 부분의 Content-Type 은 `application/json` |
+| files | 붙일 파일. 여러 개면 같은 이름으로 여러 번 넣는다 |
+
+- 로그인 토큰이 없는데 `files` 가 하나라도 있으면 문의째 거부한다(BIZ-122).
+- 파일 검사(수, 크기, 확장자, 빈 파일, 이름)를 모두 통과해야 문의와 파일을 저장한다. 하나라도 어긋나면 아무것도 저장하지 않는다.
+- 응답은 JSON 접수와 같다(201).
+
+**GET /inquiries/attachment-rules 응답 (CR-202)**
+
+```json
+{ "maxFiles": 5, "maxMb": 10, "blockedExtensions": ["exe", "bat", "html"] }
+```
+
+- 값은 POL-043 설정에서 읽는다. `maxMb` 는 서버가 받는 한 파일 상한 50MB 를 넘지 않게 줄여서 준다.
+
 **GET /admin/inquiries 응답**: `Page<T>`, 항목
 
 ```json
@@ -802,11 +825,18 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
   "name": "이도윤", "email": "...", "memberId": "a1b2...", "memberCompanyName": "한빛시설관리",
   "status": "ANSWERED", "createdAt": "2026-10-11T08:15:02",
   "adminNotice": { "total": 2, "success": 2, "lastSentAt": "2026-10-11T08:15:03" },
-  "answer": "...", "answeredAt": "2026-10-11T10:20:44", "answeredByEmail": "admin@..." }
+  "answer": "...", "answeredAt": "2026-10-11T10:20:44", "answeredByEmail": "admin@...",
+  "attachments": [{ "id": "9d2e...", "fileName": "사업자등록증.pdf", "sizeBytes": 482113 }] }
 ```
 
 - `adminNotice` 는 알림 이력(reference_type=Inquiry)에서 센다. 보낸 적이 없으면 total 0.
 - 비로그인 문의는 `memberId`, `memberCompanyName` 이 null. 미답변이면 답변 세 칸이 null.
+- `attachments` 는 붙은 파일을 올린 순서대로 준다. 없으면 빈 배열(CR-202).
+
+**GET /admin/inquiries/{id}/attachments/{attachmentId} 응답 (CR-202)**
+
+- 200, `application/octet-stream`, `Content-Disposition: attachment; filename*=UTF-8''<파일 이름>`, `X-Content-Type-Options: nosniff`, `Content-Length`.
+- 그 문의에 붙은 파일이 아니거나 저장 파일이 없으면 404 INQUIRY_ATTACHMENT_NOT_FOUND.
 
 **POST /admin/inquiries/{id}/answer 요청 / 응답(200)**
 
@@ -826,6 +856,14 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | 답변완료 문의에 다시 답변 | 409 | INQUIRY_ALREADY_ANSWERED |
 | 답변 본문이 비었거나 5000자 넘음 | 400 | (Spring 검사 오류) |
 | 고객 답변 메일 발송 실패 | 502 | INQUIRY_ANSWER_MAIL_FAILED (상태는 미답변 그대로) |
+| 로그인하지 않고 파일을 붙임 (CR-202) | 400 | INQUIRY_ATTACHMENT_LOGIN_REQUIRED |
+| 파일 수가 상한을 넘음 (CR-202) | 400 | INQUIRY_ATTACHMENT_TOO_MANY |
+| 파일 하나가 파일당 상한을 넘음 (CR-202) | 400 | INQUIRY_ATTACHMENT_TOO_LARGE |
+| 받지 않는 확장자 (CR-202) | 400 | INQUIRY_ATTACHMENT_BLOCKED |
+| 빈 파일 (CR-202) | 400 | INQUIRY_ATTACHMENT_EMPTY |
+| 파일 이름이 없거나 지우고 나니 빔 (CR-202) | 400 | INQUIRY_ATTACHMENT_NAME_INVALID |
+| 서버가 받는 한 파일 상한(50MB)이나 한 요청 상한(100MB)을 넘음 (CR-202) | 413 | (서버가 요청을 읽기 전에 거부) |
+| 붙은 파일이 아니거나 저장 파일이 없음 (CR-202) | 404 | INQUIRY_ATTACHMENT_NOT_FOUND |
 
 오류 본문은 `{ "error": "<코드>", "message": "<설명>" }` (CR-131 이메일 중복과 같은 모양).
 
