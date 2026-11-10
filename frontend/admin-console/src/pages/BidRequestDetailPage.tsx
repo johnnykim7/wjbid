@@ -39,6 +39,7 @@ import { docTypeLabel } from '../utils/documentType'
 import DocumentReadingPanel from '../components/DocumentReadingPanel'
 import BidAnalysisPanel from '../components/BidAnalysisPanel'
 import WinStrategyPanel from '../components/WinStrategyPanel'
+import ProposalPlanningPanel from '../components/ProposalPlanningPanel'
 import SubmissionCheckPanel from '../components/SubmissionCheckPanel'
 
 const NEXT_STATES: Record<string, string[]> = {
@@ -382,6 +383,14 @@ export default function BidRequestDetailPage() {
           noticeId={bidRequest.noticeId}
           reloadKey={strategyReloadKey}
           onApprovalChange={setStrategyApproved}
+        />
+      )}
+
+      {analysisStarted && (
+        <ProposalPlanningPanel
+          bidRequestId={bidRequest.id}
+          bidState={bidRequest.state}
+          noticeId={bidRequest.noticeId}
         />
       )}
 

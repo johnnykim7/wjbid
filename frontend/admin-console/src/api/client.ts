@@ -269,6 +269,16 @@ export const approveWinStrategy = (bidRequestId: string, note: string | null) =>
 export const confirmWinStrategyCondition = (bidRequestId: string, condition: string, note: string) =>
   api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/confirmations`, { condition, note })
 
+// CR-172 목차와 절 기획과 목차 확정 관문
+export const getProposalPlanning = (bidRequestId: string) =>
+  api.get(`/admin/bid-requests/${bidRequestId}/proposal-planning`)
+
+export const confirmProposalPlanning = (bidRequestId: string, note: string | null) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/proposal-planning/confirm`, { note })
+
+export const rerunProposalPlanning = (bidRequestId: string, instruction: string | null) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/proposal-planning/rerun`, { instruction })
+
 // Collection Runs
 export const getCollectionRuns = (page = 0) =>
   api.get('/admin/collection/runs', { params: { page, size: 20 } })
