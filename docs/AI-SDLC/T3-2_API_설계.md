@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.40 | 최종 수정: 2026-11-10 | 관련 CR: CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.41 | 최종 수정: 2026-11-11 | 관련 CR: CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -590,6 +590,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | POST | /admin/bid-requests/{id}/win-strategy/supplement | 평가 방식 보완 (CR-171) | 🔒 ADMIN | BID-DOC-010 |
 | POST | /admin/bid-requests/{id}/win-strategy/method | 평가 방식 선택 (CR-171) | 🔒 ADMIN | BID-DOC-010 |
 | POST | /admin/bid-requests/{id}/win-strategy/approve | 수주 전략 승인 (CR-171) | 🔒 ADMIN | BID-DOC-010 |
+| POST | /admin/bid-requests/{id}/win-strategy/confirmations | 결정 조건 고객 확인 기록 (CR-171 후속) | 🔒 ADMIN | BID-DOC-010 |
 
 **GET /admin/bid-requests 응답 (CR-182)**: 입찰 건 한 건은 펼친 칸이다. `id, opportunityId, noticeId, opportunityTitle, displayTitle, solicitationNumber, agencyName, memberEmail, memberCompanyName, serviceLevel, state, stateDisplay, createdAt, updatedAt, submittedAt, history`. opportunityTitle 은 영문 원본 제목이다. 관리자 목록과 상세는 noticeId, displayTitle 이 null 이다. history 는 상세(GET /admin/bid-requests/{id})에만 있다. memberCompanyName 은 신청한 회원의 회사명(members.company_name), serviceLevel 은 그 건의 ServiceLevel 값(T3-1)이고, 없으면 null 이다. 두 칸은 CR-182 에서 더했다(BACKLOG BL-003). 같은 모양을 쓰는 고객 입찰 목록과 상세 응답에도 두 칸이 생긴다
 
@@ -646,6 +647,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | questions | 확인 필요 `[{target, question, reason, field}]` |
 | approvedBy{id, name}, approvedAt, approvalNote | 승인 |
 | startedBy{id, name} | 시작한 관리자 |
+| confirmations, unappliedConfirmations | 고객 확인 `[{condition, note, confirmedBy{id, name}, confirmedAt}]`(지금 회차의 입력 결정에 묶인 기록)과 그 가운데 지금 회차 시작 뒤에 기록한 수 (CR-171 후속, BIZ-124) |
 
 **POST /admin/bid-requests/{id}/win-strategy/rerun (CR-171)**: 요청 `{instruction?}`. 신규 회차를 RUNNING 으로 만들고 워크플로우 win-strategy 를 비동기로 시작한다. 같은 입찰 분석 회차의 앞 회차가 LPTA, TRADEOFF 를 선택했으면 이어받는다. 시작할 수 없으면 409 `WIN_STRATEGY_NOT_ALLOWED`(사유는 startBlockers 와 같다). 응답은 조회와 같다.
 
@@ -654,6 +656,8 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 **POST /admin/bid-requests/{id}/win-strategy/method (CR-171)**: 요청 `{choice, reason}`. choice 는 `LPTA`, `TRADEOFF`, `PROCEED_UNKNOWN`, reason 은 필수(비면 400 `METHOD_REASON_REQUIRED`). 지금 회차가 DONE 이 아니거나 계산된 평가 방식이 UNKNOWN 이 아니면 409 `WIN_STRATEGY_NOT_ALLOWED`(사유 `NOT_DONE`, `NOT_UNKNOWN`). LPTA, TRADEOFF 면 그 선택을 기록한 신규 회차를 시작하고(시작 가드는 rerun 과 같다), PROCEED_UNKNOWN 이면 지금 회차에 기록한다. 응답은 조회와 같다.
 
 **POST /admin/bid-requests/{id}/win-strategy/approve (CR-171)**: 요청 `{note?}`. 승인 조건(BIZ-119)이 하나라도 어긋나면 409 `WIN_STRATEGY_NOT_APPROVABLE` 과 approveBlockers. 승인자와 시각을 기록한다. 응답은 조회와 같다.
+
+**POST /admin/bid-requests/{id}/win-strategy/confirmations (CR-171 후속)**: 요청 `{condition, note}`. 지금 회차의 입력 결정에 묶어 그 조건의 고객 확인을 기록하고, 같은 조건이 있으면 내용, 기록한 관리자, 시각을 바꾼다(BIZ-124). 입찰 건이 ANALYZING 이 아니거나, 결정이 GO, CONDITIONAL_GO 가 아니거나, 지금 회차가 DONE 이 아니거나, 회차의 입력 결정이 지금 결정이 아니거나, 이미 승인되었으면 409 `WIN_STRATEGY_NOT_ALLOWED`(사유 `NOT_ANALYZING`, `NOT_GO`, `NOT_DONE`, `DECISION_CHANGED`, `ALREADY_APPROVED`). condition 이 지금 회차 goConditions 에 글자 그대로 없으면 400 `CONDITION_UNKNOWN`, note 가 비면 400 `CONFIRMATION_NOTE_REQUIRED`, 1000자를 넘으면 400 검증 오류. 승인 조건은 바뀌지 않는다. 응답은 조회와 같다.
 
 ---
 
@@ -975,8 +979,8 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | get_bid_analysis_input | 입찰 분석 입력 (CR-170). step 마다 필요한 것만 제공한다. REPORT: 공고 메타(공고번호, 종류, 기관, NAICS, PSC, 게시일, 마감일), 공고 분석(get_proposal_design_input 과 같은 꼴), 같은 공고번호의 다른 공고, 같은 기관 최근 공고 20건(제목, 종류, 공고번호, 게시일, NAICS, 낙찰사), 고객 회사 칸, 고객 서류 사실(분류별, 값 300자까지), 참가 자격 답. CAPTURE_PLAN: 공고 메타, 공고 분석 요약과 평가 항목 구조, 고객 회사 칸, 고객 서류 사실, 그 회차의 종합 분석 리포트, 앞 단계가 올린 확인 필요(priorQuestions, 대상과 질문). DECISION: 공고 메타, 그 회차의 종합 분석 리포트(자격, 경쟁사, BCC, 공정성, 발주 이력)와 캡처플랜, 고객 회사 칸, 매트릭스 줄 수와 고객 제출 줄, 정책 가중치, 앞 단계가 올린 확인 필요(CR-179). 단계마다 확인 필요를 따로 올려 같은 질문이 겹치므로 뒤 단계는 이것을 보고 새 것만 올린다 | bidRequestId, analysisId, step | BID-DOC-006 |
 | search_award_history | 낙찰 이력 찾기 (CR-170). 읽기만. federal_contracts 와 낙찰 공고를 같이 찾아 줄마다 source `FEDERAL_CONTRACT`, `SAM_AWARD_NOTICE` 를 단다. 줄: 계약번호나 공고번호, 제목이나 설명, 수주사 이름과 UEI, 금액, 시작일과 끝날, NAICS, PSC, 계약 부서, 계약 구분. 원본 JSON 은 제공하지 않는다. limit 은 50 까지(초기값 20). 조건이 하나도 없으면 거부한다 | naicsCodes[], pscCodes[], recipientName, keyword, solicitationNumber, fromDate, toDate, limit | BID-DOC-006 |
 | save_bid_analysis | 입찰 분석 저장 (CR-170). 그 회차가 RUNNING 일 때만 저장한다. part 는 REPORT, CAPTURE_PLAN, DECISION 순서이고 앞 단계가 없으면 거부한다. 본문 꼴이 틀리면 틀린 곳의 경로를 응답하고 거부한다. questions 는 앞 단계 것 뒤에 이어 붙인다. DECISION 이면 Pwin, 판정, 강점과 약점, 핵심이슈 순위를 계산하고 DONE 으로 바꾼다(BIZ-091). 응답은 저장한 것과 계산 값이다 | bidRequestId, analysisId, part, body, questions | BID-DOC-006 |
-| get_win_strategy_input | 수주 전략 입력 (CR-171). EVALUATION: 공고 메타, 평가 항목 트리, 평가에 관한 공고 사실(사실 이름에 평가, 낙찰, evaluation, award, basis 가 포함된 것. 보완 회차면 공고 사실 전부와 공고 원문 본문), 공고 분석 요약, 매트릭스 줄 요약. STRATEGY: 공고 메타, evaluation{method, choice, effective, factors, conflicts}, 그 회차가 기댄 입찰 분석의 종합 분석 리포트, 캡처플랜, Bid/No-Bid 결정, goConditions, 고객 회사 칸, 고객 서류 사실(분류별, 값 300자까지), 참가 자격 답, 매트릭스 줄 요약, 다시 쓰기 지시, 앞 단계 확인 필요 | bidRequestId, strategyId, step | BID-DOC-010 |
-| save_win_strategy | 수주 전략 저장 (CR-171). 그 회차가 RUNNING 일 때만 저장한다. part 는 EVALUATION, STRATEGY 순서이고 앞 단계가 없으면 거부한다. 본문 꼴이 틀리면 틀린 곳의 경로를 응답하고 거부한다. EVALUATION 이면 평가 방식을 계산해 저장하고(BIZ-118) 응답에 준다. STRATEGY 는 method 가 전략서가 따르는 평가 방식과 같아야 하고, 평가 방식별 필수 칸, conditionResolutions 의 조건이 goConditions 와 글자 그대로 같은지, hotButtons 의 reqIds 가 매트릭스에 있는지 본다. 저장하면 DONE 으로 바꾼다. questions 는 앞 단계 것 뒤에 이어 붙인다 | bidRequestId, strategyId, part, body, questions | BID-DOC-010 |
+| get_win_strategy_input | 수주 전략 입력 (CR-171). EVALUATION: 공고 메타, 평가 항목 트리, 평가에 관한 공고 사실(사실 이름에 평가, 낙찰, evaluation, award, basis 가 포함된 것. 보완 회차면 공고 사실 전부와 공고 원문 본문), 공고 분석 요약, 매트릭스 줄 요약. STRATEGY: 공고 메타, evaluation{method, choice, effective, factors, conflicts}, 그 회차가 기댄 입찰 분석의 종합 분석 리포트, 캡처플랜, Bid/No-Bid 결정, goConditions, 고객 회사 칸, 고객 서류 사실(분류별, 값 300자까지), 참가 자격 답, 매트릭스 줄 요약, 다시 쓰기 지시, 앞 단계 확인 필요, conditionConfirmations[{condition, note}](그 회차의 입력 결정에 묶이고 회차 시작 전에 기록한 고객 확인, CR-171 후속) | bidRequestId, strategyId, step | BID-DOC-010 |
+| save_win_strategy | 수주 전략 저장 (CR-171). 그 회차가 RUNNING 일 때만 저장한다. part 는 EVALUATION, STRATEGY 순서이고 앞 단계가 없으면 거부한다. 본문 꼴이 틀리면 틀린 곳의 경로를 응답하고 거부한다. EVALUATION 이면 평가 방식을 계산해 저장하고(BIZ-118) 응답에 준다. STRATEGY 는 method 가 전략서가 따르는 평가 방식과 같아야 하고, 평가 방식별 필수 칸, conditionResolutions 의 조건이 goConditions 와 글자 그대로 같은지, hotButtons 의 reqIds 가 매트릭스에 있는지, conditionConfirmations 에 있는 조건의 해소 줄이 RESOLVED 이고 needsCustomer false 인지(BIZ-124) 본다. 저장하면 DONE 으로 바꾼다. questions 는 앞 단계 것 뒤에 이어 붙인다 | bidRequestId, strategyId, part, body, questions | BID-DOC-010 |
 | get_notice_verify_input | 공고문 검증 입력 (CR-031). CR-159 변경 없음 | noticeId | BID-OPP-006 |
 | save_verification_result | 검증 결과 저장 (CR-031). CR-159: 제안서 절이면 requirementChecks[{reqId, answered, evidenceQuote, reason}] 를 더 받아 충족 매핑을 채운다(BIZ-077) | targetType, targetId, verdict, attempt, hallucinations, missingFromSource, wordCount, requirementChecks | BID-COMP-001 |
 
