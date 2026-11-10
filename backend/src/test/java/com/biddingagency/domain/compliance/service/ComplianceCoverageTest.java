@@ -87,6 +87,19 @@ class ComplianceCoverageTest {
         assertThat(result.targetCount()).isEqualTo(2);
     }
 
+    // TC-DOC-402: 목차가 SHOULD 줄까지 절에 걸어도 충족 집계 대상은 Shall 플랫폼 작성 줄 그대로다 (CR-172, BIZ-077)
+    @Test
+    @DisplayName("TC-DOC-402 충족집계_대상기준그대로")
+    void 충족집계_대상기준그대로() {
+        givenMatrix(f.shallPlatform("REQ-001", ComplianceFixture.QC),
+                f.line("REQ-002", RequirementLevel.SHOULD, FulfillmentParty.CLIENT_UPLOAD, "Should text"));
+        givenSections(f.section("Technical", List.of("REQ-001", "REQ-002")));
+
+        CoverageResult result = complianceService.coverage(f.document.getId());
+
+        assertThat(result.missing()).extracting(CoverageResult.Missing::reqId).containsExactly("REQ-001");
+    }
+
     @Test
     @DisplayName("TC-COMP-022 매핑안된REQ_누락에포함")
     void 매핑안된REQ_누락에포함() {

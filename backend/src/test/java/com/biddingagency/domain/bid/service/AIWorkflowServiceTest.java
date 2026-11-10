@@ -12,6 +12,7 @@ import com.biddingagency.domain.notice.repository.NoticeRepository;
 import com.biddingagency.domain.opportunity.entity.Opportunity;
 import com.biddingagency.domain.opportunity.entity.OpportunityVisibility;
 import com.biddingagency.domain.opportunity.repository.OpportunityRequirementItemRepository;
+import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.service.DocumentComposition;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
@@ -31,15 +32,18 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.inOrder;
@@ -69,6 +73,8 @@ class AIWorkflowServiceTest {
     @Mock private com.biddingagency.domain.analysis.service.BidAnalysisService bidAnalysisService;
     @Mock private DocumentCompositionService documentCompositionService;
     @Mock private com.biddingagency.domain.proposal.service.VerificationLogService verificationLogService;
+    @Mock private com.biddingagency.domain.bid.repository.BidRequestRepository bidRequestRepository;
+    @Mock private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
 
     @InjectMocks
     private AIWorkflowService aiWorkflowService;
@@ -169,13 +175,49 @@ class AIWorkflowServiceTest {
     private void givenComposition(BidRequest br, DocumentType... documents) {
         lenient().when(documentCompositionService.compose(br.getOpportunity().getId()))
                 .thenReturn(DocumentComposition.of(null, List.of(documents), false));
+        lenient().when(bidRequestRepository.findByIdWithDetails(br.getId())).thenReturn(Optional.of(br));
     }
 
+    /** 문서와 그 절. 목차 설계가 저장하면 장을 다시 만들므로 절이 있는 문서는 조회마다 장 id 가 바뀐다 */
     private UUID givenDocument(BidRequest br, DocumentType type, List<ProposalSection> sections) {
         BidDocument doc = TestHelper.withId(BidDocument.builder().build());
-        given(bidDocumentService.findByBidRequestAndType(br.getId(), type)).willReturn(doc);
-        given(proposalService.getAllSections(doc.getId())).willReturn(sections);
+        lenient().when(bidDocumentService.findByBidRequestAndType(br.getId(), type)).thenReturn(doc);
+        lenient().when(bidDocumentService.findOptionalByBidRequestAndType(br.getId(), type)).thenReturn(Optional.of(doc));
+        lenient().when(proposalService.getAllSections(doc.getId())).thenReturn(sections);
+        lenient().when(proposalService.getChapters(doc.getId())).thenAnswer(call -> sections.isEmpty()
+                ? List.of() : List.of(TestHelper.withId(ProposalChapter.builder().build())));
+        lenient().when(planningService.orderedSections(doc.getId())).thenReturn(sections);
         return doc.getId();
+    }
+
+    private static ProposalSection section() {
+        return TestHelper.withId(ProposalSection.builder().build());
+    }
+
+    private static ProposalSection plannedSection() {
+        ProposalSection s = section();
+        s.savePlan(Map.of("topic", Map.of("sentence", "주제문")), LocalDateTime.now());
+        return s;
+    }
+
+    private static List<ProposalSection> sections(int count) {
+        List<ProposalSection> sections = new ArrayList<>();
+        for (int i = 0; i < count; i++) sections.add(section());
+        return sections;
+    }
+
+    /** 절 기획 실행마다 받은 sectionIds 를 모으고, skip 에 없는 절은 워크플로우가 기획서를 저장한 것으로 둔다 */
+    @SuppressWarnings("unchecked")
+    private List<List<String>> givenPlanRuns(List<ProposalSection> sections, Set<UUID> skip) {
+        List<List<String>> batches = new ArrayList<>();
+        given(llmPlatformClient.runProposalSectionPlan(any())).willAnswer(call -> {
+            List<String> ids = (List<String>) ((Map<String, Object>) call.getArgument(0)).get("sectionIds");
+            batches.add(ids);
+            sections.stream().filter(s -> ids.contains(s.getId().toString()) && !skip.contains(s.getId()))
+                    .forEach(s -> s.savePlan(Map.of("topic", Map.of("sentence", "주제문")), LocalDateTime.now()));
+            return null;
+        });
+        return batches;
     }
 
     @Test
@@ -184,10 +226,9 @@ class AIWorkflowServiceTest {
         UUID admin = UUID.randomUUID();
         BidRequest br = generatingBy(admin);
         givenDocument(br, DocumentType.COVER_LETTER, List.of());
-        UUID technical = givenDocument(br, DocumentType.TECHNICAL_PROPOSAL,
-                List.of(TestHelper.withId(ProposalSection.builder().build())));
+        UUID technical = givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, List.of(plannedSection()));
 
-        aiWorkflowService.generateDocumentsAsync(br);
+        aiWorkflowService.writeDocumentsAsync(br.getId());
 
         verify(proposalAssembleService).assemble(technical, admin);
         verify(bidFSMService).transition(br.getId(), BidRequestState.REVIEW, admin, "admin@example.com", null);
@@ -200,7 +241,7 @@ class AIWorkflowServiceTest {
         givenDocument(br, DocumentType.COVER_LETTER, List.of());
         givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, List.of());
 
-        aiWorkflowService.generateDocumentsAsync(br);
+        aiWorkflowService.writeDocumentsAsync(br.getId());
 
         verify(bidFSMService, never()).transition(any(), any(), any(), any(), any());
     }
@@ -243,12 +284,13 @@ class AIWorkflowServiceTest {
         BidRequest br = bidRequest(opportunity(null));
         br.transitionTo(BidRequestState.GENERATING, UUID.randomUUID(), "admin@example.com", null);
         givenComposition(br, DocumentType.TECHNICAL_PROPOSAL);
-        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, List.of(TestHelper.withId(ProposalSection.builder().build())));
+        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, List.of(plannedSection()));
         List<Map<String, Object>> inputs = new ArrayList<>();
         given(llmPlatformClient.runProposalDesign(any())).willAnswer(call -> { inputs.add(call.getArgument(0)); return null; });
         given(llmPlatformClient.runWriteSection(any())).willAnswer(call -> { inputs.add(call.getArgument(0)); return null; });
 
-        aiWorkflowService.generateDocumentsAsync(br);
+        aiWorkflowService.planDocumentsAsync(br.getId(), UUID.randomUUID());
+        aiWorkflowService.writeDocumentsAsync(br.getId());
 
         assertThat(inputs).hasSize(2).allSatisfy(input -> assertThat(input.get("successGuide") == null
                 && ((List<?>) input.getOrDefault("referenceSamples", List.of())).isEmpty()).isTrue());
@@ -258,13 +300,11 @@ class AIWorkflowServiceTest {
     @DisplayName("IT-14-030 2 설계워크플로우실패_작성끝_REVIEW로바뀌지않음")
     void 설계워크플로우실패_REVIEW아님() {
         BidRequest br = generatingBy(UUID.randomUUID());
-        for (DocumentType type : List.of(DocumentType.COVER_LETTER, DocumentType.TECHNICAL_PROPOSAL)) {
-            given(bidDocumentService.findByBidRequestAndType(br.getId(), type))
-                    .willReturn(TestHelper.withId(BidDocument.builder().build()));
-        }
+        givenDocument(br, DocumentType.COVER_LETTER, List.of(section()));
+        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, List.of(section()));
         given(llmPlatformClient.runProposalDesign(any())).willThrow(new LLMPlatformException("워크플로우 실행 실패: runId=r-1"));
 
-        aiWorkflowService.generateDocumentsAsync(br);
+        aiWorkflowService.planDocumentsAsync(br.getId(), UUID.randomUUID());
 
         verify(bidFSMService, never()).transition(any(), eq(BidRequestState.REVIEW), any(), any(), any());
     }
@@ -280,17 +320,139 @@ class AIWorkflowServiceTest {
                 Map.of("factorId", "F3", "documentType", "PRICING_SUMMARY")));
         given(documentCompositionService.compose(br.getOpportunity().getId()))
                 .willReturn(DocumentComposition.of(tree, List.of(DocumentType.COVER_LETTER, DocumentType.TECHNICAL_PROPOSAL), false));
-        given(bidDocumentService.findByBidRequestAndType(eq(br.getId()), any()))
-                .willAnswer(call -> TestHelper.withId(BidDocument.builder().build()));
+        given(bidRequestRepository.findByIdWithDetails(br.getId())).willReturn(Optional.of(br));
+        for (DocumentType type : List.of(DocumentType.TECHNICAL_PROPOSAL, DocumentType.PAST_PERFORMANCE, DocumentType.PRICING_SUMMARY)) {
+            givenDocument(br, type, List.of(plannedSection()));
+        }
         List<Object> designed = new ArrayList<>();
         given(llmPlatformClient.runProposalDesign(any())).willAnswer(call -> {
             designed.add(((Map<?, ?>) call.getArgument(0)).get("documentType"));
             return null;
         });
 
-        aiWorkflowService.generateDocumentsAsync(br);
+        aiWorkflowService.planDocumentsAsync(br.getId(), UUID.randomUUID());
 
         assertThat(designed).containsExactly("TECHNICAL_PROPOSAL", "PAST_PERFORMANCE", "PRICING_SUMMARY");
+    }
+
+    // ─── CR-172 목차와 절 기획 (BIZ-125, 126, 130) ──────────────────────
+
+    @Test
+    @DisplayName("TC-DOC-373 모든문서기획끝_확정대기")
+    void 모든문서기획끝_확정대기() {
+        UUID planningId = UUID.randomUUID();
+        BidRequest br = generatingBy(UUID.randomUUID());
+        givenDocument(br, DocumentType.COVER_LETTER, List.of(section()));
+        List<ProposalSection> technical = sections(2);
+        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, technical);
+        givenPlanRuns(technical, Set.of());
+
+        aiWorkflowService.planDocumentsAsync(br.getId(), planningId);
+
+        then(planningService).should().markWaiting(planningId);
+        then(planningService).should(never()).markFailed(any(), any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-374 목차설계실패_기획실패_사유에문서종류")
+    void 목차설계실패_기획실패() {
+        UUID planningId = UUID.randomUUID();
+        BidRequest br = generatingBy(UUID.randomUUID());
+        givenDocument(br, DocumentType.COVER_LETTER, List.of(section()));
+        given(llmPlatformClient.runProposalDesign(any())).willThrow(new LLMPlatformException("워크플로우 실행 실패: runId=r-1"));
+
+        aiWorkflowService.planDocumentsAsync(br.getId(), planningId);
+
+        then(planningService).should().markFailed(eq(planningId), startsWith("COVER_LETTER 목차 설계 실패"));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-375 장과절없는문서_기획실패_사유에문서종류")
+    void 장과절없는문서_기획실패() {
+        UUID planningId = UUID.randomUUID();
+        BidRequest br = generatingBy(UUID.randomUUID());
+        givenComposition(br, DocumentType.TECHNICAL_PROPOSAL);
+        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, List.of());
+
+        aiWorkflowService.planDocumentsAsync(br.getId(), planningId);
+
+        then(planningService).should().markFailed(planningId, "TECHNICAL_PROPOSAL 문서에 장과 절이 없습니다");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-376 절기획_세개씩_장절순서")
+    void 절기획_세개씩_장절순서() {
+        BidRequest br = generatingBy(UUID.randomUUID());
+        givenComposition(br, DocumentType.TECHNICAL_PROPOSAL);
+        List<ProposalSection> technical = sections(7);
+        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, technical);
+        List<List<String>> batches = givenPlanRuns(technical, Set.of());
+
+        aiWorkflowService.planDocumentsAsync(br.getId(), UUID.randomUUID());
+
+        List<String> ids = technical.stream().map(s -> s.getId().toString()).toList();
+        assertThat(batches).containsExactly(ids.subList(0, 3), ids.subList(3, 6), ids.subList(6, 7));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-377 절기획뒤기획서없는절_한번더_그뒤로는부르지않음")
+    void 절기획뒤기획서없는절_한번더() {
+        BidRequest br = generatingBy(UUID.randomUUID());
+        givenComposition(br, DocumentType.TECHNICAL_PROPOSAL);
+        List<ProposalSection> technical = sections(4);
+        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, technical);
+        Set<UUID> skip = Set.of(technical.get(1).getId(), technical.get(3).getId());
+        List<List<String>> batches = givenPlanRuns(technical, skip);
+
+        aiWorkflowService.planDocumentsAsync(br.getId(), UUID.randomUUID());
+
+        assertThat(batches).hasSize(3);
+        assertThat(batches.get(2)).containsExactly(technical.get(1).getId().toString(), technical.get(3).getId().toString());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-378 평가받지않는문서_절기획안함")
+    void 평가받지않는문서_절기획안함() {
+        UUID planningId = UUID.randomUUID();
+        BidRequest br = generatingBy(UUID.randomUUID());
+        givenComposition(br, DocumentType.COVER_LETTER);
+        givenDocument(br, DocumentType.COVER_LETTER, List.of(section()));
+
+        aiWorkflowService.planDocumentsAsync(br.getId(), planningId);
+
+        then(llmPlatformClient).should(never()).runProposalSectionPlan(any());
+        then(planningService).should().markWaiting(planningId);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-380 확정대기_절작성시작안함")
+    void 확정대기_절작성시작안함() {
+        BidRequest br = generatingBy(UUID.randomUUID());
+        givenComposition(br, DocumentType.TECHNICAL_PROPOSAL);
+        List<ProposalSection> technical = sections(1);
+        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, technical);
+        givenPlanRuns(technical, Set.of());
+
+        aiWorkflowService.planDocumentsAsync(br.getId(), UUID.randomUUID());
+
+        then(llmPlatformClient).should(never()).runWriteSection(any());
+        then(proposalAssembleService).should(never()).assemble(any(), any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-395 다시기획_잠긴절있는문서_기획실패_목차설계안함")
+    void 잠긴절있는문서_기획실패() {
+        UUID planningId = UUID.randomUUID();
+        BidRequest br = generatingBy(UUID.randomUUID());
+        givenComposition(br, DocumentType.TECHNICAL_PROPOSAL);
+        ProposalSection locked = section();
+        locked.lock();
+        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, List.of(locked));
+
+        aiWorkflowService.planDocumentsAsync(br.getId(), planningId);
+
+        then(planningService).should().markFailed(eq(planningId), startsWith("TECHNICAL_PROPOSAL"));
+        then(llmPlatformClient).should(never()).runProposalDesign(any());
     }
     private void givenAttempt(UUID sectionId, int attempt) {
         given(verificationLogService.nextAttempt(com.biddingagency.domain.proposal.entity.VerificationTargetType.PROPOSAL_SECTION, sectionId))

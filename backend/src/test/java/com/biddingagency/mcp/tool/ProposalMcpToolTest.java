@@ -52,6 +52,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -80,6 +81,7 @@ class ProposalMcpToolTest {
     @Mock private com.biddingagency.domain.analysis.service.BidAnalysisService bidAnalysisService;
     @Mock private com.biddingagency.domain.compliance.service.SubmissionCheckService submissionCheckService;
     @Mock private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
+    @Mock private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ComplianceFixture f = new ComplianceFixture();
@@ -95,7 +97,7 @@ class ProposalMcpToolTest {
                 Clock.systemDefaultZone());
         tool = new ProposalMcpTool(bidRequestService, bidDocumentService, noticeRepository, proposalService,
                 referenceSampleService, verificationLogService, complianceService, compositionService, documentReadingService,
-                bidAnalysisService, submissionCheckService, winStrategyService, objectMapper);
+                bidAnalysisService, submissionCheckService, winStrategyService, planningService, objectMapper);
         lenient().when(bidAnalysisService.decisionConditions(any())).thenReturn(
                 new com.biddingagency.domain.analysis.service.BidAnalysisService.DecisionConditions(null, List.of()));
         req1 = f.shallPlatform("REQ-001", ComplianceFixture.QC);
@@ -619,5 +621,156 @@ class ProposalMcpToolTest {
         JsonNode input = designInput(f.document);
 
         assertThat(input.get("winStrategy").isNull()).isTrue();
+    }
+
+    // ─── CR-172 목차 전략표와 답의 형태 (BIZ-125, 126, 130, 131) ─────────
+
+    private Map<String, Object> outlineArgs(List<String> refs, Map<String, Object> outline) {
+        Map<String, Object> section = new java.util.LinkedHashMap<>();
+        section.put("title", "Quality");
+        section.put("requirementRefs", refs);
+        section.put("outline", outline);
+        return Map.of("documentId", f.document.getId().toString(), "chapters", List.of(Map.of(
+                "factorLabel", "1", "factorTitle", "Technical", "sections", List.of(section))));
+    }
+
+    private ProposalSection outlinedSection(Map<String, Object> plan) {
+        ProposalSection section = TestHelper.withId(ProposalSection.builder().chapterId(f.chapter.getId()).title("Quality")
+                .requirementRefs(List.of("REQ-001")).outlineJson(Map.of("pages", 2, "hotButtonIds", List.of("HB-1"))).build());
+        if (plan != null) section.savePlan(plan, java.time.LocalDateTime.now());
+        return section;
+    }
+
+    private static Map<String, Object> planWith(String answerForm) {
+        return Map.of("checklist", List.of(Map.of("reqId", "REQ-001", "answerForm", answerForm, "reason", "근거",
+                "sourceRef", "L.4.2")), "topic", Map.of("sentence", "주제문"));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-396 목차저장_outline저장")
+    @SuppressWarnings("unchecked")
+    void 목차저장_outline저장() {
+        givenMatrix(req1, req2);
+        given(planningService.hotButtonIds(f.bidRequest.getId())).willReturn(List.of("HB-1"));
+        givenSavedStructure(f.section("Quality", List.of("REQ-001")));
+        Map<String, Object> outline = Map.of("pages", 2, "hotButtonIds", List.of("HB-1"), "evaluationItem", "Factor 1 Quality control");
+
+        tool.saveProposalStructure(outlineArgs(List.of("REQ-001"), outline));
+
+        ArgumentCaptor<List<ProposalService.ChapterInput>> captor = ArgumentCaptor.forClass(List.class);
+        then(proposalService).should().saveStructure(eq(f.document.getId()), captor.capture());
+        assertThat(captor.getValue().get(0).sections().get(0).outline()).isEqualTo(outline);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-397 목차저장_없는HotButton_전체거부_응답에그id")
+    void 목차저장_없는HotButton_거부() {
+        given(planningService.hotButtonIds(f.bidRequest.getId())).willReturn(List.of("HB-1"));
+
+        assertThatThrownBy(() -> tool.saveProposalStructure(outlineArgs(List.of("REQ-001"),
+                Map.of("pages", 2, "hotButtonIds", List.of("HB-1", "HB-9")))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("HB-9");
+        then(proposalService).should(never()).saveStructure(any(), any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-398 목차저장_배분페이지0_전체거부")
+    void 목차저장_배분페이지0_거부() {
+        assertThatThrownBy(() -> tool.saveProposalStructure(outlineArgs(List.of("REQ-001"),
+                Map.of("pages", 0, "hotButtonIds", List.of()))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("outline.pages");
+        then(proposalService).should(never()).saveStructure(any(), any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-399 목차저장_걸리지않은줄_수준이행주체무관")
+    void 목차저장_걸리지않은줄_수준이행주체무관() throws Exception {
+        OpportunityRequirementItem should = f.line("REQ-002", RequirementLevel.SHOULD, FulfillmentParty.CLIENT_UPLOAD,
+                "The offeror should provide a license copy.");
+        givenMatrix(req1, should);
+        givenSavedStructure(f.section("Quality", List.of()));
+
+        JsonNode result = objectMapper.readTree(tool.saveProposalStructure(outlineArgs(List.of(), Map.of("pages", 1))));
+
+        assertThat(result.get("unassignedReqIds").toString()).isEqualTo("[\"REQ-001\",\"REQ-002\"]");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-400 목차저장_배정안된HotButton_응답")
+    void 목차저장_배정안된HotButton_응답() throws Exception {
+        givenMatrix(req1, req2);
+        given(planningService.hotButtonIds(f.bidRequest.getId())).willReturn(List.of("HB-1", "HB-2"));
+        given(planningService.unassignedHotButtonIds(f.bidRequest.getId())).willReturn(List.of("HB-2"));
+        givenSavedStructure(f.section("Quality", List.of("REQ-001")));
+
+        JsonNode result = objectMapper.readTree(tool.saveProposalStructure(outlineArgs(List.of("REQ-001"),
+                Map.of("pages", 2, "hotButtonIds", List.of("HB-1")))));
+
+        assertThat(result.get("unassignedHotButtonIds").toString()).isEqualTo("[\"HB-2\"]");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-401 목차저장_기획중아님_거부")
+    void 목차저장_기획중아님_거부() {
+        willThrow(new IllegalArgumentException("입찰 건의 지금 기획 회차가 기획 중이 아닙니다. 저장하지 않았습니다"))
+                .given(planningService).requireRunning(f.bidRequest.getId());
+
+        assertThatThrownBy(() -> tool.saveProposalStructure(outlineArgs(List.of("REQ-001"), Map.of("pages", 2))))
+                .isInstanceOf(IllegalArgumentException.class);
+        then(proposalService).should(never()).saveStructure(any(), any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-419 절작성입력_목차전략표와기획서와답의형태")
+    void 절작성입력_목차전략표와기획서와답의형태() throws Exception {
+        givenMatrix(req1, req2);
+        ProposalSection section = outlinedSection(planWith("EVIDENCE"));
+        givenSection(section);
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+
+        JsonNode context = objectMapper.readTree(tool.getSectionContext(Map.of("sectionId", section.getId().toString())));
+
+        assertThat(List.<Object>of(context.get("outline").get("pages").asInt(), context.get("plan").get("topic").get("sentence").asText(),
+                context.get("requirements").get(0).get("answerForm").asText(),
+                context.get("requirements").get(0).get("answerFormDefault").asText()))
+                .containsExactly(2, "주제문", "EVIDENCE", "NARRATIVE");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-420 절작성입력_기획서없음_답의형태기본값")
+    void 절작성입력_기획서없음_답의형태기본값() throws Exception {
+        givenMatrix(req1, req2);
+        ProposalSection section = outlinedSection(null);
+        givenSection(section);
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+
+        JsonNode context = objectMapper.readTree(tool.getSectionContext(Map.of("sectionId", section.getId().toString())));
+
+        assertThat(List.<Object>of(context.get("plan").isNull(), context.get("requirements").get(0).get("answerForm").asText()))
+                .containsExactly(true, "NARRATIVE");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-421 검증결과_답하지않음줄_충족매핑제외")
+    void 검증결과_답하지않음줄_충족매핑제외() {
+        givenMatrix(req1, req2);
+        ProposalSection section = outlinedSection(planWith("NOT_ANSWERED"));
+        givenSection(section);
+
+        tool.saveVerificationResult(verifyArgs(section, Map.of("reqId", "REQ-001", "answered", true, "evidenceQuote", "x")));
+
+        then(fulfillmentMapRepository).should(never()).save(any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-422 설계입력_다시기획지시")
+    void 설계입력_다시기획지시() throws Exception {
+        given(planningService.currentInstruction(f.bidRequest.getId())).willReturn("기술 제안서 2장을 더 짧게");
+
+        JsonNode input = designInput(f.document);
+
+        assertThat(input.get("instruction").asText()).isEqualTo("기술 제안서 2장을 더 짧게");
     }
 }

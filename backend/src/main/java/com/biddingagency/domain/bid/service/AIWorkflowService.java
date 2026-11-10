@@ -6,7 +6,9 @@ import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.bid.entity.StateTransition;
 import com.biddingagency.domain.bid.entity.ClientDocument;
+import com.biddingagency.domain.bid.repository.BidRequestRepository;
 import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
+import com.biddingagency.domain.planning.service.ProposalPlanningService;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.service.BidDocumentService;
@@ -79,6 +81,10 @@ public class AIWorkflowService {
 
     // CR-180: 공고가 요구하는 문서 구성
     private final DocumentCompositionService documentCompositionService;
+
+    // CR-172: 목차와 절 기획
+    private final ProposalPlanningService planningService;
+    private final BidRequestRepository bidRequestRepository;
 
     // ─────────────────────────────────────────────────────────────────────────
     // 고객 서류 읽기 (CR-169, ANALYZING 진입과 다시 읽기)
@@ -175,30 +181,123 @@ public class AIWorkflowService {
 
 
     /**
-     * CR-028: 제안서 파이프라인 3단계 (design → write-section → assemble).
-     * 공고가 요구하는 문서 구성(BIZ-096)의 문서마다 전체 파이프라인을 순차 실행.
-     * design, write-section 결과는 Aimbase MCP 콜백으로 DB 에 저장되고, BE 는 다음 단계 입력을 DB 에서 읽어 잇는다.
-     * 묶기는 서버가 한다(CR-169). 하나라도 묶였으면 REVIEW 로 넘기고, 전환한 사람은 작성을 시킨 관리자다.
+     * CR-172 목차와 절 기획 (BIZ-125). 회차는 요청 트랜잭션에서 이미 기획 중이고, 그 트랜잭션이 저장된 뒤 불린다.
+     * 공고가 요구하는 문서 구성(BIZ-096)의 문서마다 목차 설계를 실행하고, 평가받는 문서는 절 세 개씩 절 기획을 실행한다.
+     * 모든 문서를 마치면 확정 대기, 워크플로우가 실패하거나 장과 절이 없는 문서가 있으면 기획 실패와 사유다.
+     * 절 작성은 관리자가 목차를 확정한 뒤 {@link #writeDocumentsAsync} 가 한다.
      */
     @Async("llmTaskExecutor")
-    public void generateDocumentsAsync(BidRequest bidRequest) {
-        UUID bidRequestId = bidRequest.getId();
-        Opportunity opp = bidRequest.getOpportunity();
-        log.info("[AI] 제안서 파이프라인 시작: bidRequestId={}, opportunityId={}", bidRequestId, opp.getId());
+    public void planDocumentsAsync(UUID bidRequestId, UUID planningId) {
+        String failure;
+        try {
+            failure = planDocuments(bidRequestId);
+        } catch (Exception e) {
+            log.error("[CR-172] 기획 중 오류: bidRequestId={}, planning={}", bidRequestId, planningId, e);
+            failure = "기획 중 오류: " + e.getMessage();
+        }
+        if (failure == null) {
+            planningService.markWaiting(planningId);
+        } else {
+            planningService.markFailed(planningId, failure);
+        }
+    }
 
+    /** 문서마다 목차 설계와 절 기획. 실패하면 문서 종류가 든 사유를, 다 마치면 null 을 돌려준다 */
+    private String planDocuments(UUID bidRequestId) {
+        BidRequest bidRequest = bidRequestRepository.findByIdWithDetails(bidRequestId)
+                .orElseThrow(() -> new IllegalArgumentException("Bid request not found: " + bidRequestId));
+        Opportunity opp = bidRequest.getOpportunity();
         List<DocumentType> documentTypes = documentCompositionService.compose(opp.getId()).documents();
-        log.info("[AI] 문서 구성: bidRequestId={}, documents={}", bidRequestId, documentTypes);
+        log.info("[CR-172] 기획 시작: bidRequestId={}, documents={}", bidRequestId, documentTypes);
+
+        for (DocumentType documentType : documentTypes) {
+            UUID documentId = ensureDocument(bidRequest, documentType);
+            if (proposalService.getAllSections(documentId).stream().anyMatch(ProposalSection::isLocked)) {
+                return documentType.name() + " 문서에 잠긴 절이 있어 장과 절을 다시 짤 수 없습니다";
+            }
+            Set<UUID> before = chapterIds(documentId);
+            try {
+                Map<String, Object> designInput = new HashMap<>();
+                designInput.put("documentId", documentId.toString());
+                designInput.put("bidRequestId", bidRequestId.toString());
+                designInput.put("documentType", documentType.name());
+                designInput.put("opportunityText", buildOpportunityText(opp));
+                WorkflowRunResponse designRun = llmPlatformClient.runProposalDesign(designInput);
+                logGeneration(GenerationTargetType.DESIGN, documentId, designRun);
+            } catch (Exception e) {
+                log.error("[CR-172] 목차 설계 실패: documentId={}, documentType={}", documentId, documentType, e);
+                return documentType.name() + " 목차 설계 실패: " + e.getMessage();
+            }
+            // 목차 설계가 저장하면 장을 다시 만들어 id 가 바뀐다. 그대로면 이번 회차가 장과 절을 짜지 못한 것이다
+            Set<UUID> after = chapterIds(documentId);
+            List<ProposalSection> sections = planningService.orderedSections(documentId);
+            if (sections.isEmpty() || after.equals(before)) {
+                return documentType.name() + " 문서에 장과 절이 없습니다";
+            }
+            log.info("[CR-172] 목차 설계 끝: documentId={}, sections={}", documentId, sections.size());
+            if (!documentType.isEvaluated()) {
+                continue;
+            }
+            try {
+                planSections(bidRequestId, documentId, sections.stream().map(ProposalSection::getId).toList());
+                List<UUID> missing = planningService.orderedSections(documentId).stream()
+                        .filter(s -> !s.hasPlan()).map(ProposalSection::getId).toList();
+                if (!missing.isEmpty()) {
+                    log.warn("[CR-172] 섹션 기획서 없는 절 한 번 더: documentId={}, sections={}", documentId, missing.size());
+                    planSections(bidRequestId, documentId, missing);
+                }
+            } catch (Exception e) {
+                log.error("[CR-172] 절 기획 실패: documentId={}, documentType={}", documentId, documentType, e);
+                return documentType.name() + " 절 기획 실패: " + e.getMessage();
+            }
+        }
+        return null;
+    }
+
+    /** 장 순서, 절 순서대로 절 세 개씩 절 기획을 실행한다 */
+    private void planSections(UUID bidRequestId, UUID documentId, List<UUID> sectionIds) {
+        for (int from = 0; from < sectionIds.size(); from += ProposalPlanningService.SECTIONS_PER_RUN) {
+            List<String> batch = sectionIds.subList(from, Math.min(from + ProposalPlanningService.SECTIONS_PER_RUN, sectionIds.size()))
+                    .stream().map(UUID::toString).toList();
+            Map<String, Object> input = new HashMap<>();
+            input.put("documentId", documentId.toString());
+            input.put("bidRequestId", bidRequestId.toString());
+            input.put("sectionIds", batch);
+            llmPlatformClient.runProposalSectionPlan(input);
+        }
+    }
+
+    private Set<UUID> chapterIds(UUID documentId) {
+        Set<UUID> ids = new HashSet<>();
+        proposalService.getChapters(documentId).forEach(ch -> ids.add(ch.getId()));
+        return ids;
+    }
+
+    /**
+     * CR-028 제안서 작성 (write-section, 절 검증, assemble). CR-172 부터 목차 확정 트랜잭션이 저장된 뒤 불린다.
+     * 문서 구성(BIZ-096)의 문서마다 기획에서 짠 절을 쓰고 묶는다. 묶기는 서버가 한다(CR-169).
+     * 하나라도 묶였으면 REVIEW 로 넘기고, 전환한 사람은 문서 작성 중으로 전환한 관리자다.
+     */
+    @Async("llmTaskExecutor")
+    public void writeDocumentsAsync(UUID bidRequestId) {
+        BidRequest bidRequest = bidRequestRepository.findByIdWithDetails(bidRequestId).orElse(null);
+        if (bidRequest == null) {
+            log.error("[AI] 제안서 작성 대상 입찰 건 없음: bidRequestId={}", bidRequestId);
+            return;
+        }
+        List<DocumentType> documentTypes = documentCompositionService.compose(bidRequest.getOpportunity().getId()).documents();
+        log.info("[AI] 제안서 작성 시작: bidRequestId={}, documents={}", bidRequestId, documentTypes);
 
         int assembled = 0;
         for (DocumentType documentType : documentTypes) {
             try {
-                if (runProposalPipeline(bidRequest, documentType)) assembled++;
+                if (writeDocument(bidRequest, documentType)) assembled++;
             } catch (Exception e) {
-                log.error("[AI] 제안서 파이프라인 실패: bidRequestId={}, documentType={}", bidRequestId, documentType, e);
+                log.error("[AI] 제안서 작성 실패: bidRequestId={}, documentType={}", bidRequestId, documentType, e);
             }
         }
 
-        log.info("[AI] 제안서 파이프라인 완료: bidRequestId={}, 문서={}종, 묶음={}종", bidRequestId, documentTypes.size(), assembled);
+        log.info("[AI] 제안서 작성 완료: bidRequestId={}, 문서={}종, 묶음={}종", bidRequestId, documentTypes.size(), assembled);
         if (assembled == 0) {
             log.error("[AI] 묶인 문서가 없어 문서 작성 중에 머문다: bidRequestId={}", bidRequestId);
             return;
@@ -211,31 +310,17 @@ public class AIWorkflowService {
         }
     }
 
-    /**
-     * 단일 documentType 에 대한 design → write-section(전 section) → assemble 파이프라인.
-     * 동기 실행(폴링)이라 호출부에서 @Async 로 감싼다. 묶어 저장했으면 true.
-     */
-    private boolean runProposalPipeline(BidRequest bidRequest, DocumentType documentType) {
-        UUID bidRequestId = bidRequest.getId();
-        Opportunity opp = bidRequest.getOpportunity();
-
-        // 0. 빈 BidDocument 확보 (design 입력 documentId)
-        UUID documentId = ensureDocument(bidRequest, documentType);
-
-        // 1. design — chapter/section 트리 생성 (Aimbase 가 save_proposal_structure 콜백)
-        Map<String, Object> designInput = new HashMap<>();
-        designInput.put("documentId", documentId.toString());
-        designInput.put("bidRequestId", bidRequestId.toString());
-        designInput.put("documentType", documentType.name());
-        designInput.put("opportunityText", buildOpportunityText(opp));
-        WorkflowRunResponse designRun = llmPlatformClient.runProposalDesign(designInput);
-        logGeneration(GenerationTargetType.DESIGN, documentId, designRun);
-
-        // 2. write-section — 저장된 section 마다 본문 작성 (section 1개 = WF 1회)
+    /** 한 문서의 절 작성(전 절)과 묶기. 동기 실행(폴링)이라 호출부에서 @Async 로 감싼다. 묶어 저장했으면 true */
+    private boolean writeDocument(BidRequest bidRequest, DocumentType documentType) {
+        Optional<BidDocument> document = bidDocumentService.findOptionalByBidRequestAndType(bidRequest.getId(), documentType);
+        if (document.isEmpty()) {
+            log.warn("[AI] 기획한 문서가 없어 작성하지 않음: bidRequestId={}, documentType={}", bidRequest.getId(), documentType);
+            return false;
+        }
+        UUID documentId = document.get().getId();
         List<ProposalSection> sections = proposalService.getAllSections(documentId);
-        log.info("[AI] design 완료: documentId={}, sections={}건", documentId, sections.size());
         if (sections.isEmpty()) {
-            log.warn("[AI] design 이 section 을 만들지 못함 — write/assemble 스킵: documentId={}", documentId);
+            log.warn("[AI] 절이 없어 작성과 묶기를 하지 않음: documentId={}", documentId);
             return false;
         }
         for (ProposalSection section : sections) {
@@ -246,10 +331,10 @@ public class AIWorkflowService {
             }
         }
 
-        // 3. assemble: 장, 절, 블록 순서로 이어 새 버전으로 저장 (CR-169)
+        // 장, 절, 블록 순서로 이어 새 버전으로 저장 (CR-169)
         proposalAssembleService.assemble(documentId, bidRequest.lastGeneratingTriggerUserId());
 
-        log.info("[AI] 제안서 파이프라인 완료: documentId={}, documentType={}", documentId, documentType);
+        log.info("[AI] 문서 작성과 묶기 완료: documentId={}, documentType={}", documentId, documentType);
         return true;
     }
 

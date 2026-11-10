@@ -40,6 +40,8 @@ class AIWorkflowFailureNoticeTest {
     @Mock private BidDocumentService bidDocumentService;
     @Mock private NotificationService notificationService;
     @Mock private DocumentCompositionService documentCompositionService;
+    @Mock private com.biddingagency.domain.bid.repository.BidRequestRepository bidRequestRepository;
+    @Mock private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
 
     @InjectMocks
     private AIWorkflowService aiWorkflowService;
@@ -51,13 +53,14 @@ class AIWorkflowFailureNoticeTest {
         Opportunity opp = TestHelper.withId(Opportunity.builder().noticeId("N-1").title("Ground Maintenance").build());
         BidRequest br = TestHelper.withId(BidRequest.builder().opportunity(opp).build());
         br.transitionTo(BidRequestState.GENERATING, UUID.randomUUID(), "admin@example.com", null);
+        given(bidRequestRepository.findByIdWithDetails(br.getId())).willReturn(java.util.Optional.of(br));
         given(documentCompositionService.compose(opp.getId()))
                 .willReturn(DocumentComposition.of(null, List.of(DocumentType.TECHNICAL_PROPOSAL), false));
         given(bidDocumentService.findByBidRequestAndType(br.getId(), DocumentType.TECHNICAL_PROPOSAL))
                 .willReturn(TestHelper.withId(BidDocument.builder().build()));
         given(llmPlatformClient.runProposalDesign(any())).willThrow(new LLMPlatformException("워크플로우 실행 실패: runId=r-1"));
 
-        aiWorkflowService.generateDocumentsAsync(br);
+        aiWorkflowService.planDocumentsAsync(br.getId(), UUID.randomUUID());
 
         then(notificationService).should().sendNotification(eq(NotificationType.AI_WORKFLOW_FAILED),
                 any(), any(), any(), any(), eq(br.getId()), any(), any());

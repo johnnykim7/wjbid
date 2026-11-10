@@ -146,8 +146,18 @@ public class ProposalService {
             int sectionOrder = 0;
             List<SectionInput> sections = ci.sections() != null ? ci.sections() : List.of();
             for (SectionInput si : sections) {
-                createSection(chapter.getId(), si.subfactorLabel(), si.title(), si.scope(),
-                        si.requirementRefs(), si.sourceReadingIds(), si.minWords(), sectionOrder++);
+                sectionRepository.save(ProposalSection.builder()
+                        .chapterId(chapter.getId())
+                        .subfactorLabel(si.subfactorLabel())
+                        .title(si.title())
+                        .scope(si.scope())
+                        .requirementRefs(si.requirementRefs())
+                        .sourceReadingIds(si.sourceReadingIds())
+                        .minWords(si.minWords())
+                        .outlineJson(si.outline())
+                        .orderNo(sectionOrder++)
+                        .status(SectionStatus.PENDING)
+                        .build());
             }
         }
         return chapterRepository.findByDocumentIdOrderByOrderNoAsc(documentId);
@@ -280,13 +290,14 @@ public class ProposalService {
             List<SectionInput> sections
     ) {}
 
-    /** design 트리 일괄 저장 입력 (section 단위). */
+    /** design 트리 일괄 저장 입력 (section 단위). outline 은 목차 전략표 줄(CR-172), 평가받지 않는 문서는 null */
     public record SectionInput(
             String subfactorLabel,
             String title,
             String scope,
             List<String> requirementRefs,
             List<String> sourceReadingIds,
-            Integer minWords
+            Integer minWords,
+            Map<String, Object> outline
     ) {}
 }

@@ -57,6 +57,10 @@ public class LLMPlatformClient {
     @Value("${app.aimbase.workflows.proposal-write-section:proposal-write-section}")
     private String proposalWriteSectionWorkflowId;
 
+    // CR-172: 절 기획. 섹션 기획서는 Aimbase 가 MCP save_section_plans 로 저장한다.
+    @Value("${app.aimbase.workflows.proposal-section-plan:proposal-section-plan}")
+    private String proposalSectionPlanWorkflowId;
+
     // CR-031: 충실성 검증 (Haiku)
     @Value("${app.aimbase.workflows.proposal-verify-fidelity:proposal-verify-fidelity}")
     private String proposalVerifyFidelityWorkflowId;
@@ -240,6 +244,15 @@ public class LLMPlatformClient {
     public WorkflowRunResponse runProposalDesign(Map<String, Object> input) {
         log.info("Aimbase: 제안서 design 시작 documentId={}", input.get("documentId"));
         return runWorkflowAndWait(proposalDesignWorkflowId, input);
+    }
+
+    /**
+     * CR-172 절 기획: proposal-section-plan 워크플로우 실행 (절 세 개 = 1회).
+     * 입력: documentId, bidRequestId, sectionIds. Aimbase 가 MCP save_section_plans 로 섹션 기획서를 저장한다.
+     */
+    public WorkflowRunResponse runProposalSectionPlan(Map<String, Object> input) {
+        log.info("Aimbase: 절 기획 시작 documentId={}, sectionIds={}", input.get("documentId"), input.get("sectionIds"));
+        return runWorkflowAndWait(proposalSectionPlanWorkflowId, input);
     }
 
     /**

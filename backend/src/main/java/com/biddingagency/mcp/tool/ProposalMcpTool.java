@@ -62,6 +62,7 @@ public class ProposalMcpTool {
     private final com.biddingagency.domain.analysis.service.BidAnalysisService bidAnalysisService;
     private final com.biddingagency.domain.compliance.service.SubmissionCheckService submissionCheckService;
     private final com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
+    private final com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
     private final ObjectMapper objectMapper;
 
     // ─── 도구 정의 ────────────────────────────────────────────────────────
@@ -79,7 +80,9 @@ public class ProposalMcpTool {
                     "CR-180: factorTree, complianceMatrix, priceItems 는 이 문서가 담을 평가 항목의 것만 옵니다. " +
                     "factorTree.factors 에 없는 평가 항목은 다른 문서가 담으므로 공고 본문에서 찾아 chapter 로 더하지 마세요. " +
                     "CR-189: company(회원 회사 칸 {companyName, businessRegistrationNumber, address, uei, cageCode, contactPerson, phone, email})를 줍니다. " +
-                    "documentType=GOVERNMENT_FORMS 이면 formRequirements(정부 양식 요구 [{reqId, title, text, translation, clause, sourceRef}])마다 chapter 하나, section 하나로 짜세요.",
+                    "documentType=GOVERNMENT_FORMS 이면 formRequirements(정부 양식 요구 [{reqId, title, text, translation, clause, sourceRef}])마다 chapter 하나, section 하나로 짜세요. " +
+                    "CR-172: instruction(관리자의 다시 기획 지시, 없으면 null)이 있으면 그 지시를 따라 다시 짜세요. " +
+                    "평가받는 문서는 section 마다 outline(목차 전략표 줄)을 채우세요.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -96,7 +99,11 @@ public class ProposalMcpTool {
                     "저장되면 unassignedReqIds(어느 section 에도 걸리지 않은 SHALL 이면서 PLATFORM_GENERATED 인 reqId)를 돌려줍니다. " +
                     "CR-180: 매트릭스에 있어도 이 문서의 complianceMatrix 에 없는 reqId(다른 문서의 평가 항목 줄)가 있으면 전체를 거부합니다. " +
                     "CR-169: sourceReadingIds 는 get_proposal_design_input 의 clientDocuments 가운데 status=DONE 인 readingId 만 받고, 아닌 id 가 있으면 전체를 거부하며 unknownReadingIds 로 알려 줍니다. " +
-                    "저장되면 unusedReadingIds(어느 section 에도 걸리지 않은 읽음 서류)를 돌려줍니다.",
+                    "저장되면 unusedReadingIds(어느 section 에도 걸리지 않은 읽음 서류)를 돌려줍니다. " +
+                    "CR-172: unassignedReqIds 는 이 문서가 담당하는 매트릭스 줄 전부(level, fulfillmentParty 무관) 가운데 어느 section 에도 걸리지 않은 reqId 입니다. 모두 걸어 다시 저장하세요. " +
+                    "outline.hotButtonIds 가 승인된 수주 전략에 없거나 outline.pages 가 1 이상 정수가 아니면 전체를 거부합니다. " +
+                    "저장되면 unassignedHotButtonIds(어느 section 의 outline 에도 배정되지 않은 Hot Button id)를 돌려줍니다. 모두 배정해 다시 저장하세요. " +
+                    "입찰 건의 지금 기획 회차가 기획 중이 아니면 거부합니다.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -113,7 +120,10 @@ public class ProposalMcpTool {
                                 "sections", Map.of("type", "array", "description",
                                     "Subfactor 단위 section 배열. Subfactor 강제 안 한 FACTOR 는 section 1개(subfactorLabel=null)로 통합. " +
                                     "각 항목: {subfactorLabel, title, scope(작성 지침), requirementRefs(대응 REQ ID 배열, complianceMatrix 의 reqId), " +
-                                    "sourceReadingIds(근거 고객 서류 readingId 배열, clientDocuments 의 status=DONE), minWords(최소 단어 수)}")
+                                    "sourceReadingIds(근거 고객 서류 readingId 배열, clientDocuments 의 status=DONE), minWords(최소 단어 수), " +
+                                    "outline(CR-172 목차 전략표 줄, 평가받는 문서만 {evaluationItem(평가 항목과 배점, 배점이 없으면 상대 중요도 원문 표현), " +
+                                    "hotButtonIds(winStrategy.hotButtons 의 id 배열), proposalStrategy(적용 제안전략), deliveryStrategy(적용 수행전략), " +
+                                    "topicDraft(주제문 초안 한 문장), pages(배분 페이지, 1 이상 정수)})}")
                             )
                         ))
                     )
@@ -131,7 +141,10 @@ public class ProposalMcpTool {
                     "회사명·실적·인력·면허·수치는 이 facts 에서만 가져오고, 쓴 사실의 readingId 와 page 를 block 의 sourceEvidence 에 남기세요. " +
                     "CR-189: documentType, noticeFacts(공고 분석 사실 [{key, value, sourceFile, anchor, page, confidence}]), " +
                     "priceItems(이 문서가 가격 항목을 받는 문서일 때만, 아니면 null), company(회원 회사 칸)를 줍니다. " +
-                    "공고에 관한 수치, 장소, 기간, 가격 줄은 noticeFacts 와 priceItems 에서만 쓰고, 회사 칸은 company 와 sourceDocuments 에서만 쓰세요.",
+                    "공고에 관한 수치, 장소, 기간, 가격 줄은 noticeFacts 와 priceItems 에서만 쓰고, 회사 칸은 company 와 sourceDocuments 에서만 쓰세요. " +
+                    "CR-172: outline(목차 전략표 줄)과 plan(섹션 기획서, 없으면 null)을 줍니다. requirements 줄마다 answerForm(NARRATIVE, EVIDENCE, FORM, PRICE, NOT_ANSWERED)을 붙입니다. " +
+                    "plan 이 있으면 topic.sentence 를 첫 문단에 두고 topic.subHeadings 와 mockup 순서대로 쓰세요. " +
+                    "answerForm 이 NARRATIVE 인 줄은 본문으로 답하고, EVIDENCE, FORM, PRICE 인 줄은 첨부 서류, 양식, 가격 문서를 가리키는 짧은 문장을 쓰며(가격은 단가와 금액을 쓰지 않음), NOT_ANSWERED 인 줄은 쓰지 마세요.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -173,7 +186,8 @@ public class ProposalMcpTool {
                     "생성된 본문의 각 문장이 공고 본문/첨부에 근거하는지 검증하세요 — 근거 없는 문장은 환각입니다. " +
                     "CR-159: requirements 의 reqId 마다 본문이 그 요구에 답했는지 보고 save_verification_result 의 requirementChecks 로 보내세요. " +
                     "CR-169: sourceDocuments(get_section_context 와 같은 꼴)도 근거입니다. 고객 회사에 관한 사실이 sourceDocuments 의 facts 에 없으면 환각입니다. " +
-                    "CR-189: noticeFacts, priceItems, company(get_section_context 와 같은 꼴)도 근거입니다. 공고에 관한 문장이 noticeFacts 나 priceItems 에 있으면 환각이 아닙니다.",
+                    "CR-189: noticeFacts, priceItems, company(get_section_context 와 같은 꼴)도 근거입니다. 공고에 관한 문장이 noticeFacts 나 priceItems 에 있으면 환각이 아닙니다. " +
+                    "CR-172: requirements 줄마다 answerForm 을 붙입니다. NOT_ANSWERED 인 줄은 판정하지 말고, EVIDENCE, FORM, PRICE 인 줄은 가리키는 문장이 있으면 답함으로 판정하세요.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -214,7 +228,8 @@ public class ProposalMcpTool {
                             "원문에 있는데 결과물에 누락된 항목 배열. 각 항목 {source_quote, reason}")),
                     Map.entry("wordCount", Map.of("type", "integer", "description", "결과물 단어 수 (optional)")),
                     Map.entry("requirementChecks", Map.of("type", "array", "description",
-                            "CR-159 PROPOSAL_SECTION 만. 대응 REQ ID 마다 본문이 답했는지. 각 항목 {reqId, answered(boolean), evidenceQuote(답한 본문 인용), reason(답하지 않았으면 사유)}"))
+                            "CR-159 PROPOSAL_SECTION 만. 대응 REQ ID 마다 본문이 답했는지. 각 항목 {reqId, answered(boolean), evidenceQuote(답한 본문 인용), reason(답하지 않았으면 사유)}. " +
+                            "CR-172: 답의 형태가 NOT_ANSWERED 인 줄은 보내지 않습니다. 보내도 기록하지 않습니다"))
                 ),
                 "required", List.of("targetType", "targetId", "verdict")
             )
@@ -269,6 +284,8 @@ public class ProposalMcpTool {
                 ? complianceService.formRequirements(opp.getId()) : List.of());
         // BIZ-121: 승인된 지금 수주 전략. 절마다 Hot Button 과 차별점, 적합 증빙을 배정하는 근거다
         result.put("winStrategy", winStrategyService.approvedForDesign(bidRequest.getId()));
+        // BIZ-130: 지금 기획 회차의 다시 기획 지시
+        result.put("instruction", planningService.currentInstruction(bidRequest.getId()));
         return toJson(result);
     }
 
@@ -280,17 +297,31 @@ public class ProposalMcpTool {
             throw new IllegalArgumentException("chapters 가 비어있습니다");
         }
 
+        BidDocument document = bidDocumentService.findById(documentId);
+        UUID bidRequestId = document.getBidRequest().getId();
+        // BIZ-125: 기획 중인 지금 회차의 문서에만 저장된다
+        planningService.requireRunning(bidRequestId);
+        boolean evaluated = document.getDocumentType().isEvaluated();
+        Set<String> hotButtonIds = new HashSet<>(planningService.hotButtonIds(bidRequestId));
+
         List<ChapterInput> chapters = new ArrayList<>();
+        List<String> outlineErrors = new ArrayList<>();
         for (Map<String, Object> c : chaptersRaw) {
             List<SectionInput> sections = new ArrayList<>();
             for (Map<String, Object> s : castList(c.get("sections"))) {
+                // BIZ-126: 평가받지 않는 문서는 목차 전략표를 두지 않는다
+                Map<String, Object> outline = evaluated && s.get("outline") instanceof Map ? castMap(s.get("outline")) : null;
+                if (outline != null) {
+                    checkOutline(outline, str(s.get("title")), hotButtonIds, outlineErrors);
+                }
                 sections.add(new SectionInput(
                         str(s.get("subfactorLabel")),
                         str(s.get("title")),
                         str(s.get("scope")),
                         castStringList(s.get("requirementRefs")),
                         castStringList(s.get("sourceReadingIds")),
-                        intOrNull(s.get("minWords"))
+                        intOrNull(s.get("minWords")),
+                        outline
                 ));
             }
             chapters.add(new ChapterInput(
@@ -301,11 +332,13 @@ public class ProposalMcpTool {
             ));
         }
 
+        if (!outlineErrors.isEmpty()) {
+            throw new IllegalArgumentException("목차 전략표가 맞지 않아 저장하지 않았습니다: " + String.join("; ", outlineErrors));
+        }
         complianceService.requireKnownReqIds(documentId, chapters.stream()
                 .flatMap(ch -> ch.sections().stream())
                 .flatMap(sec -> sec.requirementRefs().stream())
                 .toList());
-        UUID bidRequestId = bidDocumentService.findById(documentId).getBidRequest().getId();
         List<String> sourceReadingIds = chapters.stream()
                 .flatMap(ch -> ch.sections().stream())
                 .flatMap(sec -> sec.sourceReadingIds().stream())
@@ -329,15 +362,31 @@ public class ProposalMcpTool {
                 sectionList.add(e);
             }
         }
-        return toJson(Map.of(
-                "documentId", documentId.toString(),
-                "status", "SAVED",
-                "chapterCount", saved.size(),
-                "sectionCount", sectionCount,
-                "sections", sectionList,
-                "unassignedReqIds", complianceService.unassignedReqIds(documentId),
-                "unusedReadingIds", documentReadingService.unusedReadingIds(bidRequestId, sourceReadingIds)
-        ));
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("documentId", documentId.toString());
+        result.put("status", "SAVED");
+        result.put("chapterCount", saved.size());
+        result.put("sectionCount", sectionCount);
+        result.put("sections", sectionList);
+        result.put("unassignedReqIds", complianceService.unassignedReqIds(documentId));
+        result.put("unassignedHotButtonIds", evaluated ? planningService.unassignedHotButtonIds(bidRequestId) : List.of());
+        result.put("unusedReadingIds", documentReadingService.unusedReadingIds(bidRequestId, sourceReadingIds));
+        return toJson(result);
+    }
+
+    /** BIZ-126: Hot Button id 는 승인된 지금 수주 전략에 있어야 하고 배분 페이지는 1 이상 정수다 */
+    private static void checkOutline(Map<String, Object> outline, String title, Set<String> hotButtonIds, List<String> errors) {
+        Object pages = outline.get("pages");
+        if (!(pages instanceof Number n) || n.doubleValue() != Math.floor(n.doubleValue()) || n.intValue() < 1) {
+            errors.add(title + " 의 outline.pages 는 1 이상 정수여야 합니다: " + pages);
+        }
+        if (outline.get("hotButtonIds") instanceof List<?> ids) {
+            List<String> unknown = ids.stream().filter(Objects::nonNull).map(Object::toString)
+                    .filter(id -> !hotButtonIds.contains(id)).distinct().toList();
+            if (!unknown.isEmpty()) {
+                errors.add(title + " 의 hotButtonIds 가운데 승인된 수주 전략에 없는 id: " + String.join(", ", unknown));
+            }
+        }
     }
 
     /** write-section WF — section scope + 참조 샘플 반환. */
@@ -362,7 +411,10 @@ public class ProposalMcpTool {
         result.put("status", section.getStatus().name());
         result.put("factorLabel", chapter.getFactorLabel());
         result.put("factorTitle", chapter.getFactorTitle());
-        result.put("requirements", complianceService.sectionRequirements(chapter.getDocumentId(), section.getRequirementRefs()));
+        result.put("requirements", complianceService.sectionRequirements(chapter.getDocumentId(), section));
+        // BIZ-131: 섹션 기획서가 있으면 그것을 따라 쓴다. 없으면 작성 지침으로 쓴다
+        result.put("outline", section.getOutlineJson());
+        result.put("plan", section.getPlanJson());
 
         // 참조 샘플 — section 이 속한 문서의 공고유형 매칭
         IndustryType industryType = bidRequest.getOpportunity().getIndustryType();
@@ -431,7 +483,7 @@ public class ProposalMcpTool {
         result.put("minWords", section.getMinWords());
         result.put("requirementRefs", section.getRequirementRefs());
         result.put("decisionConditions", bidAnalysisService.decisionConditions(bidRequest.getId()).texts());
-        result.put("requirements", complianceService.sectionRequirements(chapter.getDocumentId(), section.getRequirementRefs()));
+        result.put("requirements", complianceService.sectionRequirements(chapter.getDocumentId(), section));
         result.put("generatedBody", body.toString().trim());
         result.put("blockCount", blocks.size());
         result.put("opportunityText", buildOpportunityText(opp));
@@ -547,7 +599,7 @@ public class ProposalMcpTool {
         result.put("company", company(bidRequest.getMember()));
     }
 
-    private static Map<String, Object> company(Member member) {
+    static Map<String, Object> company(Member member) {
         Map<String, Object> company = new LinkedHashMap<>();
         company.put("companyName", member.getCompanyName());
         company.put("businessRegistrationNumber", member.getBusinessRegistrationNumber());

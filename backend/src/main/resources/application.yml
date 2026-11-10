@@ -204,6 +204,7 @@ app:
       # CR-028: 제안서 파이프라인 design, write-section. 마지막 묶기(assemble)는 서버가 한다 (CR-169)
       proposal-design: ${AIMBASE_WF_PROPOSAL_DESIGN:proposal-design}
       proposal-write-section: ${AIMBASE_WF_PROPOSAL_WRITE_SECTION:proposal-write-section}
+      proposal-section-plan: ${AIMBASE_WF_PROPOSAL_SECTION_PLAN:proposal-section-plan}  # CR-172
       # CR-031: 충실성·분량 검증 (Haiku)
       proposal-verify-fidelity: ${AIMBASE_WF_PROPOSAL_VERIFY_FIDELITY:proposal-verify-fidelity}
       # CR-169: 고객 서류 읽기

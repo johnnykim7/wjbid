@@ -12,6 +12,8 @@ import com.biddingagency.domain.compliance.entity.FulfillmentType;
 import com.biddingagency.domain.compliance.entity.RequirementFulfillmentMap;
 import com.biddingagency.domain.compliance.repository.RequirementFulfillmentMapRepository;
 import com.biddingagency.domain.document.entity.BidDocument;
+import com.biddingagency.domain.document.entity.DocumentType;
+import com.biddingagency.domain.planning.entity.AnswerForm;
 import com.biddingagency.domain.document.entity.DocumentStatus;
 import com.biddingagency.domain.document.repository.BidDocumentRepository;
 import com.biddingagency.domain.opportunity.entity.Opportunity;
@@ -325,12 +327,19 @@ public class ComplianceService {
         return result;
     }
 
-    /** 절 작성과 절 검증 입력에 싣는 그 절의 대응 REQ ID 원문. 매트릭스에 없는 번호는 싣지 않는다 */
-    public List<Map<String, Object>> sectionRequirements(UUID documentId, List<String> requirementRefs) {
+    /**
+     * 절 작성과 절 검증 입력에 싣는 그 절의 대응 REQ ID 원문. 매트릭스에 없는 번호는 싣지 않는다.
+     * CR-172 BIZ-127, 131: 줄마다 답의 형태 기본값(answerFormDefault)과 따를 값(answerForm)을 붙인다.
+     * 따를 값은 섹션 기획서 충실도 체크리스트의 값이고, 기획서에 없으면 기본값이다.
+     */
+    public List<Map<String, Object>> sectionRequirements(UUID documentId, ProposalSection section) {
+        List<String> requirementRefs = section.getRequirementRefs();
         if (requirementRefs == null || requirementRefs.isEmpty()) {
             return List.of();
         }
-        Map<String, OpportunityRequirementItem> byReqId = matrixByReqId(opportunityIdOfDocument(documentId));
+        BidDocument document = documentOf(documentId);
+        Map<String, OpportunityRequirementItem> byReqId = matrixByReqId(document.getBidRequest().getOpportunity().getId());
+        Map<String, String> planned = section.plannedAnswerForms();
         List<Map<String, Object>> result = new ArrayList<>();
         for (String reqId : new LinkedHashSet<>(requirementRefs)) {
             OpportunityRequirementItem item = byReqId.get(reqId);
@@ -345,9 +354,18 @@ public class ComplianceService {
             req.put("level", item.getReqLevel() != null ? item.getReqLevel().name() : null);
             req.put("factorId", json(item, RequirementSyncService.KEY_FACTOR_ID));
             req.put("factorTitle", json(item, RequirementSyncService.KEY_FACTOR_TITLE));
+            req.put("fulfillmentParty", json(item, RequirementSyncService.KEY_FULFILLMENT_PARTY));
+            String answerFormDefault = answerFormDefault(item, document.getDocumentType()).name();
+            req.put("answerFormDefault", answerFormDefault);
+            req.put("answerForm", planned.getOrDefault(reqId, answerFormDefault));
             result.add(req);
         }
         return result;
+    }
+
+    /** BIZ-127 답의 형태 기본값. 이행 주체와 그 줄을 담는 문서 종류로 정한다 */
+    public static AnswerForm answerFormDefault(OpportunityRequirementItem item, DocumentType documentType) {
+        return AnswerForm.defaultFor(json(item, RequirementSyncService.KEY_FULFILLMENT_PARTY), documentType);
     }
 
     /**
@@ -388,7 +406,10 @@ public class ComplianceService {
         }
     }
 
-    /** BIZ-076: 대상 줄 가운데 이 문서의 어느 절도 대응 REQ ID 로 들지 않은 것. 평가받지 않는 문서는 대상이 없고(BIZ-095), 다른 문서가 받는 줄은 세지 않는다(BIZ-096) */
+    /**
+     * BIZ-076: 이 문서의 어느 절도 대응 REQ ID 로 들지 않은 줄. 평가받지 않는 문서는 대상이 없고(BIZ-095), 다른 문서가 받는 줄은 세지 않는다(BIZ-096).
+     * CR-172 BIZ-126: 대상은 문서가 담당하는 매트릭스 줄 전부다(수준, 이행 주체 무관). 충족 집계(BIZ-077)의 대상은 그대로다
+     */
     public List<String> unassignedReqIds(UUID documentId) {
         BidDocument document = documentOf(documentId);
         if (!document.getDocumentType().isEvaluated()) {
@@ -401,7 +422,6 @@ public class ComplianceService {
         UUID opportunityId = document.getBidRequest().getOpportunity().getId();
         DocumentComposition composition = documentCompositionService.compose(opportunityId);
         return matrixLines(opportunityId).stream()
-                .filter(ComplianceService::isCoverageTarget)
                 .filter(item -> composition.owns(document.getDocumentType(), factorIdOf(item)))
                 .map(OpportunityRequirementItem::getReqId)
                 .filter(reqId -> !mapped.contains(reqId))
@@ -427,6 +447,12 @@ public class ComplianceService {
         BidRequest bidRequest = document.getBidRequest();
         Map<String, OpportunityRequirementItem> byReqId = matrixByReqId(bidRequest.getOpportunity().getId());
         Set<String> refs = new HashSet<>(refsOf(section));
+        // CR-172 BIZ-131: 섹션 기획서가 답하지 않음으로 둔 줄은 그 절이 답하는 줄이 아니라 충족 매핑에 남기지 않는다
+        section.plannedAnswerForms().forEach((reqId, form) -> {
+            if (AnswerForm.parse(form) == AnswerForm.NOT_ANSWERED) {
+                refs.remove(reqId);
+            }
+        });
         String sectionKey = sectionId.toString();
 
         int recorded = 0;

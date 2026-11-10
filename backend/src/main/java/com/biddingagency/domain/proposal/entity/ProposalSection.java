@@ -6,7 +6,10 @@ import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -64,6 +67,19 @@ public class ProposalSection extends BaseEntity {
     @Builder.Default
     private Integer orderNo = 0;
 
+    /** 목차 전략표 줄 (CR-172, BIZ-126). 평가받지 않는 문서의 절은 비어 있다 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "outline_json", columnDefinition = "JSON")
+    private Map<String, Object> outlineJson;
+
+    /** 섹션 기획서 (CR-172, BIZ-128). 저장 검사를 거친 꼴만 들어온다 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "plan_json", columnDefinition = "JSON")
+    private Map<String, Object> planJson;
+
+    @Column(name = "planned_at")
+    private LocalDateTime plannedAt;
+
     // Business methods — status FSM (화이트리스트는 Service에서 검증; 여기선 단순 전이)
 
     public void markDrafting() {
@@ -114,6 +130,33 @@ public class ProposalSection extends BaseEntity {
         if (scope != null) this.scope = scope;
         if (requirementRefs != null) this.requirementRefs = requirementRefs;
         if (minWords != null) this.minWords = minWords;
+    }
+
+    public void savePlan(Map<String, Object> plan, LocalDateTime now) {
+        guardNotLocked();
+        this.planJson = plan;
+        this.plannedAt = now;
+    }
+
+    public boolean hasPlan() {
+        return planJson != null && !planJson.isEmpty();
+    }
+
+    public boolean hasOutline() {
+        return outlineJson != null && !outlineJson.isEmpty();
+    }
+
+    /** 섹션 기획서 충실도 체크리스트의 REQ ID 별 답의 형태 값. 기획서가 없으면 비어 있다 */
+    public Map<String, String> plannedAnswerForms() {
+        Map<String, String> forms = new LinkedHashMap<>();
+        if (planJson != null && planJson.get("checklist") instanceof List<?> rows) {
+            for (Object row : rows) {
+                if (row instanceof Map<?, ?> line && line.get("reqId") != null && line.get("answerForm") != null) {
+                    forms.put(line.get("reqId").toString(), line.get("answerForm").toString());
+                }
+            }
+        }
+        return forms;
     }
 
     private void guardNotLocked() {

@@ -15,6 +15,7 @@ import com.biddingagency.domain.document.service.BidDocumentService;
 import com.biddingagency.domain.event.BidRequestStateChangedEvent;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.opportunity.entity.OpportunityRequirementItem;
+import com.biddingagency.domain.planning.service.ProposalPlanningService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -44,6 +45,7 @@ public class BidFSMService {
     private final DocumentReadingService documentReadingService;
     private final BidAnalysisService bidAnalysisService;
     private final WinStrategyService winStrategyService;
+    private final ProposalPlanningService planningService;
 
     public BidFSMService(BidRequestRepository bidRequestRepository,
                          @Lazy AIWorkflowService aiWorkflowService,
@@ -52,7 +54,8 @@ public class BidFSMService {
                          BidDocumentService bidDocumentService,
                          DocumentReadingService documentReadingService,
                          BidAnalysisService bidAnalysisService,
-                         WinStrategyService winStrategyService) {
+                         WinStrategyService winStrategyService,
+                         @Lazy ProposalPlanningService planningService) {
         this.bidRequestRepository = bidRequestRepository;
         this.aiWorkflowService = aiWorkflowService;
         this.eventPublisher = eventPublisher;
@@ -61,6 +64,7 @@ public class BidFSMService {
         this.documentReadingService = documentReadingService;
         this.bidAnalysisService = bidAnalysisService;
         this.winStrategyService = winStrategyService;
+        this.planningService = planningService;
     }
 
     // Valid state transitions map
@@ -263,8 +267,9 @@ public class BidFSMService {
      */
     private void triggerAIWorkflow(BidRequest bidRequest, BidRequestState toState) {
         switch (toState) {
+            // CR-172 BIZ-125: 바로 쓰지 않고 기획 회차를 시작한다. 절 작성은 목차 확정 뒤다
             case GENERATING ->
-                aiWorkflowService.generateDocumentsAsync(bidRequest);
+                planningService.startForGenerating(bidRequest.getId(), bidRequest.lastGeneratingTriggerUserId());
             case ANALYZING -> {
                 documentReadingService.queueForAnalysis(bidRequest.getId());
                 bidAnalysisService.startIfReady(bidRequest.getId());

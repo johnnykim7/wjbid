@@ -57,6 +57,8 @@ class BidFSMServiceTest {
     private BidAnalysisService bidAnalysisService;
     @Mock
     private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
+    @Mock
+    private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
 
     @InjectMocks
     private BidFSMService fsmService;
@@ -550,7 +552,21 @@ class BidFSMServiceTest {
         assertThatThrownBy(() -> fsmService.transition(bidRequestId, BidRequestState.GENERATING, UUID.randomUUID(), "admin", ""))
                 .isInstanceOf(BidAnalysisException.class);
         assertThat(bidRequest.getState()).isEqualTo(BidRequestState.ANALYZING);
-        then(aiWorkflowService).should(never()).generateDocumentsAsync(any());
+        then(planningService).should(never()).startForGenerating(any(), any());
+    }
+
+    // TC-DOC-372: 문서 작성 중으로 들어가면 절 작성이 아니라 기획 회차를 시작한다 (CR-172, BIZ-125)
+    @Test
+    @DisplayName("TC-DOC-372 문서작성중진입_기획회차시작_전환한관리자")
+    void 문서작성중진입_기획회차시작() {
+        UUID bidRequestId = UUID.randomUUID();
+        UUID admin = UUID.randomUUID();
+        bidIn(bidRequestId, BidRequestState.ANALYZING);
+        given(bidRequestRepository.save(any(BidRequest.class))).willAnswer(inv -> inv.getArgument(0));
+
+        fsmService.transition(bidRequestId, BidRequestState.GENERATING, admin, "admin", "");
+
+        then(planningService).should().startForGenerating(bidRequestId, admin);
     }
 
     // TC-DOC-280: 조건부 Go 면 문서 작성 중으로 넘어간다 (CR-170, BIZ-092)
