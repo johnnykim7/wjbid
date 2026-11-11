@@ -497,19 +497,22 @@ dict(id='IT-14-051', flow='정부 양식 도구', kind='정상', title='save_for
      judge=['서버', '서버', '서버', '서버', '서버', '서버'],
      req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
 
-dict(id='IT-14-052', flow='정부 양식 도구', kind='예외', title='save_form_fills 는 자리, 출처 값, 서명, 고객 칸 사유, 빈 목록 검사에 걸리면 저장하지 않는다',
+dict(id='IT-14-052', flow='정부 양식 도구', kind='예외', title='save_form_fills 는 자리, 출처 값, 서명, 고객 칸 사유, 빈 목록, 한글 검사에 걸리면 저장하지 않고 양식 절은 본문 블록 저장도 받지 않는다',
      pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 양식 원문이 있는 정부 양식 절 1개(DRAFTING), 양식 원문이 없는 정부 양식 절 1개',
      steps='1. 양식 원문에 없는 anchor 로 보낸다\n2. COMPANY uei 에 회원 UEI 와 다른 값으로 보낸다\n'
            '3. "Signature" 자리에 TEXT COMPANY 로 보낸다\n4. CLIENT 에 reason 없이 보낸다\n5. fills 빈 목록으로 보낸다\n'
-           '6. 양식 원문이 없는 절로 보낸다\n7. 첫 절의 proposal_section 과 proposal_block 을 조회한다',
+           '6. 양식 원문이 없는 절로 보낸다\n7. CLIENT 의 reason 을 한글 "대표 서명" 으로 보낸다\n'
+           '8. 첫 절에 save_section_blocks 로 문단 블록 하나를 보낸다\n9. 첫 절의 proposal_section 과 proposal_block 을 조회한다',
      expect='1. 1단계 응답 status 가 REJECTED 이고 사유에 그 anchor 가 있다\n'
             '2. 2단계 응답 status 가 REJECTED 이다\n'
             '3. 3단계 응답 status 가 REJECTED 이고 사유에 서명이 있다\n'
             '4. 4단계 응답 status 가 REJECTED 이다\n'
             '5. 5단계 응답 status 가 REJECTED 이다\n'
             '6. 6단계 응답에 오류가 담긴다\n'
-            '7. 7단계 status 가 DRAFTING 그대로이고 블록 수가 보내기 전과 같다',
-     judge=['서버', '서버', '서버', '서버', '서버', '서버', '서버'],
+            '7. 7단계 응답 status 가 REJECTED 이고 사유에 한글이 있다\n'
+            '8. 8단계 응답이 오류이고 그 글에 save_form_fills 가 있다\n'
+            '9. 9단계 status 가 DRAFTING 그대로이고 블록 수가 보내기 전과 같다',
+     judge=['서버', '서버', '서버', '서버', '서버', '서버', '서버', '서버', '서버'],
      req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
 
 ]
