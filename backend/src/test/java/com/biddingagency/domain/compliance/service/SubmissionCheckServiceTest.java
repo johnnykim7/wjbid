@@ -47,6 +47,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -221,6 +222,30 @@ class SubmissionCheckServiceTest {
 
         assertThat(check.lines().get(0).status()).isEqualTo("NOT_CHECKED");
         assertThat(check.submittable()).isFalse();
+    }
+
+    // TC-DOC-455, 456: 양식 원문이 있는 절은 채움 검사 기록이 절 판정이다 (CR-173, BIZ-132)
+    private void givenRuleVerdict(Verdict verdict) {
+        given(verificationLogService.findLatest(VerificationTargetType.PROPOSAL_SECTION, section.getId()))
+                .willReturn(Optional.of(VerificationLog.builder().method(VerificationMethod.RULE).verdict(verdict).build()));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-455 제출검사_양식절_채움검사통과")
+    void 제출검사_양식절_채움검사통과() {
+        ReflectionTestUtils.setField(section, "formSourceJson", new HashMap<>(Map.of("sourceFile", "Attachment_1.pdf",
+                "pageFrom", 1, "pageTo", 1, "text", "SF 1449 block 17a")));
+        givenRuleVerdict(Verdict.PASS);
+
+        assertThat(service.check(bidRequestId).sections().get(0).verdict()).isEqualTo("PASS");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-456 제출검사_양식원문없는절_규칙기록만")
+    void 제출검사_양식원문없는절_규칙기록만() {
+        givenRuleVerdict(Verdict.PASS);
+
+        assertThat(service.check(bidRequestId).sections().get(0).verdict()).isEqualTo("UNVERIFIED");
     }
 
     @Test

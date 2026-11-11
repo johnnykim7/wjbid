@@ -16,7 +16,10 @@ import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.entity.VerificationTargetType;
 import com.biddingagency.domain.proposal.entity.Verdict;
 import com.biddingagency.domain.proposal.service.DocumentComposition;
+import com.biddingagency.domain.proposal.service.CompanyFields;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.FormFillService;
+import com.biddingagency.domain.proposal.service.FormSourceService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.ProposalService.BlockInput;
 import com.biddingagency.domain.proposal.service.ProposalService.ChapterInput;
@@ -63,6 +66,8 @@ public class ProposalMcpTool {
     private final com.biddingagency.domain.compliance.service.SubmissionCheckService submissionCheckService;
     private final com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
     private final com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
+    private final FormSourceService formSourceService;
+    private final FormFillService formFillService;
     private final ObjectMapper objectMapper;
 
     // ─── 도구 정의 ────────────────────────────────────────────────────────
@@ -80,7 +85,10 @@ public class ProposalMcpTool {
                     "CR-180: factorTree, complianceMatrix, priceItems 는 이 문서가 담을 평가 항목의 것만 옵니다. " +
                     "factorTree.factors 에 없는 평가 항목은 다른 문서가 담으므로 공고 본문에서 찾아 chapter 로 더하지 마세요. " +
                     "CR-189: company(회원 회사 칸 {companyName, businessRegistrationNumber, address, uei, cageCode, contactPerson, phone, email})를 줍니다. " +
-                    "documentType=GOVERNMENT_FORMS 이면 formRequirements(정부 양식 요구 [{reqId, title, text, translation, clause, sourceRef}])마다 chapter 하나, section 하나로 짜세요. " +
+                    "documentType=GOVERNMENT_FORMS 이면 formRequirements(정부 양식 요구 [{reqId, title, text, translation, clause, sourceRef, sourceFile, page}])마다 chapter 하나, section 하나로 짜세요. " +
+                    "CR-173: 정부 양식 section 은 requirementRefs 에 그 양식 요구의 reqId 를 걸고(reqId 가 없는 요구는 비움), " +
+                    "공고 첨부에 그 양식 전문이 있으면 formSource {sourceFile(첨부 파일 이름), pageFrom, pageTo(양식 전문이 있는 쪽 범위)}를 적으세요. " +
+                    "한 양식이 두 파일에 걸치면 section 을 파일마다 나누세요. 전문이 없는 양식은 formSource 를 적지 마세요. " +
                     "CR-172: instruction(관리자의 다시 기획 지시, 없으면 null)이 있으면 그 지시를 따라 다시 짜세요. " +
                     "평가받는 문서는 section 마다 outline(목차 전략표 줄)을 채우세요.",
             "inputSchema", Map.of(
@@ -103,7 +111,11 @@ public class ProposalMcpTool {
                     "CR-172: unassignedReqIds 는 이 문서가 담당하는 매트릭스 줄 전부(level, fulfillmentParty 무관) 가운데 어느 section 에도 걸리지 않은 reqId 입니다. 모두 걸어 다시 저장하세요. " +
                     "outline.hotButtonIds 가 승인된 수주 전략에 없거나 outline.pages 가 1 이상 정수가 아니면 전체를 거부합니다. " +
                     "저장되면 unassignedHotButtonIds(어느 section 의 outline 에도 배정되지 않은 Hot Button id)를 돌려줍니다. 모두 배정해 다시 저장하세요. " +
-                    "입찰 건의 지금 기획 회차가 기획 중이 아니면 거부합니다.",
+                    "입찰 건의 지금 기획 회차가 기획 중이 아니면 거부합니다. " +
+                    "CR-173: 정부 양식 문서의 requirementRefs 는 맡는 쪽이 SYSTEM_FORM 인 매트릭스 줄의 reqId 만 받고, 아닌 id 가 있으면 전체를 거부합니다. " +
+                    "unassignedReqIds 는 어느 section 에도 걸리지 않은 정부 양식 요구 줄입니다. 모두 걸릴 때까지 section 을 더해 다시 저장하세요. " +
+                    "정부 양식 section 의 formSource 는 서버가 그 파일의 쪽 글을 뽑아 양식 원문으로 저장하고, 뽑지 못한 section 은 양식 원문 없이 저장하며 " +
+                    "formSourceErrors [{title, reason}] 로 알려 줍니다. 사유를 고쳐 다시 저장하세요. 다른 문서의 formSource 는 버립니다.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -123,7 +135,8 @@ public class ProposalMcpTool {
                                     "sourceReadingIds(근거 고객 서류 readingId 배열, clientDocuments 의 status=DONE), minWords(최소 단어 수), " +
                                     "outline(CR-172 목차 전략표 줄, 평가받는 문서만 {evaluationItem(평가 항목과 배점, 배점이 없으면 상대 중요도 원문 표현), " +
                                     "hotButtonIds(winStrategy.hotButtons 의 id 배열), proposalStrategy(적용 제안전략), deliveryStrategy(적용 수행전략), " +
-                                    "topicDraft(주제문 초안 한 문장), pages(배분 페이지, 1 이상 정수)})}")
+                                    "topicDraft(주제문 초안 한 문장), pages(배분 페이지, 1 이상 정수)}), " +
+                                    "formSource(CR-173 정부 양식 문서만 {sourceFile(공고 첨부 파일 이름), pageFrom, pageTo(1 이상 정수, 20쪽 이내)})}")
                             )
                         ))
                     )
@@ -144,7 +157,8 @@ public class ProposalMcpTool {
                     "공고에 관한 수치, 장소, 기간, 가격 줄은 noticeFacts 와 priceItems 에서만 쓰고, 회사 칸은 company 와 sourceDocuments 에서만 쓰세요. " +
                     "CR-172: outline(목차 전략표 줄)과 plan(섹션 기획서, 없으면 null)을 줍니다. requirements 줄마다 answerForm(NARRATIVE, EVIDENCE, FORM, PRICE, NOT_ANSWERED)을 붙입니다. " +
                     "plan 이 있으면 topic.sentence 를 첫 문단에 두고 topic.subHeadings 와 mockup 순서대로 쓰세요. " +
-                    "answerForm 이 NARRATIVE 인 줄은 본문으로 답하고, EVIDENCE, FORM, PRICE 인 줄은 첨부 서류, 양식, 가격 문서를 가리키는 짧은 문장을 쓰며(가격은 단가와 금액을 쓰지 않음), NOT_ANSWERED 인 줄은 쓰지 마세요.",
+                    "answerForm 이 NARRATIVE 인 줄은 본문으로 답하고, EVIDENCE, FORM, PRICE 인 줄은 첨부 서류, 양식, 가격 문서를 가리키는 짧은 문장을 쓰며(가격은 단가와 금액을 쓰지 않음), NOT_ANSWERED 인 줄은 쓰지 마세요. " +
+                    "CR-173: formSource(양식 원문 {sourceFile, pageFrom, pageTo, text}, 쪽 사이는 \\f, 없으면 null)가 있는 section 은 본문을 쓰지 말고 save_form_fills 로 채움만 저장하세요.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -175,6 +189,45 @@ public class ProposalMcpTool {
                     )
                 ),
                 "required", List.of("sectionId", "blocks")
+            )
+        ),
+        // ── CR-173 정부 양식 채움 ──
+        Map.of(
+            "name", "save_form_fills",
+            "description", "정부 양식 section 의 양식 채움을 저장합니다 (CR-173). get_section_context 의 formSource 가 있는 section 만 받습니다. " +
+                    "양식 원문의 글은 옮겨 쓰지 말고 채울 자리마다 채움 줄 하나를 보내세요. 서버가 양식 원문에 채움을 넣어 본문을 만들고 section 을 DRAFTED 로 둡니다. " +
+                    "anchor 는 채울 자리 바로 앞의 양식 원문 글이고 양식 원문에 한 번만 나와야 합니다. " +
+                    "kind=TEXT 는 anchor 다음 밑줄 빈칸에 value 를 쓰고(빈칸이 없으면 anchor 바로 뒤), kind=CHECK 는 선택하는 항목 앞에 [X] 를 둡니다(value 는 비움). " +
+                    "source 는 COMPANY(get_section_context 의 company, sourceKey 는 칸 이름), FACT(sourceDocuments 의 사실, readingId 와 sourceKey 는 사실 key), " +
+                    "NOTICE(noticeFacts 의 사실, sourceKey 는 사실 key), CLIENT(고객이 정할 칸, reason 에 이유) 가운데 하나입니다. " +
+                    "서명, 서명 날짜, 서명자 이름과 직위는 언제나 CLIENT 입니다. 해당 여부를 선택하는 표명은 고객 서류나 공고 사실에 그 답이 적혀 있을 때만 CHECK 하고 아니면 CLIENT 입니다. " +
+                    "공고가 일부 자리만 채우라고 하면 그 자리만 채우세요. 영문 양식이라 value 와 reason 은 영문입니다. " +
+                    "법인명과 주소는 고객 서류의 SAM.gov 등록 사실을 먼저 쓰고, 회원 회사 칸 값이 한글이면 CLIENT 로 두세요. " +
+                    "anchor 가 없거나 두 번 나옴, 두 채움의 자리가 겹침, COMPANY, FACT, NOTICE 의 value 가 그 출처 값에 글자 그대로 없음, 서명 자리에 CLIENT 가 아닌 채움, " +
+                    "CLIENT 에 reason 없음, 빈 목록, value 나 reason 에 한글 가운데 하나라도 걸리면 저장하지 않고 status=REJECTED 와 reasons 를 돌려줍니다. 사유를 고쳐 다시 보내세요. " +
+                    "통과하면 status=SAVED, filled(채운 자리 수), clientRequired(고객이 정할 칸 수)를 돌려줍니다.",
+            "inputSchema", Map.of(
+                "type", "object",
+                "properties", Map.of(
+                    "sectionId", Map.of("type", "string", "description", "ProposalSection UUID"),
+                    "fills", Map.ofEntries(
+                        Map.entry("type", "array"),
+                        Map.entry("description", "채움 줄 배열"),
+                        Map.entry("items", Map.of(
+                            "type", "object",
+                            "properties", Map.of(
+                                "anchor", Map.of("type", "string", "description", "채울 자리 바로 앞의 양식 원문 글"),
+                                "kind", Map.of("type", "string", "description", "TEXT | CHECK"),
+                                "value", Map.of("type", "string", "description", "쓸 값(영문). CHECK 와 CLIENT 는 비움"),
+                                "source", Map.of("type", "string", "description", "COMPANY | FACT | NOTICE | CLIENT"),
+                                "sourceKey", Map.of("type", "string", "description", "COMPANY 면 company 칸 이름, FACT 와 NOTICE 면 사실 key"),
+                                "readingId", Map.of("type", "string", "description", "FACT 면 sourceDocuments 의 readingId"),
+                                "reason", Map.of("type", "string", "description", "CLIENT 면 고객이 정해야 하는 이유(영문)")
+                            )
+                        ))
+                    )
+                ),
+                "required", List.of("sectionId", "fills")
             )
         ),
         // ── CR-031 충실성 검증 ──
@@ -302,10 +355,13 @@ public class ProposalMcpTool {
         // BIZ-125: 기획 중인 지금 회차의 문서에만 저장된다
         planningService.requireRunning(bidRequestId);
         boolean evaluated = document.getDocumentType().isEvaluated();
+        // BIZ-133: 양식 원문은 정부 양식 문서의 절만 둔다
+        boolean forms = document.getDocumentType() == DocumentType.GOVERNMENT_FORMS;
         Set<String> hotButtonIds = new HashSet<>(planningService.hotButtonIds(bidRequestId));
 
         List<ChapterInput> chapters = new ArrayList<>();
         List<String> outlineErrors = new ArrayList<>();
+        List<Map<String, Object>> requestedFormSources = new ArrayList<>();
         for (Map<String, Object> c : chaptersRaw) {
             List<SectionInput> sections = new ArrayList<>();
             for (Map<String, Object> s : castList(c.get("sections"))) {
@@ -314,6 +370,7 @@ public class ProposalMcpTool {
                 if (outline != null) {
                     checkOutline(outline, str(s.get("title")), hotButtonIds, outlineErrors);
                 }
+                requestedFormSources.add(forms && s.get("formSource") instanceof Map ? castMap(s.get("formSource")) : null);
                 sections.add(new SectionInput(
                         str(s.get("subfactorLabel")),
                         str(s.get("title")),
@@ -321,7 +378,8 @@ public class ProposalMcpTool {
                         castStringList(s.get("requirementRefs")),
                         castStringList(s.get("sourceReadingIds")),
                         intOrNull(s.get("minWords")),
-                        outline
+                        outline,
+                        null
                 ));
             }
             chapters.add(new ChapterInput(
@@ -344,6 +402,11 @@ public class ProposalMcpTool {
                 .flatMap(sec -> sec.sourceReadingIds().stream())
                 .toList();
         documentReadingService.requireReadableSources(bidRequestId, sourceReadingIds);
+        List<Map<String, Object>> formSourceErrors = new ArrayList<>();
+        if (requestedFormSources.stream().anyMatch(Objects::nonNull)) {
+            UUID opportunityId = bidRequestService.findByIdWithDetails(bidRequestId).getOpportunity().getId();
+            chapters = withFormSources(chapters, requestedFormSources, opportunityId, formSourceErrors);
+        }
         List<ProposalChapter> saved = proposalService.saveStructure(documentId, chapters);
         int sectionCount = saved.stream()
                 .mapToInt(ch -> proposalService.getSections(ch.getId()).size()).sum();
@@ -359,6 +422,7 @@ public class ProposalMcpTool {
                 e.put("sectionId", s.getId().toString());
                 e.put("chapterId", ch.getId().toString());
                 e.put("title", s.getTitle());
+                e.put("formSource", s.hasFormSource());
                 sectionList.add(e);
             }
         }
@@ -371,7 +435,36 @@ public class ProposalMcpTool {
         result.put("unassignedReqIds", complianceService.unassignedReqIds(documentId));
         result.put("unassignedHotButtonIds", evaluated ? planningService.unassignedHotButtonIds(bidRequestId) : List.of());
         result.put("unusedReadingIds", documentReadingService.unusedReadingIds(bidRequestId, sourceReadingIds));
+        result.put("formSourceErrors", formSourceErrors);
         return toJson(result);
+    }
+
+    /** BIZ-133: 절마다 적은 파일과 쪽에서 서버가 양식 원문을 뽑는다. 뽑지 못한 절은 양식 원문 없이 두고 사유를 모은다 */
+    private List<ChapterInput> withFormSources(List<ChapterInput> chapters, List<Map<String, Object>> requested,
+                                               UUID opportunityId, List<Map<String, Object>> errors) {
+        List<ChapterInput> out = new ArrayList<>();
+        int index = 0;
+        for (ChapterInput ch : chapters) {
+            List<SectionInput> sections = new ArrayList<>();
+            for (SectionInput si : ch.sections()) {
+                Map<String, Object> raw = requested.get(index++);
+                Map<String, Object> formSource = null;
+                if (raw != null) {
+                    FormSourceService.Extracted extracted = formSourceService.extract(opportunityId, raw);
+                    formSource = extracted.formSource();
+                    if (extracted.error() != null) {
+                        Map<String, Object> error = new LinkedHashMap<>();
+                        error.put("title", si.title());
+                        error.put("reason", extracted.error());
+                        errors.add(error);
+                    }
+                }
+                sections.add(new SectionInput(si.subfactorLabel(), si.title(), si.scope(), si.requirementRefs(),
+                        si.sourceReadingIds(), si.minWords(), si.outline(), formSource));
+            }
+            out.add(new ChapterInput(ch.factorLabel(), ch.factorTitle(), ch.sourceSection(), sections));
+        }
+        return out;
     }
 
     /** BIZ-126: Hot Button id 는 승인된 지금 수주 전략에 있어야 하고 배분 페이지는 1 이상 정수다 */
@@ -415,6 +508,8 @@ public class ProposalMcpTool {
         // BIZ-131: 섹션 기획서가 있으면 그것을 따라 쓴다. 없으면 작성 지침으로 쓴다
         result.put("outline", section.getOutlineJson());
         result.put("plan", section.getPlanJson());
+        // BIZ-132: 양식 원문이 있는 절은 본문 대신 채움을 저장한다
+        result.put("formSource", section.hasFormSource() ? section.getFormSourceJson() : null);
 
         // 참조 샘플 — section 이 속한 문서의 공고유형 매칭
         IndustryType industryType = bidRequest.getOpportunity().getIndustryType();
@@ -449,6 +544,20 @@ public class ProposalMcpTool {
                 "blockCount", blocks.size(),
                 "message", "section block 저장 완료"
         ));
+    }
+
+    /** write-section WF 콜백 — 정부 양식 절의 양식 채움 저장 (CR-173, BIZ-134, BIZ-135) */
+    public String saveFormFills(Map<String, Object> args) {
+        UUID sectionId = uuid(args.get("sectionId"));
+        FormFillService.Result saved = formFillService.save(sectionId, castList(args.get("fills")));
+        log.info("MCP save_form_fills: sectionId={}, status={}, reasons={}", sectionId, saved.status(), saved.reasons().size());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("sectionId", sectionId.toString());
+        result.put("status", saved.status());
+        result.put("reasons", saved.reasons());
+        result.put("filled", saved.filled());
+        result.put("clientRequired", saved.clientRequired());
+        return toJson(result);
     }
 
     // ─── CR-031 충실성 검증 도구 ──────────────────────────────────────────
@@ -600,16 +709,7 @@ public class ProposalMcpTool {
     }
 
     static Map<String, Object> company(Member member) {
-        Map<String, Object> company = new LinkedHashMap<>();
-        company.put("companyName", member.getCompanyName());
-        company.put("businessRegistrationNumber", member.getBusinessRegistrationNumber());
-        company.put("address", member.getAddress());
-        company.put("uei", member.getUei());
-        company.put("cageCode", member.getCageCode());
-        company.put("contactPerson", member.getContactPerson());
-        company.put("phone", member.getPhone());
-        company.put("email", member.getEmail());
-        return company;
+        return CompanyFields.of(member);
     }
 
     private String buildOpportunityText(Opportunity opp) {

@@ -75,6 +75,7 @@ class AIWorkflowServiceTest {
     @Mock private com.biddingagency.domain.proposal.service.VerificationLogService verificationLogService;
     @Mock private com.biddingagency.domain.bid.repository.BidRequestRepository bidRequestRepository;
     @Mock private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
+    @Mock private com.biddingagency.domain.proposal.service.FormFillService formFillService;
 
     @InjectMocks
     private AIWorkflowService aiWorkflowService;
@@ -187,6 +188,7 @@ class AIWorkflowServiceTest {
         lenient().when(proposalService.getChapters(doc.getId())).thenAnswer(call -> sections.isEmpty()
                 ? List.of() : List.of(TestHelper.withId(ProposalChapter.builder().build())));
         lenient().when(planningService.orderedSections(doc.getId())).thenReturn(sections);
+        sections.forEach(s -> lenient().when(proposalService.getSection(s.getId())).thenReturn(s));
         return doc.getId();
     }
 
@@ -457,6 +459,54 @@ class AIWorkflowServiceTest {
     private void givenAttempt(UUID sectionId, int attempt) {
         given(verificationLogService.nextAttempt(com.biddingagency.domain.proposal.entity.VerificationTargetType.PROPOSAL_SECTION, sectionId))
                 .willReturn(attempt);
+        ProposalSection section = ProposalSection.builder().build();
+        ReflectionTestUtils.setField(section, "id", sectionId);
+        lenient().when(proposalService.getSection(sectionId)).thenReturn(section);
+    }
+
+    // TC-DOC-452 ~ 454: 양식 원문이 있는 절은 채움 검사가 검증이라 충실성 검증을 부르지 않는다 (CR-173, BIZ-132)
+    private ProposalSection givenSectionOf(boolean formSource) {
+        ProposalSection section = TestHelper.withId(ProposalSection.builder()
+                .formSourceJson(formSource ? new java.util.HashMap<>(Map.of("sourceFile", "Attachment_1.pdf", "pageFrom", 1,
+                        "pageTo", 1, "text", "SF 1449 block 17a")) : null)
+                .build());
+        lenient().when(proposalService.getSection(section.getId())).thenReturn(section);
+        return section;
+    }
+
+    @Test
+    @DisplayName("TC-DOC-452 양식절작성_작성끝_절검증안부름")
+    void 양식절작성_작성끝_절검증안부름() {
+        ProposalSection section = givenSectionOf(true);
+        section.markDrafted();
+
+        aiWorkflowService.writeSectionAsync(section.getId());
+
+        then(llmPlatformClient).should(org.mockito.Mockito.times(1)).runWriteSection(any());
+        then(llmPlatformClient).should(never()).runVerifyFidelity(any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-453 양식절작성_두번탈락_다시작성대상")
+    void 양식절작성_두번탈락_다시작성대상() {
+        ProposalSection section = givenSectionOf(true);
+
+        aiWorkflowService.writeSectionAsync(section.getId());
+
+        then(llmPlatformClient).should(org.mockito.Mockito.times(2)).runWriteSection(any());
+        then(proposalService).should().markNeedsRegen(section.getId());
+        then(llmPlatformClient).should(never()).runVerifyFidelity(any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-454 양식원문없는절_절검증부름")
+    void 양식원문없는절_절검증부름() {
+        ProposalSection section = givenSectionOf(false);
+        given(llmPlatformClient.runVerifyFidelity(any())).willThrow(new RuntimeException("boom"));
+
+        aiWorkflowService.writeSectionAsync(section.getId());
+
+        then(llmPlatformClient).should(org.mockito.Mockito.times(1)).runVerifyFidelity(any());
     }
 
     @Test

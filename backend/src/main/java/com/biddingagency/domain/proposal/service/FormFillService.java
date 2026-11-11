@@ -1,0 +1,451 @@
+package com.biddingagency.domain.proposal.service;
+
+import com.biddingagency.domain.bid.entity.BidRequest;
+import com.biddingagency.domain.bid.service.BidRequestService;
+import com.biddingagency.domain.document.entity.BidDocument;
+import com.biddingagency.domain.document.service.BidDocumentService;
+import com.biddingagency.domain.notice.entity.Notice;
+import com.biddingagency.domain.proposal.entity.BlockType;
+import com.biddingagency.domain.proposal.entity.FormFillKind;
+import com.biddingagency.domain.proposal.entity.FormFillSource;
+import com.biddingagency.domain.proposal.entity.ProposalChapter;
+import com.biddingagency.domain.proposal.entity.ProposalSection;
+import com.biddingagency.domain.proposal.entity.VerificationTargetType;
+import com.biddingagency.domain.proposal.service.ProposalService.BlockInput;
+import com.biddingagency.domain.reading.service.DocumentReadingService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import java.util.UUID;
+
+/**
+ * 정부 양식 절의 양식 채움 검사와 본문 (CR-173, BIZ-134, BIZ-135).
+ * 채움은 출처 값을 옮기는 일이라 글자 대조가 AI 검증보다 확실해서 서버가 검사하고 본문도 서버가 만든다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class FormFillService {
+
+    public static final String STATUS_SAVED = "SAVED";
+    public static final String STATUS_REJECTED = "REJECTED";
+
+    /** 밑줄 빈칸. 양식의 선 칸이 글로 뽑히면 밑줄 셋 이상이다 */
+    private static final Pattern BLANK = Pattern.compile("_{3,}");
+    /** 서명, 서명 날짜, 서명자 자리. 이 자리는 언제나 고객이 정한다 */
+    private static final Pattern SIGNATURE = Pattern.compile("(?i)\\bsign(ed|er|ature)?\\b");
+    /** 영문 양식에 한글이 들어가면 그대로 제출본에 남는다 */
+    private static final Pattern HANGUL = Pattern.compile("[\\u1100-\\u11FF\\u3130-\\u318F\\uAC00-\\uD7A3]");
+    private static final Pattern SPACES = Pattern.compile("\\s+");
+
+    private static final String CHECK_MARK = "[X] ";
+
+    private final ProposalService proposalService;
+    private final BidDocumentService bidDocumentService;
+    private final BidRequestService bidRequestService;
+    private final DocumentReadingService documentReadingService;
+    private final DocumentCompositionService documentCompositionService;
+    private final VerificationLogService verificationLogService;
+
+    public record Result(String status, List<String> reasons, int filled, int clientRequired) {
+    }
+
+    /** 채움 한 줄을 검사한 꼴. 자리 계산까지 끝난 것만 본문에 들어간다 */
+    private record Fill(String anchor, FormFillKind kind, String value, FormFillSource source,
+                        String sourceKey, String readingId, String reason, int start, int end, boolean afterAnchor) {
+
+        String rendered() {
+            if (kind == FormFillKind.CHECK) {
+                return source == FormFillSource.CLIENT ? placeholder() + " " : CHECK_MARK;
+            }
+            String filled = source == FormFillSource.CLIENT ? placeholder() : value;
+            return afterAnchor ? " " + filled : filled;
+        }
+
+        private String placeholder() {
+            return "[Client data required: " + reason + "]";
+        }
+
+        Map<String, Object> stored() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("anchor", anchor);
+            m.put("kind", kind.name());
+            m.put("value", value);
+            m.put("source", source.name());
+            m.put("sourceKey", sourceKey);
+            m.put("readingId", readingId);
+            m.put("reason", reason);
+            return m;
+        }
+    }
+
+    /** 근거로 대조할 값들. 한 번 저장할 때 한 번만 읽는다 */
+    private record Grounds(Map<String, Object> company, UUID bidRequestId, List<Map<String, Object>> noticeFacts) {
+    }
+
+    @Transactional
+    public Result save(UUID sectionId, List<Map<String, Object>> rawFills) {
+        ProposalSection section = proposalService.getSection(sectionId);
+        if (!section.hasFormSource()) {
+            throw new IllegalArgumentException("양식 원문이 없는 절입니다. save_section_blocks 로 본문을 저장하세요: " + sectionId);
+        }
+        if (section.isLocked()) {
+            throw new IllegalStateException("잠긴 절은 양식 채움을 저장할 수 없습니다: " + sectionId);
+        }
+        String text = section.formSourceText();
+        List<String> reasons = new ArrayList<>();
+        List<Fill> fills = check(text, rawFills == null ? List.of() : rawFills, grounds(section), reasons);
+        int attempt = verificationLogService.nextAttempt(VerificationTargetType.PROPOSAL_SECTION, sectionId);
+        if (!reasons.isEmpty()) {
+            verificationLogService.recordRule(VerificationTargetType.PROPOSAL_SECTION, sectionId, reasons, null, attempt);
+            log.warn("[CR-173] 양식 채움 탈락: sectionId={}, reasons={}", sectionId, reasons);
+            return new Result(STATUS_REJECTED, reasons, 0, 0);
+        }
+        List<BlockInput> blocks = render(text, fills, section);
+        proposalService.saveFormFill(sectionId, fills.stream().map(Fill::stored).toList(), blocks);
+        verificationLogService.recordRule(VerificationTargetType.PROPOSAL_SECTION, sectionId, List.of(),
+                wordCount(text, fills), attempt);
+        int client = (int) fills.stream().filter(f -> f.source() == FormFillSource.CLIENT).count();
+        log.info("[CR-173] 양식 채움 저장: sectionId={}, fills={}, client={}", sectionId, fills.size(), client);
+        return new Result(STATUS_SAVED, List.of(), fills.size() - client, client);
+    }
+
+    /**
+     * 저장된 채움을 지금 양식 원문과 출처 값으로 다시 검사한다.
+     * 회원 정보나 고객 서류가 바뀌면 앞에서 통과한 채움도 떨어질 수 있어 절 검증 자리에서 부른다
+     */
+    @Transactional
+    public Result recheck(UUID sectionId) {
+        ProposalSection section = proposalService.getSection(sectionId);
+        if (!section.hasFormSource()) {
+            throw new IllegalArgumentException("양식 원문이 없는 절입니다: " + sectionId);
+        }
+        List<Map<String, Object>> stored = section.getFormFillsJson() == null ? List.of() : section.getFormFillsJson();
+        List<String> reasons = new ArrayList<>();
+        List<Fill> fills = check(section.formSourceText(), stored, grounds(section), reasons);
+        int attempt = verificationLogService.nextAttempt(VerificationTargetType.PROPOSAL_SECTION, sectionId);
+        verificationLogService.recordRule(VerificationTargetType.PROPOSAL_SECTION, sectionId, reasons,
+                reasons.isEmpty() ? wordCount(section.formSourceText(), fills) : null, attempt);
+        if (!reasons.isEmpty()) {
+            if (!section.isLocked()) {
+                section.markNeedsRegen();
+            }
+            return new Result(STATUS_REJECTED, reasons, 0, 0);
+        }
+        int client = (int) fills.stream().filter(f -> f.source() == FormFillSource.CLIENT).count();
+        return new Result(STATUS_SAVED, List.of(), fills.size() - client, client);
+    }
+
+    private Grounds grounds(ProposalSection section) {
+        ProposalChapter chapter = proposalService.getChapter(section.getChapterId());
+        BidDocument document = bidDocumentService.findById(chapter.getDocumentId());
+        BidRequest bidRequest = bidRequestService.findByIdWithDetails(document.getBidRequest().getId());
+        List<Map<String, Object>> noticeFacts = documentCompositionService
+                .designNotice(bidRequest.getOpportunity().getId())
+                .map(Notice::getExtractedFactsJson)
+                .orElse(null);
+        return new Grounds(CompanyFields.of(bidRequest.getMember()), bidRequest.getId(),
+                noticeFacts == null ? List.of() : noticeFacts);
+    }
+
+    // ─── 채움 검사 (BIZ-135) ──────────────────────────────────────────
+
+    private List<Fill> check(String text, List<Map<String, Object>> rawFills, Grounds grounds, List<String> reasons) {
+        if (rawFills.isEmpty()) {
+            reasons.add("채움이 하나도 없습니다. 양식 원문의 채울 자리마다 채움 줄을 보내세요");
+            return List.of();
+        }
+        List<Fill> fills = new ArrayList<>();
+        for (Map<String, Object> raw : rawFills) {
+            Fill fill = checkOne(text, raw, grounds, reasons);
+            if (fill != null) fills.add(fill);
+        }
+        fills.sort(Comparator.comparingInt(Fill::start));
+        for (int i = 1; i < fills.size(); i++) {
+            Fill before = fills.get(i - 1);
+            Fill after = fills.get(i);
+            if (after.start() < before.end() || after.start() == before.start()) {
+                reasons.add("두 채움의 자리가 겹칩니다: \"" + before.anchor() + "\", \"" + after.anchor() + "\"");
+            }
+        }
+        return fills;
+    }
+
+    private Fill checkOne(String text, Map<String, Object> raw, Grounds grounds, List<String> reasons) {
+        String anchor = trimmed(raw.get("anchor"));
+        FormFillKind kind = FormFillKind.parse(raw.get("kind"));
+        FormFillSource source = FormFillSource.parse(raw.get("source"));
+        String value = trimmed(raw.get("value"));
+        String sourceKey = trimmed(raw.get("sourceKey"));
+        String readingId = trimmed(raw.get("readingId"));
+        String reason = trimmed(raw.get("reason"));
+        int before = reasons.size();
+
+        if (anchor.isEmpty()) {
+            reasons.add("anchor 가 비어 있습니다");
+            return null;
+        }
+        if (kind == null) {
+            reasons.add("\"" + anchor + "\" 의 kind 는 TEXT 또는 CHECK 입니다: " + raw.get("kind"));
+        }
+        if (source == null) {
+            reasons.add("\"" + anchor + "\" 의 source 는 COMPANY, FACT, NOTICE, CLIENT 가운데 하나입니다: " + raw.get("source"));
+        }
+        int[] found = locate(text, anchor, reasons);
+        if (kind == null || source == null || found == null) {
+            return null;
+        }
+
+        if (source == FormFillSource.CLIENT) {
+            if (reason.isEmpty()) {
+                reasons.add("\"" + anchor + "\" 는 고객이 정할 칸인데 reason 이 없습니다");
+            }
+        } else {
+            if (kind == FormFillKind.TEXT && value.isEmpty()) {
+                reasons.add("\"" + anchor + "\" 의 value 가 비어 있습니다. 값이 없으면 source 를 CLIENT 로 두세요");
+            }
+            if (signaturePlace(text, anchor, found)) {
+                reasons.add("\"" + anchor + "\" 는 서명 자리라 source 가 CLIENT 여야 합니다");
+            }
+            checkSourceValue(anchor, kind, value, source, sourceKey, readingId, grounds, reasons);
+        }
+        if (HANGUL.matcher(value).find() || HANGUL.matcher(reason).find()) {
+            reasons.add("\"" + anchor + "\" 의 value 나 reason 에 한글이 있습니다. 영문 양식이라 영문 값만 쓰고, 영문 값이 없으면 source 를 CLIENT 로 두세요");
+        }
+        if (reasons.size() > before) {
+            return null;
+        }
+
+        int start;
+        int end;
+        boolean afterAnchor = false;
+        if (kind == FormFillKind.CHECK) {
+            start = found[0];
+            end = found[0];
+        } else {
+            // 선으로 그린 칸은 글로 뽑히지 않아 밑줄이 없다. 그때는 anchor 바로 뒤에 둔다
+            int[] blank = blankAfter(text, found[1]);
+            afterAnchor = blank == null;
+            start = blank == null ? found[1] : blank[0];
+            end = blank == null ? found[1] : blank[1];
+        }
+        return new Fill(anchor, kind, source == FormFillSource.CLIENT ? "" : value, source,
+                emptyToNull(sourceKey), emptyToNull(readingId), emptyToNull(reason), start, end, afterAnchor);
+    }
+
+    /** anchor 가 양식 원문에 한 번만 나오면 그 자리. 줄바꿈과 공백 차이는 같은 글로 본다 */
+    private static int[] locate(String text, String anchor, List<String> reasons) {
+        Matcher m = anchorPattern(anchor).matcher(text);
+        if (!m.find()) {
+            reasons.add("양식 원문에 없는 anchor 입니다: \"" + anchor + "\"");
+            return null;
+        }
+        int[] found = {m.start(), m.end()};
+        if (m.find()) {
+            reasons.add("양식 원문에 두 번 이상 나오는 anchor 입니다. 앞뒤 글을 더 붙여 한 곳만 가리키세요: \"" + anchor + "\"");
+            return null;
+        }
+        return found;
+    }
+
+    private static Pattern anchorPattern(String anchor) {
+        String[] words = SPACES.split(anchor.strip());
+        StringBuilder regex = new StringBuilder();
+        for (int i = 0; i < words.length; i++) {
+            if (i > 0) regex.append("\\s+");
+            regex.append(Pattern.quote(words[i]));
+        }
+        return Pattern.compile(regex.toString());
+    }
+
+    /** anchor 뒤 첫 밑줄 빈칸. 다음 줄 끝을 넘어가면 그 anchor 의 빈칸이 아니다 */
+    private static int[] blankAfter(String text, int from) {
+        int limit = lineEnd(text, lineEnd(text, from) + 1);
+        Matcher m = BLANK.matcher(text);
+        m.region(from, limit);
+        return m.find() ? new int[]{m.start(), m.end()} : null;
+    }
+
+    private static int lineEnd(String text, int from) {
+        if (from >= text.length()) return text.length();
+        for (int i = from; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\n' || c == '\f') return i;
+        }
+        return text.length();
+    }
+
+    private static int lineStart(String text, int at) {
+        for (int i = at - 1; i >= 0; i--) {
+            char c = text.charAt(i);
+            if (c == '\n' || c == '\f') return i + 1;
+        }
+        return 0;
+    }
+
+    /** anchor 와 같은 줄의 앞 글까지 본다. "Signature: ____ Date: ____" 의 날짜도 서명 자리다 */
+    private static boolean signaturePlace(String text, String anchor, int[] found) {
+        String leading = text.substring(lineStart(text, found[0]), found[1]);
+        return SIGNATURE.matcher(anchor).find() || SIGNATURE.matcher(leading).find();
+    }
+
+    private void checkSourceValue(String anchor, FormFillKind kind, String value, FormFillSource source,
+                                  String sourceKey, String readingId, Grounds grounds, List<String> reasons) {
+        if (sourceKey.isEmpty()) {
+            reasons.add("\"" + anchor + "\" 의 sourceKey 가 비어 있습니다");
+            return;
+        }
+        List<String> candidates = switch (source) {
+            case COMPANY -> grounds.company().containsKey(sourceKey)
+                    ? listOf(grounds.company().get(sourceKey)) : null;
+            case FACT -> factValues(readingId, sourceKey, grounds, anchor, reasons);
+            case NOTICE -> valuesOfKey(grounds.noticeFacts(), sourceKey);
+            case CLIENT -> List.of();
+        };
+        if (candidates == null) {
+            if (source == FormFillSource.COMPANY) {
+                reasons.add("\"" + anchor + "\" 의 sourceKey 는 회원 회사 칸 이름이어야 합니다: " + sourceKey);
+            }
+            return;
+        }
+        List<String> present = candidates.stream().filter(v -> !v.isBlank()).toList();
+        if (present.isEmpty()) {
+            reasons.add("\"" + anchor + "\" 의 출처 " + source.name() + " " + sourceKey + " 에 값이 없습니다. source 를 CLIENT 로 두세요");
+            return;
+        }
+        if (kind == FormFillKind.CHECK && value.isEmpty()) {
+            return;
+        }
+        String wanted = normalize(value);
+        if (present.stream().noneMatch(v -> normalize(v).contains(wanted))) {
+            reasons.add("\"" + anchor + "\" 의 value 가 출처 " + source.name() + " " + sourceKey + " 의 값에 글자 그대로 없습니다: " + value);
+        }
+    }
+
+    private List<String> factValues(String readingId, String sourceKey, Grounds grounds, String anchor, List<String> reasons) {
+        if (readingId.isEmpty()) {
+            reasons.add("\"" + anchor + "\" 는 FACT 라 readingId 가 필요합니다");
+            return null;
+        }
+        List<Map<String, Object>> documents = documentReadingService.sourceDocuments(grounds.bidRequestId(), List.of(readingId));
+        if (documents.isEmpty()) {
+            reasons.add("\"" + anchor + "\" 의 readingId 가 이 입찰 건의 읽음 서류가 아닙니다: " + readingId);
+            return null;
+        }
+        List<Map<String, Object>> facts = new ArrayList<>();
+        for (Map<String, Object> document : documents) {
+            if (document.get("facts") instanceof List<?> list) {
+                for (Object f : list) {
+                    if (f instanceof Map<?, ?> m) {
+                        Map<String, Object> fact = new LinkedHashMap<>();
+                        m.forEach((k, v) -> fact.put(String.valueOf(k), v));
+                        facts.add(fact);
+                    }
+                }
+            }
+        }
+        return valuesOfKey(facts, sourceKey);
+    }
+
+    private static List<String> valuesOfKey(List<Map<String, Object>> facts, String key) {
+        List<String> values = new ArrayList<>();
+        for (Map<String, Object> fact : facts) {
+            if (key.equals(trimmed(fact.get("key"))) && fact.get("value") != null) {
+                values.add(fact.get("value").toString());
+            }
+        }
+        return values;
+    }
+
+    // ─── 본문 (BIZ-134) ──────────────────────────────────────────────
+
+    /** 쪽마다 문단 블록 하나. 채운 자리는 굵게, 나머지는 양식 원문 그대로 */
+    private static List<BlockInput> render(String text, List<Fill> fills, ProposalSection section) {
+        List<BlockInput> blocks = new ArrayList<>();
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        Map<String, Object> formSource = section.getFormSourceJson();
+        int page = formSource.get("pageFrom") instanceof Number n ? n.intValue() : 1;
+        int cursor = 0;
+        int next = 0;
+        while (cursor <= text.length()) {
+            int pageEnd = text.indexOf(FormSourceService.PAGE_BREAK, cursor);
+            if (pageEnd < 0) pageEnd = text.length();
+            while (next < fills.size() && fills.get(next).start() <= pageEnd) {
+                Fill fill = fills.get(next++);
+                plain(nodes, text.substring(cursor, fill.start()));
+                nodes.add(bold(fill.rendered()));
+                cursor = fill.end();
+            }
+            plain(nodes, text.substring(cursor, pageEnd));
+            if (!nodes.isEmpty()) {
+                blocks.add(pageBlock(nodes, formSource.get("sourceFile"), page));
+            }
+            page++;
+            nodes = new ArrayList<>();
+            cursor = pageEnd + FormSourceService.PAGE_BREAK.length();
+            if (pageEnd == text.length()) break;
+        }
+        return blocks;
+    }
+
+    private static BlockInput pageBlock(List<Map<String, Object>> nodes, Object sourceFile, int page) {
+        Map<String, Object> paragraph = new LinkedHashMap<>();
+        paragraph.put("type", "paragraph");
+        paragraph.put("content", nodes);
+        Map<String, Object> evidence = new LinkedHashMap<>();
+        evidence.put("formSourceFile", sourceFile);
+        evidence.put("page", page);
+        return new BlockInput(BlockType.PARAGRAPH, paragraph, evidence);
+    }
+
+    private static void plain(List<Map<String, Object>> nodes, String text) {
+        if (text.isEmpty()) return;
+        Map<String, Object> node = new LinkedHashMap<>();
+        node.put("type", "text");
+        node.put("text", text);
+        nodes.add(node);
+    }
+
+    private static Map<String, Object> bold(String text) {
+        Map<String, Object> node = new LinkedHashMap<>();
+        node.put("type", "text");
+        node.put("text", text);
+        node.put("marks", List.of(Map.of("type", "bold")));
+        return node;
+    }
+
+    private static int wordCount(String text, List<Fill> fills) {
+        StringBuilder all = new StringBuilder(text);
+        for (Fill fill : fills) all.append(' ').append(fill.rendered());
+        String s = all.toString().replace(FormSourceService.PAGE_BREAK, " ").strip();
+        return s.isEmpty() ? 0 : SPACES.split(s).length;
+    }
+
+    // ─── 유틸 ────────────────────────────────────────────────────────
+
+    private static String trimmed(Object raw) {
+        return raw == null ? "" : raw.toString().strip();
+    }
+
+    private static String emptyToNull(String s) {
+        return s == null || s.isEmpty() ? null : s;
+    }
+
+    private static String normalize(String s) {
+        return SPACES.matcher(s.strip()).replaceAll(" ");
+    }
+
+    private static List<String> listOf(Object value) {
+        return value == null ? List.of() : List.of(value.toString());
+    }
+}

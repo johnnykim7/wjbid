@@ -320,6 +320,11 @@ app:
       # stuck 정리 스케줄러 주기(ms). 기본 10분.
       scheduler-interval-ms: ${NOTICE_ANALYSIS_SCHEDULER_INTERVAL_MS:600000}
 
+  # CR-173: 정부 양식 절 하나가 공고 첨부에서 뽑는 양식 원문의 최대 쪽수 (BIZ-133)
+  proposal:
+    form-source:
+      max-pages: ${PROPOSAL_FORM_SOURCE_MAX_PAGES:20}
+
   # CR-160: PIEE 입찰서류 받기 일꾼이 도는 간격(ms, POL-040). 받기 설정 값은 DB system_settings 에 있다
   piee:
     fetch-interval-ms: ${PIEE_FETCH_INTERVAL_MS:60000}

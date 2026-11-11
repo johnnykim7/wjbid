@@ -80,6 +80,16 @@ public class ProposalSection extends BaseEntity {
     @Column(name = "planned_at")
     private LocalDateTime plannedAt;
 
+    /** 양식 원문 {sourceFile, pageFrom, pageTo, text}. 쪽 사이는 쪽 나눔 문자다 (CR-173, BIZ-133) */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "form_source_json", columnDefinition = "JSON")
+    private Map<String, Object> formSourceJson;
+
+    /** 채움 검사를 통과한 양식 채움 목록 (CR-173, BIZ-134) */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "form_fills_json", columnDefinition = "JSON")
+    private List<Map<String, Object>> formFillsJson;
+
     // Business methods — status FSM (화이트리스트는 Service에서 검증; 여기선 단순 전이)
 
     public void markDrafting() {
@@ -144,6 +154,20 @@ public class ProposalSection extends BaseEntity {
 
     public boolean hasOutline() {
         return outlineJson != null && !outlineJson.isEmpty();
+    }
+
+    public boolean hasFormSource() {
+        return formSourceJson != null && formSourceJson.get("text") instanceof String text && !text.isBlank();
+    }
+
+    /** 양식 원문의 글. 양식 원문이 없으면 null */
+    public String formSourceText() {
+        return hasFormSource() ? (String) formSourceJson.get("text") : null;
+    }
+
+    public void saveFormFills(List<Map<String, Object>> fills) {
+        guardNotLocked();
+        this.formFillsJson = fills;
     }
 
     /** 섹션 기획서 충실도 체크리스트의 REQ ID 별 답의 형태 값. 기획서가 없으면 비어 있다 */

@@ -19,7 +19,9 @@ import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.entity.VerificationLog;
 import com.biddingagency.domain.proposal.entity.VerificationTargetType;
 import com.biddingagency.domain.proposal.entity.Verdict;
+import com.biddingagency.domain.proposal.entity.SectionStatus;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.FormFillService;
 import com.biddingagency.domain.proposal.service.GenerationLogService;
 import com.biddingagency.domain.proposal.service.ProposalAssembleService;
 import com.biddingagency.domain.proposal.service.ProposalService;
@@ -85,6 +87,9 @@ public class AIWorkflowService {
     // CR-172: 목차와 절 기획
     private final ProposalPlanningService planningService;
     private final BidRequestRepository bidRequestRepository;
+
+    // CR-173: 정부 양식 채움 검사
+    private final FormFillService formFillService;
 
     // ─────────────────────────────────────────────────────────────────────────
     // 고객 서류 읽기 (CR-169, ANALYZING 진입과 다시 읽기)
@@ -364,9 +369,43 @@ public class AIWorkflowService {
         WorkflowRunResponse run = llmPlatformClient.runWriteSection(input);
         logGeneration(GenerationTargetType.WRITE_SECTION, sectionId, run);
 
+        // BIZ-132: 양식 원문이 있는 절은 채움 검사가 검증이라 충실성 검증을 부르지 않는다
+        if (proposalService.getSection(sectionId).hasFormSource()) {
+            finishFormSection(sectionId);
+            return;
+        }
         // CR-031: 충실성 검증 + 1회 자동 재시도
         verifySectionWithRetry(sectionId);
     }
+
+    /**
+     * 채움 검사에 떨어졌거나 채움을 저장하지 않았으면 한 번 더 쓴다. 탈락 사유는 save_form_fills 응답으로 그 실행이 받는다.
+     * 그래도 작성 끝이 아니면 다시 작성 대상으로 둔다 (BIZ-132)
+     */
+    private void finishFormSection(UUID sectionId) {
+        if (proposalService.getSection(sectionId).getStatus() == SectionStatus.DRAFTED) {
+            return;
+        }
+        log.warn("[CR-173] 양식 채움 저장 안 됨, 1회 다시 작성: sectionId={}", sectionId);
+        Map<String, Object> retryInput = new HashMap<>();
+        retryInput.put("sectionId", sectionId.toString());
+        int attempt = verificationLogService.nextAttempt(VerificationTargetType.PROPOSAL_SECTION, sectionId);
+        proposalService.markDrafting(sectionId);
+        WorkflowRunResponse retryRun = llmPlatformClient.runWriteSection(retryInput);
+        logGeneration(GenerationTargetType.WRITE_SECTION, sectionId, retryRun);
+        if (proposalService.getSection(sectionId).getStatus() == SectionStatus.DRAFTED) {
+            return;
+        }
+        // 채움을 한 번도 보내지 않았으면 검사 기록이 없어 제출 검사가 앞 회차 기록을 읽는다
+        if (verificationLogService.nextAttempt(VerificationTargetType.PROPOSAL_SECTION, sectionId) == attempt) {
+            verificationLogService.recordRule(VerificationTargetType.PROPOSAL_SECTION, sectionId,
+                    List.of(FORM_FILL_NOT_SAVED), null, attempt);
+        }
+        log.warn("[CR-173] 다시 작성 뒤에도 양식 채움 저장 안 됨, NEEDS_REGEN: sectionId={}", sectionId);
+        proposalService.markNeedsRegen(sectionId);
+    }
+
+    private static final String FORM_FILL_NOT_SAVED = "양식 채움이 저장되지 않았습니다";
 
     /**
      * CR-031: section 충실성 검증 (verify-fidelity WF). 환각 ≥1(FAIL) 이면 1회만 자동 재작성 후 재검증.
@@ -381,6 +420,11 @@ public class AIWorkflowService {
     @Async("llmTaskExecutor")
     public void verifySectionAsync(UUID sectionId) {
         log.info("[CR-031] 수동 재검증 시작: sectionId={}", sectionId);
+        // BIZ-132: 양식 원문이 있는 절의 검증은 저장된 채움을 지금 출처 값으로 다시 검사하는 것이다
+        if (proposalService.getSection(sectionId).hasFormSource()) {
+            formFillService.recheck(sectionId);
+            return;
+        }
         Verdict verdict = runVerifyFidelity(sectionId);
         if (verdict == Verdict.FAIL) {
             proposalService.markNeedsRegen(sectionId);

@@ -26,6 +26,8 @@ import com.biddingagency.domain.opportunity.repository.OpportunityRequirementIte
 import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.FormFillService;
+import com.biddingagency.domain.proposal.service.FormSourceService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -82,6 +84,8 @@ class ProposalMcpToolTest {
     @Mock private com.biddingagency.domain.compliance.service.SubmissionCheckService submissionCheckService;
     @Mock private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
     @Mock private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
+    @Mock private FormSourceService formSourceService;
+    @Mock private FormFillService formFillService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ComplianceFixture f = new ComplianceFixture();
@@ -97,7 +101,8 @@ class ProposalMcpToolTest {
                 Clock.systemDefaultZone());
         tool = new ProposalMcpTool(bidRequestService, bidDocumentService, noticeRepository, proposalService,
                 referenceSampleService, verificationLogService, complianceService, compositionService, documentReadingService,
-                bidAnalysisService, submissionCheckService, winStrategyService, planningService, objectMapper);
+                bidAnalysisService, submissionCheckService, winStrategyService, planningService, formSourceService,
+                formFillService, objectMapper);
         lenient().when(bidAnalysisService.decisionConditions(any())).thenReturn(
                 new com.biddingagency.domain.analysis.service.BidAnalysisService.DecisionConditions(null, List.of()));
         req1 = f.shallPlatform("REQ-001", ComplianceFixture.QC);
@@ -790,5 +795,136 @@ class ProposalMcpToolTest {
         JsonNode input = designInput(f.document);
 
         assertThat(input.get("instruction").asText()).isEqualTo("기술 제안서 2장을 더 짧게");
+    }
+
+    // TC-DOC-430 ~ 435: 정부 양식 문서의 절은 양식 요구 줄만 걸고, 서버가 첨부에서 양식 원문을 뽑아 둔다 (CR-173, BIZ-102, BIZ-132, BIZ-133)
+    private final OpportunityRequirementItem form50 = f.line("REQ-050", RequirementLevel.SHALL, FulfillmentParty.SYSTEM_FORM,
+            "The offeror shall complete SF 1449.");
+    private final OpportunityRequirementItem form52 = f.line("REQ-052", RequirementLevel.SHALL, FulfillmentParty.SYSTEM_FORM,
+            "The offeror shall complete 52.204-24.");
+    private final OpportunityRequirementItem upload51 = f.line("REQ-051", RequirementLevel.SHALL, FulfillmentParty.CLIENT_UPLOAD,
+            "The offeror shall provide a business license.");
+
+    private static Map<String, Object> formSection(String title, String reqId, Map<String, Object> formSource) {
+        Map<String, Object> section = new HashMap<>();
+        section.put("title", title);
+        section.put("requirementRefs", List.of(reqId));
+        if (formSource != null) section.put("formSource", formSource);
+        return section;
+    }
+
+    private static Map<String, Object> structureOf(BidDocument document, List<Map<String, Object>> sections) {
+        return Map.of("documentId", document.getId().toString(), "chapters", List.of(Map.of(
+                "factorLabel", "1", "factorTitle", "Government Forms", "sections", sections)));
+    }
+
+    private void givenSavedSections(BidDocument document, List<ProposalSection> sections) {
+        given(proposalService.saveStructure(any(), any())).willReturn(List.of(f.chapter));
+        given(proposalService.getSections(f.chapter.getId())).willReturn(sections);
+        lenient().when(proposalService.getAllSections(document.getId())).thenReturn(sections);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<ProposalService.SectionInput> savedSectionInputs() {
+        ArgumentCaptor<List<ProposalService.ChapterInput>> captor = ArgumentCaptor.forClass(List.class);
+        then(proposalService).should().saveStructure(any(), captor.capture());
+        return captor.getValue().get(0).sections();
+    }
+
+    @Test
+    @DisplayName("TC-DOC-430 정부양식문서_시스템양식줄_저장")
+    void 정부양식문서_시스템양식줄_저장() throws Exception {
+        BidDocument forms = documentOf(DocumentType.GOVERNMENT_FORMS);
+        givenMatrix(req1, form50, upload51, form52);
+        givenSavedSections(forms, List.of(f.section("SF 1449", List.of("REQ-050"))));
+
+        JsonNode result = objectMapper.readTree(tool.saveProposalStructure(
+                structureOf(forms, List.of(formSection("SF 1449", "REQ-050", null)))));
+
+        assertThat(texts(result.get("unassignedReqIds"))).containsExactly("REQ-052");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-431 정부양식문서_고객업로드줄_거부")
+    void 정부양식문서_고객업로드줄_거부() {
+        BidDocument forms = documentOf(DocumentType.GOVERNMENT_FORMS);
+        givenMatrix(req1, form50, upload51, form52);
+
+        assertThatThrownBy(() -> tool.saveProposalStructure(
+                structureOf(forms, List.of(formSection("Business License", "REQ-051", null)))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("REQ-051");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-432 커버레터문서_REQ_거부유지")
+    void 커버레터문서_REQ_거부유지() {
+        BidDocument cover = coverLetter();
+
+        assertThatThrownBy(() -> tool.saveProposalStructure(
+                structureOf(cover, List.of(formSection("Cover Letter", "REQ-050", null)))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("평가받지 않는 문서");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-433 정부양식문서_양식원문사유_응답")
+    void 정부양식문서_양식원문사유_응답() throws Exception {
+        BidDocument forms = documentOf(DocumentType.GOVERNMENT_FORMS);
+        givenMatrix(form50, form52);
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+        Map<String, Object> good = Map.of("sourceFile", "Attachment_1.pdf", "pageFrom", 1, "pageTo", 1);
+        Map<String, Object> bad = Map.of("sourceFile", "Attachment_1.pdf", "pageFrom", 3, "pageTo", 1);
+        given(formSourceService.extract(f.opportunityId(), good)).willReturn(new FormSourceService.Extracted(
+                Map.of("sourceFile", "Attachment_1.pdf", "pageFrom", 1, "pageTo", 1, "text", "SF 1449 block 17a"), null));
+        given(formSourceService.extract(f.opportunityId(), bad)).willReturn(new FormSourceService.Extracted(
+                null, "쪽 범위가 맞지 않습니다: pageFrom 3, pageTo 1"));
+        givenSavedSections(forms, List.of(f.section("SF 1449", List.of("REQ-050")), f.section("52.204-24", List.of("REQ-052"))));
+
+        JsonNode result = objectMapper.readTree(tool.saveProposalStructure(structureOf(forms, List.of(
+                formSection("SF 1449", "REQ-050", good), formSection("52.204-24", "REQ-052", bad)))));
+        List<ProposalService.SectionInput> saved = savedSectionInputs();
+
+        assertThat(List.<Object>of(saved.get(0).formSource() != null, saved.get(1).formSource() == null,
+                result.get("formSourceErrors").get(0).get("title").asText(),
+                result.get("formSourceErrors").get(0).get("reason").asText().contains("쪽 범위")))
+                .containsExactly(true, true, "52.204-24", true);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-434 평가받는문서_formSource_버림")
+    void 평가받는문서_formSource_버림() throws Exception {
+        givenMatrix(req1);
+        givenSavedSections(f.document, List.of(f.section("Quality", List.of("REQ-001"))));
+
+        tool.saveProposalStructure(structureOf(f.document, List.of(formSection("Quality", "REQ-001",
+                Map.of("sourceFile", "Attachment_1.pdf", "pageFrom", 1, "pageTo", 1)))));
+
+        assertThat(savedSectionInputs().get(0).formSource()).isNull();
+        then(formSourceService).should(never()).extract(any(), any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-435 절작성입력_양식원문")
+    void 절작성입력_양식원문() throws Exception {
+        lenient().when(requirementRepository.findByOpportunityIdAndReqIdIsNotNullOrderBySortOrderAsc(f.opportunityId()))
+                .thenReturn(List.of(form50));
+        ProposalSection section = TestHelper.withId(ProposalSection.builder().chapterId(f.chapter.getId()).title("SF 1449")
+                .requirementRefs(List.of("REQ-050"))
+                .formSourceJson(new HashMap<>(Map.of("sourceFile", "Attachment_1.pdf", "pageFrom", 1, "pageTo", 1,
+                        "text", "SF 1449 block 17a")))
+                .build());
+        givenSection(section);
+        lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
+
+        JsonNode context = objectMapper.readTree(tool.getSectionContext(Map.of("sectionId", section.getId().toString())));
+
+        assertThat(context.get("formSource").get("text").asText()).isEqualTo("SF 1449 block 17a");
+    }
+
+    private static List<String> texts(JsonNode array) {
+        List<String> values = new ArrayList<>();
+        array.forEach(node -> values.add(node.asText()));
+        return values;
     }
 }

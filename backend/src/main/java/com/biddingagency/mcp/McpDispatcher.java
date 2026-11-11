@@ -130,6 +130,7 @@ public class McpDispatcher {
             case "save_proposal_structure"     -> proposalMcpTool.saveProposalStructure(args);
             case "get_section_context"         -> proposalMcpTool.getSectionContext(args);
             case "save_section_blocks"         -> proposalMcpTool.saveSectionBlocks(args);
+            case "save_form_fills"             -> proposalMcpTool.saveFormFills(args);
             // CR-031: 충실성 검증
             case "get_section_verify_input"    -> proposalMcpTool.getSectionVerifyInput(args);
             case "get_notice_verify_input"     -> proposalMcpTool.getNoticeVerifyInput(args);

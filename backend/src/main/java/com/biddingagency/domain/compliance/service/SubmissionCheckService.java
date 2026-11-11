@@ -236,6 +236,13 @@ public class SubmissionCheckService {
     private SectionRow sectionRow(UUID documentId, ProposalSection section, SharedInput shared) {
         Optional<VerificationLog> latest = verificationLogService
                 .findLatest(VerificationTargetType.PROPOSAL_SECTION, section.getId());
+        // BIZ-132: 양식 원문이 있는 절은 채움 검사 기록이 절 검증 결과다
+        if (section.hasFormSource()) {
+            Verdict verdict = latest.filter(v -> v.getMethod() == VerificationMethod.RULE)
+                    .map(VerificationLog::getVerdict)
+                    .orElse(Verdict.UNVERIFIED);
+            return new SectionRow(documentId, section.getId(), section.getTitle(), verdict.name(), false);
+        }
         if (latest.isEmpty() || latest.get().getMethod() != VerificationMethod.LLM) {
             return new SectionRow(documentId, section.getId(), section.getTitle(), Verdict.UNVERIFIED.name(), false);
         }

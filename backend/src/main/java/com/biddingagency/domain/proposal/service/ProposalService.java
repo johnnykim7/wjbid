@@ -155,6 +155,7 @@ public class ProposalService {
                         .sourceReadingIds(si.sourceReadingIds())
                         .minWords(si.minWords())
                         .outlineJson(si.outline())
+                        .formSourceJson(si.formSource())
                         .orderNo(sectionOrder++)
                         .status(SectionStatus.PENDING)
                         .build());
@@ -183,21 +184,12 @@ public class ProposalService {
         if (section.isLocked()) {
             throw new IllegalStateException("Cannot replace blocks of LOCKED section: " + sectionId);
         }
-
-        blockRepository.deleteBySectionId(sectionId);
-        blockRepository.flush();
-
-        int order = 0;
-        for (BlockInput in : blocks) {
-            ProposalBlock block = ProposalBlock.builder()
-                    .sectionId(sectionId)
-                    .blockType(in.blockType() != null ? in.blockType() : BlockType.PARAGRAPH)
-                    .contentJson(in.contentJson())
-                    .sourceEvidence(in.sourceEvidence())
-                    .orderNo(order++)
-                    .build();
-            blockRepository.save(block);
+        // BIZ-132: 양식 원문이 있는 절의 본문은 채움 검사를 거쳐 서버가 만든다
+        if (section.hasFormSource()) {
+            throw new IllegalStateException("양식 원문이 있는 절은 save_form_fills 로 채움을 저장하세요: " + sectionId);
         }
+
+        writeBlocks(sectionId, blocks);
 
         // CR-031 BE 정형 룰 (LLM 0콜): block 0개 / min_words 미달 평가 → verification_log(RULE) 적재.
         // 위반 시 NEEDS_REGEN, 통과 시 DRAFTED. LLM 충실성 검증은 호출부(AIWorkflowService)가 후속으로 돌린다.
@@ -216,6 +208,37 @@ public class ProposalService {
             section.markNeedsRegen(); // 분량/구조 미달 표식
         }
         return blockRepository.findBySectionIdOrderByOrderNoAsc(sectionId);
+    }
+
+    /**
+     * 채움 검사를 통과한 양식 채움과 그 본문을 저장하고 절을 작성 끝으로 둔다 (CR-173, BIZ-134).
+     * 검사 기록은 호출부(FormFillService)가 남겨 분량 규칙을 보지 않는다
+     */
+    @Transactional
+    public List<ProposalBlock> saveFormFill(UUID sectionId, List<Map<String, Object>> fills, List<BlockInput> blocks) {
+        ProposalSection section = getSection(sectionId);
+        if (section.isLocked()) {
+            throw new IllegalStateException("Cannot replace blocks of LOCKED section: " + sectionId);
+        }
+        writeBlocks(sectionId, blocks);
+        section.saveFormFills(fills);
+        section.markDrafted();
+        return blockRepository.findBySectionIdOrderByOrderNoAsc(sectionId);
+    }
+
+    private void writeBlocks(UUID sectionId, List<BlockInput> blocks) {
+        blockRepository.deleteBySectionId(sectionId);
+        blockRepository.flush();
+        int order = 0;
+        for (BlockInput in : blocks) {
+            blockRepository.save(ProposalBlock.builder()
+                    .sectionId(sectionId)
+                    .blockType(in.blockType() != null ? in.blockType() : BlockType.PARAGRAPH)
+                    .contentJson(in.contentJson())
+                    .sourceEvidence(in.sourceEvidence())
+                    .orderNo(order++)
+                    .build());
+        }
     }
 
     /** block contentJson(TipTap) 의 text 노드를 평탄화해 단어 수 추정 (공백 분리). */
@@ -290,7 +313,10 @@ public class ProposalService {
             List<SectionInput> sections
     ) {}
 
-    /** design 트리 일괄 저장 입력 (section 단위). outline 은 목차 전략표 줄(CR-172), 평가받지 않는 문서는 null */
+    /**
+     * design 트리 일괄 저장 입력 (section 단위). outline 은 목차 전략표 줄(CR-172), 평가받지 않는 문서는 null.
+     * formSource 는 서버가 공고 첨부에서 뽑은 양식 원문(CR-173), 정부 양식 문서의 절만 있다
+     */
     public record SectionInput(
             String subfactorLabel,
             String title,
@@ -298,6 +324,7 @@ public class ProposalService {
             List<String> requirementRefs,
             List<String> sourceReadingIds,
             Integer minWords,
-            Map<String, Object> outline
+            Map<String, Object> outline,
+            Map<String, Object> formSource
     ) {}
 }

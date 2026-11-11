@@ -305,9 +305,21 @@ public class ComplianceService {
             form.put("translation", json(item, RequirementSyncService.KEY_TRANSLATION));
             form.put("clause", json(item, RequirementSyncService.KEY_CLAUSE));
             form.put("sourceRef", json(item, RequirementSyncService.KEY_SOURCE_REF));
+            // BIZ-133: 양식 전문이 있는 파일과 쪽을 목차 설계가 formSource 로 옮긴다
+            form.put("sourceFile", json(item, RequirementSyncService.KEY_SOURCE_FILE));
+            form.put("page", json(item, RequirementSyncService.KEY_PAGE));
             result.add(form);
         }
         return result;
+    }
+
+    /** 맡는 쪽이 시스템 양식인 매트릭스 줄의 REQ ID. 정부 양식 문서의 절이 거는 줄이다 (BIZ-102) */
+    private List<String> formLineReqIds(UUID opportunityId) {
+        return matrixLines(opportunityId).stream()
+                .filter(item -> FulfillmentParty.fromAnalysis(json(item, RequirementSyncService.KEY_FULFILLMENT_PARTY))
+                        == FulfillmentParty.SYSTEM_FORM)
+                .map(OpportunityRequirementItem::getReqId)
+                .toList();
     }
 
     /** 제안서 설계 입력에 싣는 매트릭스 줄 */
@@ -380,6 +392,16 @@ public class ComplianceService {
      */
     public void requireKnownReqIds(UUID documentId, Collection<String> requirementRefs) {
         BidDocument document = documentOf(documentId);
+        // BIZ-102: 정부 양식 문서의 절은 그 양식 요구 줄(맡는 쪽 SYSTEM_FORM 인 매트릭스 줄)만 건다
+        if (document.getDocumentType() == DocumentType.GOVERNMENT_FORMS) {
+            List<String> formLines = formLineReqIds(document.getBidRequest().getOpportunity().getId());
+            List<String> others = requirementRefs.stream().filter(ref -> !formLines.contains(ref)).distinct().sorted().toList();
+            if (!others.isEmpty()) {
+                throw new IllegalArgumentException("정부 양식 문서에는 맡는 쪽이 SYSTEM_FORM 인 매트릭스 줄의 REQ ID 만 걸 수 있습니다: "
+                        + String.join(", ", others) + ". formRequirements 의 reqId 를 쓰세요");
+            }
+            return;
+        }
         if (!document.getDocumentType().isEvaluated()) {
             List<String> refs = requirementRefs.stream().distinct().sorted().toList();
             if (!refs.isEmpty()) {
@@ -416,7 +438,8 @@ public class ComplianceService {
      */
     public List<String> unassignedReqIds(UUID documentId) {
         BidDocument document = documentOf(documentId);
-        if (!document.getDocumentType().isEvaluated()) {
+        boolean forms = document.getDocumentType() == DocumentType.GOVERNMENT_FORMS;
+        if (!forms && !document.getDocumentType().isEvaluated()) {
             return List.of();
         }
         Set<String> mapped = new HashSet<>();
@@ -424,6 +447,10 @@ public class ComplianceService {
             mapped.addAll(refsOf(section));
         }
         UUID opportunityId = document.getBidRequest().getOpportunity().getId();
+        // BIZ-102: 정부 양식 문서는 어느 절에도 걸리지 않은 정부 양식 요구 줄이 빠진 양식이다
+        if (forms) {
+            return formLineReqIds(opportunityId).stream().filter(reqId -> !mapped.contains(reqId)).toList();
+        }
         DocumentComposition composition = documentCompositionService.compose(opportunityId);
         return matrixLines(opportunityId).stream()
                 .filter(item -> composition.owns(document.getDocumentType(), factorIdOf(item)))
@@ -448,6 +475,10 @@ public class ComplianceService {
         ProposalChapter chapter = proposalService.getChapter(section.getChapterId());
         BidDocument document = documentRepository.findById(chapter.getDocumentId())
                 .orElseThrow(() -> new IllegalArgumentException("Document not found: " + chapter.getDocumentId()));
+        // BIZ-102: 정부 양식 문서 절의 REQ ID 는 빠진 양식을 찾는 데만 쓰고 충족 집계에 넣지 않는다
+        if (!document.getDocumentType().isEvaluated()) {
+            return 0;
+        }
         BidRequest bidRequest = document.getBidRequest();
         Map<String, OpportunityRequirementItem> byReqId = matrixByReqId(bidRequest.getOpportunity().getId());
         Set<String> refs = new HashSet<>(refsOf(section));
