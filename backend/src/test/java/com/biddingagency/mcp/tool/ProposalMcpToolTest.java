@@ -922,6 +922,23 @@ class ProposalMcpToolTest {
         assertThat(context.get("formSource").get("text").asText()).isEqualTo("SF 1449 block 17a");
     }
 
+    @Test
+    @DisplayName("TC-DOC-463 쪽글읽기도구_문서의공고첨부")
+    void 쪽글읽기도구_문서의공고첨부() throws Exception {
+        BidDocument forms = documentOf(DocumentType.GOVERNMENT_FORMS);
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+        Map<String, Object> args = Map.of("documentId", forms.getId().toString(), "sourceFile", "Attachment_1.pdf",
+                "pageFrom", 2, "pageTo", 3);
+        given(formSourceService.pages(f.opportunityId(), args)).willReturn(new FormSourceService.Pages("Attachment_1.pdf", 3,
+                List.of(Map.of("page", 2, "text", "52.204-24"), Map.of("page", 3, "text", "52.204-26")), null));
+
+        JsonNode result = objectMapper.readTree(tool.getFormPages(args));
+
+        assertThat(List.<Object>of(result.get("sourceFile").asText(), result.get("totalPages").asInt(),
+                result.get("pages").get(1).get("page").asInt(), result.get("pages").get(1).get("text").asText(), result.has("error")))
+                .containsExactly("Attachment_1.pdf", 3, 3, "52.204-26", false);
+    }
+
     private static List<String> texts(JsonNode array) {
         List<String> values = new ArrayList<>();
         array.forEach(node -> values.add(node.asText()));

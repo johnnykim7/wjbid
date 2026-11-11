@@ -26,7 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 
-/** TC-DOC-425 ~ 429: 정부 양식 절의 양식 원문을 공고 첨부에서 뽑는다 (CR-173, BIZ-133) */
+/** TC-DOC-425 ~ 429, 460 ~ 462: 정부 양식 절의 양식 원문과 쪽 글을 공고 첨부에서 뽑는다 (CR-173, BIZ-133) */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class FormSourceServiceTest {
@@ -117,6 +117,36 @@ class FormSourceServiceTest {
         FormSourceService.Extracted extracted = service.extract(opportunityId, range(FILE, 2, 2));
 
         assertThat(List.<Object>of(extracted.formSource() == null, extracted.error().contains("뽑은 글이 없습니다")))
+                .containsExactly(true, true);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-460 쪽글읽기_범위안_쪽마다글")
+    void 쪽글읽기_범위안_쪽마다글() throws Exception {
+        given(storageService.load(STORAGE_URL)).willReturn(pdf("Cover page", "52.204-24 Representation", "52.204-26 Covered"));
+
+        FormSourceService.Pages read = service.pages(opportunityId, range("attachments/" + FILE, 2, 3));
+
+        assertThat(List.<Object>of(read.totalPages(), read.pages().get(0).get("page"), read.pages().get(0).get("text"),
+                read.pages().get(1).get("page"), read.pages().get(1).get("text"), read.pages().size()))
+                .containsExactly(3, 2, "52.204-24 Representation", 3, "52.204-26 Covered", 2);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-461 쪽글읽기_20쪽넘음_사유")
+    void 쪽글읽기_20쪽넘음_사유() {
+        FormSourceService.Pages read = service.pages(opportunityId, range(FILE, 1, 21));
+
+        assertThat(List.<Object>of(read.pages() == null, read.error().contains("20쪽")))
+                .containsExactly(true, true);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-462 쪽글읽기_첨부에없는파일_사유")
+    void 쪽글읽기_첨부에없는파일_사유() {
+        FormSourceService.Pages read = service.pages(opportunityId, range("SF30_Amendment.pdf", 1, 1));
+
+        assertThat(List.<Object>of(read.pages() == null, read.error().contains("SF30_Amendment.pdf")))
                 .containsExactly(true, true);
     }
 }

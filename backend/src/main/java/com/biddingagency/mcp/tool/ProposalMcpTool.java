@@ -87,7 +87,7 @@ public class ProposalMcpTool {
                     "CR-189: company(회원 회사 칸 {companyName, businessRegistrationNumber, address, uei, cageCode, contactPerson, phone, email})를 줍니다. " +
                     "documentType=GOVERNMENT_FORMS 이면 formRequirements(정부 양식 요구 [{reqId, title, text, translation, clause, sourceRef, sourceFile, page}])마다 chapter 하나, section 하나로 짜세요. " +
                     "CR-173: 정부 양식 section 은 requirementRefs 에 그 양식 요구의 reqId 를 걸고(reqId 가 없는 요구는 비움), " +
-                    "공고 첨부에 그 양식 전문이 있으면 formSource {sourceFile(첨부 파일 이름), pageFrom, pageTo(양식 전문이 있는 쪽 범위)}를 적으세요. " +
+                    "공고 첨부에 그 양식 전문이 있으면 formSource {sourceFile(첨부 파일 이름), pageFrom, pageTo(양식 전문이 있는 쪽 범위, get_form_pages 로 읽어 확인)}를 적으세요. " +
                     "한 양식이 두 파일에 걸치면 section 을 파일마다 나누세요. 전문이 없는 양식은 formSource 를 적지 마세요. " +
                     "CR-172: instruction(관리자의 다시 기획 지시, 없으면 null)이 있으면 그 지시를 따라 다시 짜세요. " +
                     "평가받는 문서는 section 마다 outline(목차 전략표 줄)을 채우세요.",
@@ -228,6 +228,24 @@ public class ProposalMcpTool {
                     )
                 ),
                 "required", List.of("sectionId", "fills")
+            )
+        ),
+        Map.of(
+            "name", "get_form_pages",
+            "description", "문서의 공고 첨부 하나에서 요청한 쪽 범위의 글을 쪽마다 뽑아 줍니다 (CR-173, 읽기 전용). " +
+                    "정부 양식 section 의 formSource 쪽 범위를 정할 때 씁니다. formRequirements 의 page 는 요구 문장이 있는 쪽이라 " +
+                    "양식 전문의 자리와 다를 수 있으니, 그 쪽과 조항 번호가 나오는 쪽 앞뒤를 읽어 양식 제목이 시작하는 쪽과 양식이 끝나는 쪽을 찾으세요. " +
+                    "sourceFile 은 formRequirements 의 sourceFile 그대로, pageFrom 과 pageTo 는 1 이상 정수이고 한 번에 20쪽 이내입니다. " +
+                    "응답은 sourceFile, totalPages(파일 쪽수), pages [{page, text}] 이고, 파일이 공고 첨부에 없거나 쪽 범위가 틀리면 error 에 사유를 줍니다.",
+            "inputSchema", Map.of(
+                "type", "object",
+                "properties", Map.of(
+                    "documentId", Map.of("type", "string", "description", "BidDocument UUID"),
+                    "sourceFile", Map.of("type", "string", "description", "공고 첨부 파일 이름(formRequirements 의 sourceFile)"),
+                    "pageFrom", Map.of("type", "integer", "description", "시작 쪽(1 이상)"),
+                    "pageTo", Map.of("type", "integer", "description", "끝 쪽(pageFrom 이상, 한 번에 20쪽 이내)")
+                ),
+                "required", List.of("documentId", "sourceFile", "pageFrom", "pageTo")
             )
         ),
         // ── CR-031 충실성 검증 ──
@@ -547,6 +565,26 @@ public class ProposalMcpTool {
     }
 
     /** write-section WF 콜백 — 정부 양식 절의 양식 채움 저장 (CR-173, BIZ-134, BIZ-135) */
+    /** CR-173: 목차 설계가 양식 전문의 쪽 범위를 정하려고 그 문서 공고의 첨부 쪽 글을 읽는다 */
+    public String getFormPages(Map<String, Object> args) {
+        UUID documentId = uuid(args.get("documentId"));
+        BidDocument document = bidDocumentService.findById(documentId);
+        UUID opportunityId = bidRequestService.findByIdWithDetails(document.getBidRequest().getId()).getOpportunity().getId();
+        FormSourceService.Pages read = formSourceService.pages(opportunityId, args);
+        log.info("MCP get_form_pages: documentId={}, file={}, pages={}~{}, error={}", documentId,
+                args.get("sourceFile"), args.get("pageFrom"), args.get("pageTo"), read.error());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("documentId", documentId.toString());
+        if (read.error() != null) {
+            result.put("error", read.error());
+            return toJson(result);
+        }
+        result.put("sourceFile", read.sourceFile());
+        result.put("totalPages", read.totalPages());
+        result.put("pages", read.pages());
+        return toJson(result);
+    }
+
     public String saveFormFills(Map<String, Object> args) {
         UUID sectionId = uuid(args.get("sectionId"));
         FormFillService.Result saved = formFillService.save(sectionId, castList(args.get("fills")));
