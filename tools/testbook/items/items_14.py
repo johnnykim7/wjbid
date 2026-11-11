@@ -461,5 +461,55 @@ dict(id='IT-14-048', flow='목차와 절 기획 도구', kind='예외', title='�
             '6. 4단계 requirements 줄마다 answerForm 이 3단계 같은 REQ ID 의 값과 같다',
      judge=['서버', '서버', '서버', '서버', '서버', '서버'],
      req=['BID-MCP-004'], fc=['BID-DOC-011'], screen='', pri='High'),
+dict(id='IT-14-049', flow='정부 양식 도구', kind='정상', title='save_proposal_structure 는 정부 양식 절의 양식 원문을 공고 첨부의 쪽 글로 저장하고 get_section_context 가 그 글을 준다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 기획 중 회차가 있는 GENERATING 입찰 요청 1건의 정부 양식 문서, 공고 첨부에 양식 전문이 있는 PDF 1개(내려받기 성공), 맡는 쪽 SYSTEM_FORM 인 매트릭스 줄 2개',
+     steps='1. 절 하나에 formSource(그 PDF 이름, 양식이 있는 쪽 범위)와 SYSTEM_FORM 줄 하나의 REQ ID 를 넣어 save_proposal_structure 를 보낸다\n'
+           '2. 그 문서의 proposal_section 을 조회한다\n3. 그 절로 get_section_context 를 보낸다',
+     expect='1. 1단계 응답 unassignedReqIds 가 걸지 않은 SYSTEM_FORM 줄의 REQ ID 하나이다\n'
+            '2. 1단계 응답 formSourceErrors 가 빈 목록이다\n'
+            '3. 2단계 그 절의 form_source_json.text 에 그 쪽 범위 첫 쪽의 양식 제목 글이 있다\n'
+            '4. 2단계 그 절의 form_source_json.text 에 쪽 범위 밖 쪽의 글이 없다\n'
+            '5. 3단계 응답 formSource.text 가 2단계 form_source_json.text 와 같다',
+     judge=['서버', '서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
+
+dict(id='IT-14-050', flow='정부 양식 도구', kind='예외', title='정부 양식 절은 시스템 양식 줄의 REQ ID 만 받고 틀린 파일과 쪽은 양식 원문 없이 사유를 돌려준다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 기획 중 회차의 정부 양식 문서 1건, 맡는 쪽 CLIENT_UPLOAD 인 매트릭스 줄 1개, 공고 첨부 PDF 1개(쪽수 N)',
+     steps='1. 정부 양식 절 requirementRefs 에 CLIENT_UPLOAD 줄의 REQ ID 를 넣어 save_proposal_structure 를 보낸다\n'
+           '2. 절 둘 가운데 하나는 공고 첨부에 없는 파일 이름, 하나는 pageTo 가 N+1 인 formSource 로 보낸다\n'
+           '3. 그 문서의 proposal_section 을 조회한다',
+     expect='1. 1단계 응답에 오류가 담기고 사유에 그 REQ ID 가 있다\n'
+            '2. 2단계 응답 formSourceErrors 에 두 절의 제목과 사유가 있다\n'
+            '3. 3단계 두 절 모두 form_source_json 이 NULL 이다',
+     judge=['서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
+
+dict(id='IT-14-051', flow='정부 양식 도구', kind='정상', title='save_form_fills 는 검사를 통과한 채움을 양식 원문에 넣어 본문을 만들고 절을 작성 끝으로 둔다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 양식 원문이 있는 정부 양식 절 1개(양식 원문에 "Name of Offeror" 다음 밑줄 빈칸과 "Signature" 자리), 회원 회사 칸 contactPerson 에 영문 값',
+     steps='1. "Name of Offeror" 자리에 TEXT, source COMPANY, sourceKey contactPerson, 회원 값 그대로, "Signature" 자리에 CLIENT, reason "Signature by authorized officer" 로 save_form_fills 를 보낸다\n'
+           '2. 그 절의 proposal_block 을 조회한다\n3. 그 절의 proposal_section 과 verification_log 를 조회한다',
+     expect='1. 1단계 응답 status 가 SAVED, filled 가 2, clientRequired 가 1 이다\n'
+            '2. 2단계 본문에 "Name of Offeror" 다음 회원 값이 굵게 있고 그 자리 밑줄이 없다\n'
+            '3. 2단계 본문 "Signature" 자리에 굵은 "[Client data required: Signature by authorized officer]" 가 있다\n'
+            '4. 2단계 채운 두 자리 밖의 글이 form_source_json.text 와 같다\n'
+            '5. 3단계 status 가 DRAFTED 이고 form_fills_json 이 보낸 두 줄이다\n'
+            '6. 3단계 마지막 verification_log 의 method 가 RULE, verdict 가 PASS 이다',
+     judge=['서버', '서버', '서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
+
+dict(id='IT-14-052', flow='정부 양식 도구', kind='예외', title='save_form_fills 는 자리, 출처 값, 서명, 고객 칸 사유, 빈 목록 검사에 걸리면 저장하지 않는다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 양식 원문이 있는 정부 양식 절 1개(DRAFTING), 양식 원문이 없는 정부 양식 절 1개',
+     steps='1. 양식 원문에 없는 anchor 로 보낸다\n2. COMPANY uei 에 회원 UEI 와 다른 값으로 보낸다\n'
+           '3. "Signature" 자리에 TEXT COMPANY 로 보낸다\n4. CLIENT 에 reason 없이 보낸다\n5. fills 빈 목록으로 보낸다\n'
+           '6. 양식 원문이 없는 절로 보낸다\n7. 첫 절의 proposal_section 과 proposal_block 을 조회한다',
+     expect='1. 1단계 응답 status 가 REJECTED 이고 사유에 그 anchor 가 있다\n'
+            '2. 2단계 응답 status 가 REJECTED 이다\n'
+            '3. 3단계 응답 status 가 REJECTED 이고 사유에 서명이 있다\n'
+            '4. 4단계 응답 status 가 REJECTED 이다\n'
+            '5. 5단계 응답 status 가 REJECTED 이다\n'
+            '6. 6단계 응답에 오류가 담긴다\n'
+            '7. 7단계 status 가 DRAFTING 그대로이고 블록 수가 보내기 전과 같다',
+     judge=['서버', '서버', '서버', '서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
 
 ]

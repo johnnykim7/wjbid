@@ -1849,5 +1849,18 @@ dict(id='IT-10-114', flow='목차와 절 기획', kind='예외', title='고객 �
             '2. 2단계 응답이 403 이다',
      judge=['가상', '서버'],
      req=['BID-DOC-011'], fc=['BID-DOC-011'], screen='고객 /proposals/{id}', pri='Medium'),
+dict(id='IT-10-115', flow='정부 양식 채우기', kind='정상', title='정부 양식 문서는 공고 원문 양식 글 그대로 칸만 채워지고 고객이 정할 칸은 자리표시로 보인다',
+     pre='관리자 계정, 공고 원문에 52.212-3 과 면세 신고서(Attachment A) 전문이 있는 공고의 GENERATING 입찰 건 1건(목차 확정 뒤 작성 끝)',
+     steps='1. 관리자 입찰 상세에서 Government Forms 문서의 52.212-3 절 본문을 연다\n2. 같은 문서의 면세 신고서 절 본문을 연다\n'
+           '3. 그 문서의 proposal_section 을 조회한다\n4. GET /admin/bid-requests/{id}/submission-check 를 부른다',
+     expect='1. 1단계 본문에 공고 원문 52.212-3 쪽의 (a) 부터 (k) 까지 조항 머리 글이 공고 원문 차례대로 있다\n'
+            '2. 1단계 (h) 와 (k) 자리의 채운 값과 [X] 가 굵게 보인다\n'
+            '3. 1단계 (h), (k) 밖 조항의 밑줄 빈칸이 비어 있다\n'
+            '4. 2단계 서명과 서명 날짜 자리에 굵은 "[Client data required:" 로 시작하는 자리표시가 있다\n'
+            '5. 1단계와 2단계 본문에 한국어 문단이 없다\n'
+            '6. 3단계 양식 원문이 있는 절마다 form_fills_json 이 있고 status 가 DRAFTED 이다\n'
+            '7. 4단계 sections 에서 그 절들의 verdict 가 PASS 이다',
+     judge=['합동', '합동', '합동', '합동', '합동', '서버', '서버'],
+     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High'),
 
 ]
