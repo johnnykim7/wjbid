@@ -331,6 +331,7 @@ public class ComplianceService {
      * 절 작성과 절 검증 입력에 싣는 그 절의 대응 REQ ID 원문. 매트릭스에 없는 번호는 싣지 않는다.
      * CR-172 BIZ-127, 131: 줄마다 답의 형태 기본값(answerFormDefault)과 따를 값(answerForm)을 붙인다.
      * 따를 값은 섹션 기획서 충실도 체크리스트의 값이고, 기획서에 없으면 기본값이다.
+     * 줄마다 공고 원문의 조항, 파일, 쪽을 싣는다. 없으면 기획이 근거 칸에 조항 번호를 지어 넣고 작성이 그것을 사실로 옮겼다(11/11 상용).
      */
     public List<Map<String, Object>> sectionRequirements(UUID documentId, ProposalSection section) {
         List<String> requirementRefs = section.getRequirementRefs();
@@ -355,6 +356,9 @@ public class ComplianceService {
             req.put("factorId", json(item, RequirementSyncService.KEY_FACTOR_ID));
             req.put("factorTitle", json(item, RequirementSyncService.KEY_FACTOR_TITLE));
             req.put("fulfillmentParty", json(item, RequirementSyncService.KEY_FULFILLMENT_PARTY));
+            req.put("clause", json(item, RequirementSyncService.KEY_CLAUSE));
+            req.put("sourceFile", json(item, RequirementSyncService.KEY_SOURCE_FILE));
+            req.put("page", json(item, RequirementSyncService.KEY_PAGE));
             String answerFormDefault = answerFormDefault(item, document.getDocumentType()).name();
             req.put("answerFormDefault", answerFormDefault);
             req.put("answerForm", planned.getOrDefault(reqId, answerFormDefault));

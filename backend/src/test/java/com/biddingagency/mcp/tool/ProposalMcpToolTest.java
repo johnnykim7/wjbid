@@ -753,6 +753,24 @@ class ProposalMcpToolTest {
     }
 
     @Test
+    @DisplayName("TC-DOC-424 절작성입력_요구줄_공고원문위치")
+    void 절작성입력_요구줄_공고원문위치() throws Exception {
+        req1.getRequirementJson().put(RequirementSyncService.KEY_CLAUSE, "52.212-3(k)(3)(i)");
+        req1.getRequirementJson().put(RequirementSyncService.KEY_SOURCE_FILE, "attachments/Solicitation.pdf");
+        req1.getRequirementJson().put(RequirementSyncService.KEY_PAGE, "69");
+        givenMatrix(req1, req2);
+        ProposalSection section = outlinedSection(null);
+        givenSection(section);
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+
+        JsonNode line = objectMapper.readTree(tool.getSectionContext(Map.of("sectionId", section.getId().toString())))
+                .get("requirements").get(0);
+
+        assertThat(List.of(line.get("clause").asText(), line.get("sourceFile").asText(), line.get("page").asText()))
+                .containsExactly("52.212-3(k)(3)(i)", "attachments/Solicitation.pdf", "69");
+    }
+
+    @Test
     @DisplayName("TC-DOC-421 검증결과_답하지않음줄_충족매핑제외")
     void 검증결과_답하지않음줄_충족매핑제외() {
         givenMatrix(req1, req2);
