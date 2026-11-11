@@ -515,4 +515,16 @@ dict(id='IT-14-052', flow='정부 양식 도구', kind='예외', title='save_for
      judge=['서버', '서버', '서버', '서버', '서버', '서버', '서버', '서버', '서버'],
      req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
 
+dict(id='IT-14-053', flow='정부 양식 도구', kind='정상', title='get_form_pages 는 문서의 공고 첨부에서 요청한 쪽의 글을 쪽마다 주고 틀린 파일과 쪽 범위는 사유를 돌려준다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 정부 양식 문서 1건, 그 공고의 첨부 PDF 1개(쪽수 3, 쪽마다 다른 글)',
+     steps='1. 그 첨부 이름과 pageFrom 2, pageTo 3 으로 get_form_pages 를 보낸다\n'
+           '2. pageFrom 1, pageTo 21 로 보낸다\n'
+           '3. 공고 첨부에 없는 파일 이름으로 보낸다',
+     expect='1. 1단계 응답 totalPages 가 3 이다\n'
+            '2. 1단계 응답 pages 가 page 2 와 page 3 두 줄이고 줄마다 text 가 그 쪽 PDF 의 글이며 1쪽 글은 없다\n'
+            '3. 2단계 응답에 pages 가 없고 error 에 20쪽이 있다\n'
+            '4. 3단계 응답에 pages 가 없고 error 에 그 파일 이름이 있다',
+     judge=['서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
+
 ]
