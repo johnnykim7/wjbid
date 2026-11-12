@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.43 | 최종 수정: 2026-11-12 | 관련 CR: CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.44 | 최종 수정: 2026-11-13 | 관련 CR: CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -701,7 +701,8 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | POST | /bid-documents/{id}/versions | 새 버전 저장 (편집) | 🔒 ADMIN | BID-EDIT-001 |
 | POST | /bid-documents/{id}/lock | 문서 잠금 (DRAFT → LOCKED) | 🔒 ADMIN | BID-EDIT-002 |
 | POST | /bid-documents/{id}/unlock | 잠금 해제 (LOCKED → DRAFT) | 🔒 ADMIN | BID-EDIT-002 |
-| GET | /bid-documents/{id}/export/pdf | PDF 내보내기 | 🔒 ADMIN | BID-EDIT-003 |
+| GET | /bid-documents/{id}/export/pdf | PDF 내보내기. CR-173 2회차: 판 내용의 붙임 노드 자리에서 새 쪽을 열고 고객 서류의 그 쪽을 원본 그대로 잇는다(그림 서류는 한 쪽 PDF 로 감싼다). 붙일 파일이나 쪽을 찾지 못하면 409 와 그 붙임(파일 이름, 쪽)을 준다(BIZ-137) | 🔒 ADMIN | BID-EDIT-003 |
+| GET | /admin/proposal-blocks/{blockId}/attachments/{index}/pages | 붙임 쪽 보기 (CR-173 2회차). 증빙 블록의 index 번째 붙임의 쪽만 담은 PDF. 블록이 증빙이 아니거나 index 가 없으면 404, 파일이나 쪽이 없으면 409 | 🔒 ADMIN | BID-DOC-001 |
 
 ---
 
@@ -996,6 +997,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | save_section_plans | 섹션 기획서 저장 (CR-172). 절마다 저장 검사(BIZ-128)를 하고 통과한 절만 plan_json, planned_at 에 저장한다. 입찰 건의 지금 기획 회차가 기획 중이 아니면 전부 거부한다. 응답은 saved[sectionId], rejected[{sectionId, reasons[]}], remaining[sectionId](그 문서에서 아직 섹션 기획서가 없는 절) | documentId, plans[{sectionId, plan}] | BID-DOC-011 |
 | save_section_blocks | 절 블록 저장 (CR-028). CR-159 변경 없음. CR-173: 양식 원문이 있는 절은 받지 않고 save_form_fills 로 저장하라는 오류를 준다(BIZ-132) | sectionId, blocks | BID-DOC-001 |
 | get_form_pages | 공고 첨부 쪽 글 읽기 (CR-173). 문서의 공고 첨부(내려받기 성공분) 하나의 쪽 범위를 iText 로 뽑아 sourceFile, totalPages, pages[{page, text}] 를 준다. 읽기만 한다. 파일과 쪽 범위 검사는 save_proposal_structure 의 formSource 와 같고(1 이상, pageFrom 이하 pageTo, 파일 쪽수 이하, 20쪽 이하) 어긋나면 error 에 사유를 준다. 목차 설계가 양식 전문의 시작과 끝 쪽을 정하는 데 쓴다(BIZ-133) | documentId, sourceFile, pageFrom, pageTo | BID-DOC-001 |
+| get_document_pages | 고객 서류 쪽 글 읽기 (CR-173 2회차). sectionId, readingId, pageFrom, pageTo 를 받아 그 절의 근거 서류 하나의 쪽 범위를 준다. 응답 fileName, totalPages, pages[{page, text, facts[]}]. text 는 그 쪽의 글 층(스캔 쪽은 빈 글), facts 는 서류 읽기가 그 쪽에서 뽑은 사실이다. 읽기만 한다. 한 번에 app.proposal.form-source.max-pages(20)쪽까지. 근거 서류가 아님, 쪽으로 읽을 수 없는 꼴, 쪽 범위, 쪽수 초과, 파일 없음은 error 로 준다(BIZ-136) | sectionId, readingId, pageFrom, pageTo | BID-DOC-001 |
 | get_section_verify_input | 절 검증 입력 (CR-031). CR-159: requirements(get_section_context 와 같은 꼴)를 더 준다. CR-169: sourceDocuments(get_section_context 와 같은 꼴)를 더 준다(BIZ-089) CR-189: documentType, noticeFacts, priceItems, company(get_section_context 와 같은 꼴)를 더 준다(BIZ-101) CR-172: requirements 줄마다 answerForm(get_section_context 와 같은 값)을 붙인다. NOT_ANSWERED 줄의 requirementChecks 는 충족 매핑에 남기지 않는다(BIZ-131) | sectionId | BID-DOC-001, BID-DOC-005, BID-DOC-011 |
 | save_client_document_facts | 고객 서류 읽기 결과 저장 (CR-169). results 줄의 sourceFile 을 targets 의 targetPath 와 맞춰 readingId 별로 사실을 저장하고 읽음으로 바꾼다. 사실이 0개여도 읽음이다. targets 에 없는 경로와 그 건 후보가 아닌 readingId 는 버리고 응답의 ignored 로 준다. 저장한 수와 버린 수를 돌려준다 | bidRequestId, targets[{readingId, targetPath}], results(extract_facts 의 structured_data 배열) | BID-DOC-004 |
 | get_bid_analysis_input | 입찰 분석 입력 (CR-170). step 마다 필요한 것만 제공한다. REPORT: 공고 메타(공고번호, 종류, 기관, NAICS, PSC, 게시일, 마감일), 공고 분석(get_proposal_design_input 과 같은 꼴), 같은 공고번호의 다른 공고, 같은 기관 최근 공고 20건(제목, 종류, 공고번호, 게시일, NAICS, 낙찰사), 고객 회사 칸, 고객 서류 사실(분류별, 값 300자까지), 참가 자격 답. CAPTURE_PLAN: 공고 메타, 공고 분석 요약과 평가 항목 구조, 고객 회사 칸, 고객 서류 사실, 그 회차의 종합 분석 리포트, 앞 단계가 올린 확인 필요(priorQuestions, 대상과 질문). DECISION: 공고 메타, 그 회차의 종합 분석 리포트(자격, 경쟁사, BCC, 공정성, 발주 이력)와 캡처플랜, 고객 회사 칸, 매트릭스 줄 수와 고객 제출 줄, 정책 가중치, 앞 단계가 올린 확인 필요(CR-179). 단계마다 확인 필요를 따로 올려 같은 질문이 겹치므로 뒤 단계는 이것을 보고 새 것만 올린다 | bidRequestId, analysisId, step | BID-DOC-006 |
@@ -1048,6 +1050,12 @@ app.aimbase:
 **절 기획 워크플로우 입력 (CR-172)**: `{documentId, bidRequestId, sectionIds[]}`. sectionIds 는 장 순서, 절 순서로 세 개씩이다. 단계 하나(AGENT_CALL, 연결 cli-runner-bidding-tools-001, 스킬 sam-proposal 의 05, 00)가 get_section_plan_input 과 save_section_plans 를 부르고, 거부되면 사유대로 고쳐 다시 저장한다. 정의는 `docs/workflows/proposal-section-plan.steps.json`. 서버는 문서의 절을 다 돌린 뒤 섹션 기획서가 없는 절만 한 번 더 실행한다(BIZ-125). 목차 설계(proposal-design) 입력은 그대로이고 다시 기획 지시는 get_proposal_design_input 이 준다.
 
 **정부 양식 절 작성 (CR-173)**: 서버는 양식 원문이 있는 절도 proposal-write-section 을 같은 입력으로 부른다. 그 절은 save_form_fills 로 저장하고 서버는 절 검증(proposal-verify-fidelity)을 부르지 않는다. 실행 뒤 절이 작성 끝이 아니면(검사 탈락이나 채움 저장 안 함) 한 번 더 부르고, 그래도 아니면 다시 작성 대상(NEEDS_REGEN)으로 둔다. 채움을 한 번도 저장하지 않았으면 서버가 "양식 채움이 저장되지 않았습니다" 탈락 기록(RULE)을 남긴다. 검증만 다시(`POST /sections/{sectionId}/reverify`)는 이 절이면 저장한 채움을 지금 출처 값으로 다시 검사해 기록하고, 떨어지면 NEEDS_REGEN 으로 둔다. 제출 검사는 이 절의 마지막 채움 검사 기록(RULE)을 절 검증 결과로 본다(BIZ-132).
+
+**증빙 원본 붙임 (CR-173 2회차)**: 도구 넷이 바뀐다.
+- get_section_plan_input: sourceDocuments 의 서류마다 totalPages(PDF 쪽수, 그림은 1)와 attachable(PDF 나 그림이면 true)을 더 준다
+- save_section_plans: 저장 검사(BIZ-128)에 증빙 지정 사유 여섯을 더한다(증빙이 아닌 줄의 evidence, 증빙 줄의 evidence 없음, 빈 evidence 의 reason 없음, 근거 서류가 아닌 readingId, 붙일 수 없는 꼴, 쪽 범위)(BIZ-136)
+- save_section_blocks: 기획이 있는 절은 증빙 블록마다 sourceEvidence.reqId 가 기획에서 evidence 가 비지 않은 증빙 줄이어야 하고, 그런 줄마다 증빙 블록이 하나 있어야 한다. 어긋나면 저장하지 않고 status REJECTED 와 reasons[] 를 준다. 통과하면 서버가 블록의 sourceEvidence 에 attachments 와 equivalenceReason 을 기획에서 옮겨 싣는다(BIZ-137)
+- get_section_verify_input: attachments[{reqId, fileName, pageFrom, pageTo, equivalenceReason, facts[]}](그 절의 붙임과 그 쪽의 서류 사실)을 더 준다
 
 ---
 
@@ -1146,6 +1154,8 @@ app.aimbase:
 | DELETE | `/admin/bid-requests/{id}/submission-check/lines/{reqId}` | 줄의 처리를 지운다 |
 | PUT | `/admin/bid-requests/{id}/submission-check/conditions/{key}` | 결정 조건의 해소 근거를 적는다. 본문 `{"reason"}` 필수 |
 | DELETE | `/admin/bid-requests/{id}/submission-check/conditions/{key}` | 해소를 지운다 |
+
+- CR-173 2회차: lines[] 의 status 는 대응 절 기획의 증빙 줄을 BIZ-138 로 가른다. evidence 가 빈 줄은 NOT_MET 과 reason `EVIDENCE_NONE`, equivalenceReason 이 있는 줄은 EQUIVALENCE_CHECK 와 reason 에 그 이유다. 관리자가 적은 줄 처리가 있으면 그것이 먼저다
 
 ### 가격 표
 
