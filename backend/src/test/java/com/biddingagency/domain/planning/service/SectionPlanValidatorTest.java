@@ -2,6 +2,7 @@ package com.biddingagency.domain.planning.service;
 
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.planning.entity.AnswerForm;
+import com.biddingagency.domain.reading.service.DocumentPagesService.PageInfo;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -9,22 +10,29 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** TC-DOC-403 ~ 412, 415, 416: 섹션 기획서 저장 검사와 답의 형태 기본값 (CR-172, BIZ-127, BIZ-128) */
+/**
+ * TC-DOC-403 ~ 412, 415, 416: 섹션 기획서 저장 검사와 답의 형태 기본값 (CR-172, BIZ-127, BIZ-128)
+ * TC-DOC-464 ~ 470: 증빙 줄의 붙일 서류와 쪽 (CR-173 2회차, BIZ-136)
+ */
 class SectionPlanValidatorTest {
 
     static final List<String> REFS = List.of("REQ-001", "REQ-002", "REQ-003");
     static final Map<String, AnswerForm> DEFAULTS = Map.of(
             "REQ-001", AnswerForm.NARRATIVE, "REQ-002", AnswerForm.NARRATIVE, "REQ-003", AnswerForm.EVIDENCE);
     static final List<String> READINGS = List.of("R-1", "R-2");
+    static final Map<String, PageInfo> FILES = Map.of(
+            "R-1", new PageInfo("R-1", UUID.randomUUID(), "registration.pdf", true, 3, null),
+            "R-2", new PageInfo("R-2", UUID.randomUUID(), "plan.docx", false, null, null));
 
     /** 7요소를 모두 채운 기획서. 대응 REQ ID 는 REFS, 답의 형태는 기본값 그대로 */
     static Map<String, Object> fullPlan() {
         Map<String, Object> plan = new LinkedHashMap<>();
         plan.put("checklist", new ArrayList<>(List.of(
-                line("REQ-001", "NARRATIVE"), line("REQ-002", "NARRATIVE"), line("REQ-003", "EVIDENCE"))));
+                line("REQ-001", "NARRATIVE"), line("REQ-002", "NARRATIVE"), evidenceLine("REQ-003", "R-1", 2, 3))));
         plan.put("sectionStrategy", Map.of("what", "품질 관리 체계", "how", "3단계 점검"));
         plan.put("solution", Map.of("definition", "점검표", "benefit", "결함 감소", "differentiator", "현장 경험"));
         plan.put("execution", new LinkedHashMap<>(Map.of("methods", List.of("주간 점검"), "materials", List.of("점검표"),
@@ -46,8 +54,18 @@ class SectionPlanValidatorTest {
         return line;
     }
 
+    static Map<String, Object> evidenceLine(String reqId, String readingId, int from, int to) {
+        Map<String, Object> line = line(reqId, "EVIDENCE");
+        line.put("evidence", new ArrayList<>(List.of(evidence(readingId, from, to))));
+        return line;
+    }
+
+    static Map<String, Object> evidence(String readingId, int from, int to) {
+        return new LinkedHashMap<>(Map.of("readingId", readingId, "pageFrom", from, "pageTo", to));
+    }
+
     private static List<String> validate(Map<String, Object> plan) {
-        return SectionPlanValidator.validate(plan, REFS, DEFAULTS, READINGS, 2);
+        return SectionPlanValidator.validate(plan, REFS, DEFAULTS, READINGS, 2, FILES);
     }
 
     @SuppressWarnings("unchecked")
@@ -84,6 +102,7 @@ class SectionPlanValidatorTest {
     void 기본값과다름_사유없음_거부() {
         Map<String, Object> plan = fullPlan();
         checklist(plan).get(2).put("answerForm", "NARRATIVE");
+        checklist(plan).get(2).remove("evidence");
 
         assertThat(validate(plan)).containsExactly("checklist[2].reason: 기본값(EVIDENCE)과 다르면 사유가 있어야 합니다");
     }
@@ -93,6 +112,7 @@ class SectionPlanValidatorTest {
     void 기본값과다름_사유있음_통과() {
         Map<String, Object> plan = fullPlan();
         checklist(plan).get(2).put("answerForm", "NARRATIVE");
+        checklist(plan).get(2).remove("evidence");
         checklist(plan).get(2).put("reason", "자격증 사본과 함께 운영 방식을 서술해야 한다");
 
         assertThat(validate(plan)).isEmpty();
@@ -170,5 +190,70 @@ class SectionPlanValidatorTest {
     @DisplayName("TC-DOC-416 답의형태기본값_가격요약문서줄_가격")
     void 답의형태기본값_가격요약문서줄_가격() {
         assertThat(AnswerForm.defaultFor("PLATFORM_GENERATED", DocumentType.PRICING_SUMMARY)).isEqualTo(AnswerForm.PRICE);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-464 증빙지정_증빙아닌줄_사유")
+    void 증빙지정_증빙아닌줄_사유() {
+        Map<String, Object> plan = fullPlan();
+        checklist(plan).get(0).put("evidence", List.of(evidence("R-1", 1, 1)));
+
+        assertThat(validate(plan)).containsExactly("checklist[0].evidence: 답 꼴이 EVIDENCE 인 줄만 붙일 서류를 둡니다");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-465 증빙지정_증빙줄evidence없음_사유")
+    void 증빙지정_증빙줄evidence없음_사유() {
+        Map<String, Object> plan = fullPlan();
+        checklist(plan).get(2).remove("evidence");
+
+        assertThat(validate(plan)).singleElement().asString().startsWith("checklist[2].evidence: ");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-466 증빙지정_빈증빙reason없음_사유")
+    void 증빙지정_빈증빙reason없음_사유() {
+        Map<String, Object> plan = fullPlan();
+        checklist(plan).get(2).put("evidence", List.of());
+
+        assertThat(validate(plan)).containsExactly("checklist[2].reason: 붙일 서류가 없으면 reason 이 있어야 합니다");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-467 증빙지정_근거서류아님_사유")
+    void 증빙지정_근거서류아님_사유() {
+        Map<String, Object> plan = fullPlan();
+        checklist(plan).get(2).put("evidence", List.of(evidence("R-OTHER", 1, 1)));
+
+        assertThat(validate(plan)).containsExactly("checklist[2].evidence[0].readingId: 이 절의 근거 서류가 아닙니다: R-OTHER");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-468 증빙지정_붙일수없는꼴_사유")
+    void 증빙지정_붙일수없는꼴_사유() {
+        Map<String, Object> plan = fullPlan();
+        checklist(plan).get(2).put("evidence", List.of(evidence("R-2", 1, 1)));
+
+        assertThat(validate(plan)).containsExactly(
+                "checklist[2].evidence[0].readingId: plan.docx 은 쪽으로 붙일 수 없는 꼴입니다. PDF 와 그림만 붙입니다");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-469 증빙지정_쪽범위_사유")
+    void 증빙지정_쪽범위_사유() {
+        Map<String, Object> plan = fullPlan();
+        checklist(plan).get(2).put("evidence", List.of(evidence("R-1", 2, 4)));
+
+        assertThat(validate(plan)).containsExactly(
+                "checklist[2].evidence[0]: 쪽 범위가 맞지 않습니다: 2~4. registration.pdf 의 쪽수는 3쪽입니다");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-470 증빙지정_맞는지정_통과")
+    void 증빙지정_맞는지정_통과() {
+        Map<String, Object> plan = fullPlan();
+        checklist(plan).get(2).put("equivalenceReason", "원문의 국세청 등록 대신 보령시 건설업 등록증으로 답한다");
+
+        assertThat(validate(plan)).isEmpty();
     }
 }

@@ -1,5 +1,6 @@
 package com.biddingagency.domain.planning.service;
 
+import com.biddingagency.domain.reading.service.DocumentPagesService;
 import com.biddingagency.TestHelper;
 import com.biddingagency.domain.analysis.service.BidAnalysisService;
 import com.biddingagency.domain.bid.entity.BidRequest;
@@ -71,6 +72,7 @@ class ProposalPlanningServiceTest {
     @Mock private WinStrategyService winStrategyService;
     @Mock private BidAnalysisService analysisService;
     @Mock private AIWorkflowService aiWorkflowService;
+    @Mock private DocumentPagesService documentPagesService;
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-11T00:00:00Z"), SEOUL);
     private final LocalDateTime now = LocalDateTime.now(clock);
@@ -87,7 +89,9 @@ class ProposalPlanningServiceTest {
     @BeforeEach
     void setUp() {
         service = new ProposalPlanningService(planningRepository, bidRequestRepository, bidDocumentService, proposalService,
-                complianceService, documentCompositionService, winStrategyService, analysisService, aiWorkflowService, clock);
+                complianceService, documentCompositionService, winStrategyService, analysisService, aiWorkflowService,
+                documentPagesService, clock);
+        lenient().when(documentPagesService.pageInfo(any(), any())).thenReturn(SectionPlanValidatorTest.FILES);
         Opportunity opp = TestHelper.withId(Opportunity.builder().build());
         bid = TestHelper.withId(BidRequest.builder().opportunity(opp).state(BidRequestState.GENERATING)
                 .stateHistory(new ArrayList<>()).build());
@@ -394,6 +398,23 @@ class ProposalPlanningServiceTest {
 
         assertThat(List.<Object>of(result.get("saved"), s.hasPlan(), s.getPlannedAt()))
                 .containsExactly(List.of(s.getId().toString()), true, now);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-488 기획서저장_증빙줄_서버가파일이름실음")
+    @SuppressWarnings("unchecked")
+    void 기획서저장_증빙줄_서버가파일이름실음() {
+        round(PlanningStatus.RUNNING);
+        ProposalSection s = plannable("1.1");
+        Map<String, Object> plan = SectionPlanValidatorTest.fullPlan();
+        Map<String, Object> evidence = SectionPlanValidatorTest.evidence("R-1", 2, 3);
+        evidence.put("fileName", "written-by-ai.pdf");
+        ((Map<String, Object>) ((List<?>) plan.get("checklist")).get(2)).put("evidence", List.of(evidence));
+
+        service.saveSectionPlans(technical.getId(), List.of(entry(s, plan)));
+
+        assertThat(((Map<String, Object>) ((List<?>) s.getPlanJson().get("checklist")).get(2)).get("evidence"))
+                .isEqualTo(List.of(Map.of("readingId", "R-1", "fileName", "registration.pdf", "pageFrom", 2, "pageTo", 3)));
     }
 
     @Test

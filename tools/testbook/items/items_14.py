@@ -527,4 +527,42 @@ dict(id='IT-14-053', flow='정부 양식 도구', kind='정상', title='get_form
      judge=['서버', '서버', '서버', '서버'],
      req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
 
+dict(id='IT-14-054', flow='증빙 원본 붙임 도구', kind='정상', title='get_document_pages 는 절의 근거 서류에서 요청한 쪽의 글과 사실을 쪽마다 주고 쪽수를 넘는 범위는 사유를 돌려준다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 고객 서류 2개(3쪽 PDF 1개, 사진 1장)를 근거 서류로 단 절 1개, 그 PDF 서류 읽기의 사실이 2쪽과 3쪽에 하나씩',
+     steps='1. 그 절로 get_section_plan_input 을 보낸다\n'
+           '2. PDF 의 readingId 와 pageFrom 2, pageTo 3 으로 get_document_pages 를 보낸다\n'
+           '3. 같은 readingId 와 pageFrom 3, pageTo 4 로 보낸다',
+     expect='1. 1단계 그 절의 sourceDocuments 두 줄에 attachable 이 true 이고 totalPages 가 PDF 3, 사진 1 이다\n'
+            '2. 2단계 응답 pages 가 page 2 와 page 3 두 줄이고 줄마다 text 가 그 쪽 PDF 의 글이다\n'
+            '3. 2단계 page 2 줄의 facts 에 2쪽 사실만, page 3 줄의 facts 에 3쪽 사실만 있다\n'
+            '4. 3단계 응답에 pages 가 없고 error 에 "쪽수는 3쪽입니다" 가 있다',
+     judge=['서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
+
+dict(id='IT-14-055', flow='증빙 원본 붙임 도구', kind='정상', title='save_section_plans 는 증빙 줄의 붙일 쪽을 근거 서류 쪽수 안에서만 받고 파일 이름은 서버가 싣는다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 기획 중 회차의 문서 1건, IT-14-054 의 절(증빙 줄 REQ-001, 근거 서류 3쪽 PDF 와 사진 1장)',
+     steps='1. REQ-001 줄 evidence 에 PDF 2~4쪽을 넣어 save_section_plans 를 보낸다\n'
+           '2. evidence 에 PDF 2~3쪽(fileName "ai-wrote.pdf")과 사진 1~1쪽을, equivalenceReason 에 이유 한 문장을 넣어 다시 보낸다\n'
+           '3. 그 절의 plan_json 을 조회한다',
+     expect='1. 1단계 응답 rejected 에 그 절이 있고 사유에 "쪽 범위가 맞지 않습니다: 2~4" 가 있다\n'
+            '2. 2단계 응답 saved 에 그 절이 있고 rejected 가 비어 있다\n'
+            '3. 3단계 REQ-001 줄 evidence 첫 줄의 fileName 이 그 PDF 고객 서류의 파일 이름이고 "ai-wrote.pdf" 가 아니다\n'
+            '4. 3단계 REQ-001 줄 equivalenceReason 이 2단계에 넣은 문장과 같다',
+     judge=['서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
+
+dict(id='IT-14-056', flow='증빙 원본 붙임 도구', kind='정상', title='save_section_blocks 는 증빙 줄마다 증빙 블록을 요구하고 블록의 붙임은 기획의 쪽으로 서버가 싣는다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, IT-14-055 2단계 기획이 저장된 절 1개',
+     steps='1. PARAGRAPH 블록 하나만으로 save_section_blocks 를 보낸다\n'
+           '2. PARAGRAPH 블록과 EVIDENCE 블록(sourceEvidence 에 reqId REQ-001, pageFrom 9, pageTo 9)을 보낸다\n'
+           '3. 그 절의 EVIDENCE 블록 source_evidence 를 조회한다\n'
+           '4. 그 절로 get_section_verify_input 을 보낸다',
+     expect='1. 1단계 응답 status 가 REJECTED 이고 reasons 에 REQ-001 이 있다\n'
+            '2. 2단계 응답 status 가 DRAFTED 이다\n'
+            '3. 3단계 attachments 두 줄 중 첫 줄이 그 PDF 의 clientDocumentId, 파일 이름, pageFrom 2, pageTo 3 이고 9 가 아니다\n'
+            '4. 3단계 equivalenceReason 이 기획의 이유 문장과 같다\n'
+            '5. 4단계 attachments 의 PDF 줄 facts 가 그 서류 2쪽과 3쪽 사실이다',
+     judge=['서버', '서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
+
 ]

@@ -45,11 +45,13 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -73,6 +75,7 @@ public class DocumentReadingService {
             "FINANCIAL", "INSURANCE", "CERTIFICATION", "OTHER");
     private static final Set<String> CONFIDENCES = Set.of("HIGH", "MEDIUM", "LOW");
     private static final String VISION = "VISION";
+    private static final java.util.regex.Pattern PAGE_PART = java.util.regex.Pattern.compile("(\\d+)\\s*(?:[-~]\\s*(\\d+))?");
     private static final ZoneId SERVICE_ZONE = ZoneId.of(DeadlineAlertService.SERVICE_ZONE);
     private static final TypeReference<List<Map<String, Object>>> FACT_LIST = new TypeReference<>() {
     };
@@ -447,6 +450,81 @@ public class DocumentReadingService {
         return out;
     }
 
+    /**
+     * 증빙 줄에 붙일 근거 서류의 파일 (CR-173 2회차, BIZ-136). 읽음인 서류만 든다.
+     * 같은 내용이면 입찰 건 고객 서류가 회사 공통 서류함보다 먼저다(후보 모으기 순서)
+     */
+    @Transactional
+    public Map<String, EvidenceFile> evidenceFiles(UUID bidRequestId, Collection<String> readingIds) {
+        Map<String, EvidenceFile> out = new LinkedHashMap<>();
+        if (readingIds == null || readingIds.isEmpty()) {
+            return out;
+        }
+        Set<String> wanted = new HashSet<>(readingIds);
+        for (Candidate c : collect(bidRequest(bidRequestId))) {
+            if (c.reading == null || c.reading.getStatus() != ReadingStatus.DONE) {
+                continue;
+            }
+            String id = c.reading.getId().toString();
+            if (wanted.contains(id)) {
+                out.putIfAbsent(id, new EvidenceFile(id, c.documentId, c.fileName, c.contentType, c.storageUrl,
+                        facts(c.reading)));
+            }
+        }
+        return out;
+    }
+
+    /** 붙임의 서류 파일을 id 로 찾는다. 입찰 건 고객 서류에 없으면 회사 공통 서류함에서 찾는다 */
+    @Transactional(readOnly = true)
+    public Optional<StoredFile> storedFile(UUID documentId) {
+        if (documentId == null) {
+            return Optional.empty();
+        }
+        Optional<StoredFile> client = clientDocumentRepository.findById(documentId)
+                .map(d -> new StoredFile(d.getFileName(), d.getContentType(), d.getStorageUrl()));
+        if (client.isPresent()) {
+            return client;
+        }
+        return memberDocumentRepository.findById(documentId)
+                .map(d -> new StoredFile(d.getFileName(), d.getContentType(), d.getStorageUrl()));
+    }
+
+    /** 서류 읽기가 page 칸에 적은 쪽("6", "2-3", "6, 12-16")이 from~to 와 겹치는 사실 */
+    public static List<Map<String, Object>> factsOnPages(List<Map<String, Object>> facts, int from, int to) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> fact : facts) {
+            if (coversAny(str(fact.get("page")), from, to)) {
+                out.add(fact);
+            }
+        }
+        return out;
+    }
+
+    private static boolean coversAny(String label, int from, int to) {
+        if (label == null) {
+            return false;
+        }
+        for (String part : label.split(",")) {
+            java.util.regex.Matcher m = PAGE_PART.matcher(part.trim());
+            if (!m.matches()) {
+                continue;
+            }
+            int a = Integer.parseInt(m.group(1));
+            int b = m.group(2) == null ? a : Integer.parseInt(m.group(2));
+            if (Math.min(a, b) <= to && Math.max(a, b) >= from) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public record EvidenceFile(String readingId, UUID documentId, String fileName, String contentType,
+                               String storageUrl, List<Map<String, Object>> facts) {
+    }
+
+    public record StoredFile(String fileName, String contentType, String storageUrl) {
+    }
+
     /** 관리자 절 상세의 근거 서류 꼬리표 */
     @Transactional(readOnly = true)
     public List<SourceDocument> sourceDocumentTags(List<String> sourceReadingIds) {
@@ -488,7 +566,7 @@ public class DocumentReadingService {
             }
             List<Fulfill> fulfills = fulfillsByDocument.getOrDefault(doc.getId(), List.of());
             Candidate c = new Candidate(sha, doc.getFileName(), doc.getContentType(), Origin.BID_DOCUMENT,
-                    doc.getId(), doc.getDocumentCategory(), new ArrayList<>(fulfills));
+                    doc.getId(), doc.getDocumentCategory(), new ArrayList<>(fulfills), doc.getStorageUrl());
             add(bySha, unhashed, c);
         }
         for (MemberDocument doc : memberDocumentRepository.findByMemberIdOrderByCreatedAtDesc(bidRequest.getMember().getId())) {
@@ -501,7 +579,7 @@ public class DocumentReadingService {
                 if (sha != null) doc.recordContentHash(sha);
             }
             Candidate c = new Candidate(sha, doc.getFileName(), doc.getContentType(), Origin.VAULT,
-                    doc.getId(), doc.getCategory().name(), new ArrayList<>());
+                    doc.getId(), doc.getCategory().name(), new ArrayList<>(), doc.getStorageUrl());
             add(bySha, unhashed, c);
         }
 
@@ -761,10 +839,11 @@ public class DocumentReadingService {
         private final UUID documentId;
         private final String category;
         private final List<Fulfill> fulfills;
+        private final String storageUrl;
         private DocumentReading reading;
 
         private Candidate(String sha256, String fileName, String contentType, Origin origin,
-                          UUID documentId, String category, List<Fulfill> fulfills) {
+                          UUID documentId, String category, List<Fulfill> fulfills, String storageUrl) {
             this.sha256 = sha256;
             this.fileName = fileName;
             this.contentType = contentType;
@@ -772,6 +851,7 @@ public class DocumentReadingService {
             this.documentId = documentId;
             this.category = category;
             this.fulfills = fulfills;
+            this.storageUrl = storageUrl;
         }
 
         private boolean inFlight() {

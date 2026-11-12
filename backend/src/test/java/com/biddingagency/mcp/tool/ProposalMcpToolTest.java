@@ -1,5 +1,6 @@
 package com.biddingagency.mcp.tool;
 
+import com.biddingagency.domain.proposal.service.EvidenceAttachService;
 import com.biddingagency.TestHelper;
 import com.biddingagency.domain.bid.repository.BidRequestRepository;
 import com.biddingagency.domain.bid.service.BidRequestService;
@@ -23,6 +24,7 @@ import com.biddingagency.domain.opportunity.entity.OpportunityVisibility;
 import com.biddingagency.domain.opportunity.entity.RequirementCategory;
 import com.biddingagency.domain.opportunity.entity.RequirementLevel;
 import com.biddingagency.domain.opportunity.repository.OpportunityRequirementItemRepository;
+import com.biddingagency.domain.proposal.entity.ProposalBlock;
 import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
@@ -86,6 +88,8 @@ class ProposalMcpToolTest {
     @Mock private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
     @Mock private FormSourceService formSourceService;
     @Mock private FormFillService formFillService;
+    @Mock private com.biddingagency.domain.reading.service.DocumentPagesService documentPagesService;
+    @Mock private com.biddingagency.domain.proposal.repository.ProposalBlockRepository blockRepository;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ComplianceFixture f = new ComplianceFixture();
@@ -102,7 +106,8 @@ class ProposalMcpToolTest {
         tool = new ProposalMcpTool(bidRequestService, bidDocumentService, noticeRepository, proposalService,
                 referenceSampleService, verificationLogService, complianceService, compositionService, documentReadingService,
                 bidAnalysisService, submissionCheckService, winStrategyService, planningService, formSourceService,
-                formFillService, objectMapper);
+                formFillService, new EvidenceAttachService(documentReadingService, documentPagesService, blockRepository),
+                objectMapper);
         lenient().when(bidAnalysisService.decisionConditions(any())).thenReturn(
                 new com.biddingagency.domain.analysis.service.BidAnalysisService.DecisionConditions(null, List.of()));
         req1 = f.shallPlatform("REQ-001", ComplianceFixture.QC);
@@ -295,6 +300,33 @@ class ProposalMcpToolTest {
         JsonNode verify = objectMapper.readTree(tool.getSectionVerifyInput(args)).get("sourceDocuments");
 
         assertThat(List.<Object>of(context.size(), verify)).containsExactly(1, context);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-478 검증입력_붙임과쪽사실")
+    void 검증입력_붙임과쪽사실() throws Exception {
+        UUID clientDocumentId = UUID.randomUUID();
+        ProposalSection section = TestHelper.withId(ProposalSection.builder().chapterId(f.chapter.getId())
+                .title("Registration").requirementRefs(List.of()).sourceReadingIds(List.of("R-1")).build());
+        givenSection(section);
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+        given(proposalService.getBlocks(section.getId())).willReturn(List.of(ProposalBlock.builder()
+                .blockType(com.biddingagency.domain.proposal.entity.BlockType.EVIDENCE)
+                .sourceEvidence(Map.of("reqId", "REQ-1", "equivalenceReason", "same registry",
+                        "attachments", List.of(Map.of("readingId", "R-1", "clientDocumentId", clientDocumentId.toString(),
+                                "fileName", "reg.pdf", "pageFrom", 2, "pageTo", 3))))
+                .build()));
+        given(documentReadingService.evidenceFiles(f.bidRequest.getId(), List.of("R-1"))).willReturn(Map.of("R-1",
+                new DocumentReadingService.EvidenceFile("R-1", clientDocumentId, "reg.pdf", "application/pdf", "bid/reg.pdf",
+                        List.of(Map.of("key", "등록번호", "value", "2024-1", "page", "2"),
+                                Map.of("key", "대표", "value", "김", "page", "5")))));
+
+        JsonNode attachments = objectMapper.readTree(tool.getSectionVerifyInput(
+                Map.of("sectionId", section.getId().toString()))).get("attachments");
+
+        assertThat(objectMapper.convertValue(attachments, List.class)).isEqualTo(List.of(Map.of(
+                "reqId", "REQ-1", "fileName", "reg.pdf", "pageFrom", 2, "pageTo", 3, "equivalenceReason", "same registry",
+                "facts", List.of(Map.of("key", "등록번호", "value", "2024-1", "page", "2")))));
     }
 
     private BidDocument coverLetter() {

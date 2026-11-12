@@ -18,6 +18,7 @@ import com.biddingagency.domain.proposal.entity.Verdict;
 import com.biddingagency.domain.proposal.service.DocumentComposition;
 import com.biddingagency.domain.proposal.service.CompanyFields;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.EvidenceAttachService;
 import com.biddingagency.domain.proposal.service.FormFillService;
 import com.biddingagency.domain.proposal.service.FormSourceService;
 import com.biddingagency.domain.proposal.service.ProposalService;
@@ -68,6 +69,7 @@ public class ProposalMcpTool {
     private final com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
     private final FormSourceService formSourceService;
     private final FormFillService formFillService;
+    private final EvidenceAttachService evidenceAttachService;
     private final ObjectMapper objectMapper;
 
     // ─── 도구 정의 ────────────────────────────────────────────────────────
@@ -170,7 +172,10 @@ public class ProposalMcpTool {
         Map.of(
             "name", "save_section_blocks",
             "description", "write-section 단계 결과인 한 section 의 block 목록을 저장합니다 (해당 section 의 기존 block 을 전량 교체). " +
-                    "section 이 LOCKED 이면 거부됩니다. 저장 후 section 상태는 DRAFTED 로 전이됩니다.",
+                    "section 이 LOCKED 이면 거부됩니다. 저장 후 section 상태는 DRAFTED 로 전이됩니다. " +
+                    "CR-173 2회차: 섹션 기획서(plan)의 checklist 에서 answerForm 이 EVIDENCE 이고 evidence 가 비지 않은 줄마다 blockType EVIDENCE 블록을 하나 쓰고 " +
+                    "그 블록의 sourceEvidence 에는 {reqId} 만 적습니다. 붙일 서류와 쪽은 서버가 기획에서 옮겨 싣습니다(sourceEvidence.attachments). " +
+                    "어긋나면 저장하지 않고 status REJECTED 와 reasons 를 줍니다. 사유대로 고쳐 다시 저장하세요.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -258,7 +263,9 @@ public class ProposalMcpTool {
                     "CR-159: requirements 의 reqId 마다 본문이 그 요구에 답했는지 보고 save_verification_result 의 requirementChecks 로 보내세요. " +
                     "CR-169: sourceDocuments(get_section_context 와 같은 꼴)도 근거입니다. 고객 회사에 관한 사실이 sourceDocuments 의 facts 에 없으면 환각입니다. " +
                     "CR-189: noticeFacts, priceItems, company(get_section_context 와 같은 꼴)도 근거입니다. 공고에 관한 문장이 noticeFacts 나 priceItems 에 있으면 환각이 아닙니다. " +
-                    "CR-172: requirements 줄마다 answerForm 을 붙입니다. NOT_ANSWERED 인 줄은 판정하지 말고, EVIDENCE, FORM, PRICE 인 줄은 가리키는 문장이 있으면 답함으로 판정하세요.",
+                    "CR-172: requirements 줄마다 answerForm 을 붙입니다. NOT_ANSWERED 인 줄은 판정하지 말고, EVIDENCE, FORM, PRICE 인 줄은 가리키는 문장이 있으면 답함으로 판정하세요. " +
+                    "CR-173 2회차: attachments([{reqId, fileName, pageFrom, pageTo, equivalenceReason, facts}])는 증빙 블록 뒤에 원본 그대로 붙는 고객 서류의 쪽과 그 쪽의 사실입니다. " +
+                    "증빙 블록 글이 그 사실과 맞는지 보세요. equivalenceReason 이 있는 줄에서 원문이 요구한 서류를 갖췄다고 쓰면 환각입니다.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -554,7 +561,19 @@ public class ProposalMcpTool {
             ));
         }
 
-        proposalService.replaceBlocks(sectionId, blocks);
+        ProposalSection section = proposalService.getSection(sectionId);
+        UUID bidRequestId = bidDocumentService.findById(proposalService.getChapter(section.getChapterId()).getDocumentId())
+                .getBidRequest().getId();
+        EvidenceAttachService.Result attached = evidenceAttachService.attach(bidRequestId, section, blocks);
+        if (!attached.reasons().isEmpty()) {
+            log.info("MCP save_section_blocks 거부: sectionId={}, reasons={}", sectionId, attached.reasons());
+            Map<String, Object> rejected = new LinkedHashMap<>();
+            rejected.put("sectionId", sectionId.toString());
+            rejected.put("status", "REJECTED");
+            rejected.put("reasons", attached.reasons());
+            return toJson(rejected);
+        }
+        proposalService.replaceBlocks(sectionId, attached.blocks());
         log.info("MCP save_section_blocks: sectionId={}, blocks={}", sectionId, blocks.size());
         return toJson(Map.of(
                 "sectionId", sectionId.toString(),
@@ -633,11 +652,44 @@ public class ProposalMcpTool {
         result.put("requirements", complianceService.sectionRequirements(chapter.getDocumentId(), section));
         result.put("generatedBody", body.toString().trim());
         result.put("blockCount", blocks.size());
+        result.put("attachments", attachmentsWithFacts(bidRequest.getId(), blocks));
         result.put("opportunityText", buildOpportunityText(opp));
         result.put("referenceSamples", samples);
         result.put("sourceDocuments", documentReadingService.sourceDocuments(bidRequest.getId(), section.getSourceReadingIds()));
         putSectionGrounds(result, doc.getDocumentType(), bidRequest);
         return toJson(result);
+    }
+
+    /** 절의 붙임과 그 쪽의 서류 사실 (CR-173 2회차). 절 검증이 증빙 블록 글을 붙인 쪽과 대조한다 */
+    private List<Map<String, Object>> attachmentsWithFacts(UUID bidRequestId, List<ProposalBlock> blocks) {
+        List<EvidenceAttachService.Attachment> all = new ArrayList<>();
+        Map<EvidenceAttachService.Attachment, String> equivalence = new HashMap<>();
+        for (ProposalBlock b : blocks) {
+            for (EvidenceAttachService.Attachment a : EvidenceAttachService.attachments(b)) {
+                all.add(a);
+                Object reason = b.getSourceEvidence().get(EvidenceAttachService.EQUIVALENCE_REASON);
+                if (reason != null) equivalence.put(a, reason.toString());
+            }
+        }
+        if (all.isEmpty()) {
+            return List.of();
+        }
+        Map<String, DocumentReadingService.EvidenceFile> files = documentReadingService.evidenceFiles(bidRequestId,
+                all.stream().map(EvidenceAttachService.Attachment::readingId).filter(java.util.Objects::nonNull).toList());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (EvidenceAttachService.Attachment a : all) {
+            DocumentReadingService.EvidenceFile file = a.readingId() == null ? null : files.get(a.readingId());
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("reqId", a.reqId());
+            m.put("fileName", a.fileName());
+            m.put("pageFrom", a.pageFrom());
+            m.put("pageTo", a.pageTo());
+            m.put("equivalenceReason", equivalence.get(a));
+            m.put("facts", file == null ? List.of()
+                    : DocumentReadingService.factsOnPages(file.facts(), a.pageFrom(), a.pageTo()));
+            out.add(m);
+        }
+        return out;
     }
 
     /** verify-fidelity WF — 공고문 정제 원문/생성 본문 반환 (NOTICE 분기). */

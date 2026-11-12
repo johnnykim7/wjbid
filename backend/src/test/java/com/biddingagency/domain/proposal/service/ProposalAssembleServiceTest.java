@@ -7,6 +7,7 @@ import com.biddingagency.domain.document.entity.BidDocumentVersion;
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.service.DocumentVersionService;
 import com.biddingagency.domain.event.DocumentGeneratedEvent;
+import com.biddingagency.domain.proposal.entity.BlockType;
 import com.biddingagency.domain.proposal.entity.ProposalBlock;
 import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
@@ -145,5 +146,33 @@ class ProposalAssembleServiceTest {
         ArgumentCaptor<DocumentGeneratedEvent> event = ArgumentCaptor.forClass(DocumentGeneratedEvent.class);
         verify(eventPublisher).publishEvent(event.capture());
         assertThat(event.getValue().getVersionNo()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-479 묶기_증빙블록뒤붙임노드")
+    void 묶기_증빙블록뒤붙임노드() {
+        UUID reg = UUID.randomUUID();
+        UUID tax = UUID.randomUUID();
+        ProposalSection s = section("A", "Registration");
+        ProposalBlock evidence = ProposalBlock.builder().blockType(BlockType.EVIDENCE).contentJson(paragraph("registered"))
+                .sourceEvidence(Map.of("reqId", "REQ-1", "attachments", List.of(
+                        Map.of("readingId", "R-1", "clientDocumentId", reg.toString(), "fileName", "reg.pdf",
+                                "pageFrom", 2, "pageTo", 3),
+                        Map.of("readingId", "R-2", "clientDocumentId", tax.toString(), "fileName", "tax.png",
+                                "pageFrom", 1, "pageTo", 1))))
+                .build();
+        given(proposalService.getTree(documentId)).willReturn(List.of(
+                new ChapterWithSections(chapter("I", "Admin"), List.of(s))));
+        given(proposalService.getBlocks(s.getId())).willReturn(List.of(evidence, block(paragraph("after"))));
+
+        Map<String, Object> doc = assembleService.buildDocument(documentId);
+
+        assertThat(content(doc)).containsExactly(
+                heading(1, "I. Admin"), heading(2, "A Registration"), paragraph("registered"),
+                Map.of("type", "evidencePages", "attrs", Map.of("reqId", "REQ-1", "clientDocumentId", reg.toString(),
+                        "fileName", "reg.pdf", "pageFrom", 2, "pageTo", 3)),
+                Map.of("type", "evidencePages", "attrs", Map.of("reqId", "REQ-1", "clientDocumentId", tax.toString(),
+                        "fileName", "tax.png", "pageFrom", 1, "pageTo", 1)),
+                paragraph("after"));
     }
 }

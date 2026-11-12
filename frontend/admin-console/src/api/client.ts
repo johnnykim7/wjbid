@@ -166,6 +166,10 @@ export const unlockDocument = (id: string) =>
 export const exportDocumentPdf = (id: string) =>
   api.get(`/bid-documents/${id}/export/pdf`, { responseType: 'blob' })
 
+// CR-173 2회차: 증빙 블록의 붙임 쪽만 담은 PDF
+export const getEvidencePages = (blockId: string, index: number) =>
+  api.get<Blob>(`/admin/proposal-blocks/${blockId}/attachments/${index}/pages`, { responseType: 'blob' })
+
 // CR-030 — Proposal section tree
 export const getProposalTree = (documentId: string) =>
   api.get(`/admin/bid-documents/${documentId}/chapters`)

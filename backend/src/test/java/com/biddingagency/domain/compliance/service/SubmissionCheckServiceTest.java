@@ -349,4 +349,62 @@ class SubmissionCheckServiceTest {
         verify(proposalService, never()).markDrafting(any());
         verify(noteRepository).findByBidRequestIdAndTargetTypeAndTargetKey(eq(bidRequestId), eq(SubmissionNoteTarget.REQ_LINE), anyString());
     }
+
+    private void givenEvidencePlan(List<Map<String, Object>> evidence, String equivalenceReason) {
+        Map<String, Object> row = new java.util.LinkedHashMap<>(Map.of("reqId", "REQ-001", "answerForm", "EVIDENCE",
+                "evidence", evidence));
+        if (equivalenceReason != null) row.put("equivalenceReason", equivalenceReason);
+        if (evidence.isEmpty()) row.put("reason", "no registration on file");
+        section.savePlan(Map.of("checklist", List.of(row)), ANALYZED_AT);
+    }
+
+    private static List<Map<String, Object>> onePage() {
+        return List.of(Map.of("readingId", READING_ID.toString(), "pageFrom", 1, "pageTo", 1));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-484 제출검사_붙임있음_절판정따름")
+    void 붙임있음_절판정따름() {
+        shall();
+        givenEvidencePlan(onePage(), null);
+        givenVerdict(Verdict.PASS);
+
+        assertThat(statusOfFirstLine()).isEqualTo("MET");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-485 제출검사_다른서류_동등여부확인")
+    void 다른서류_동등여부확인() {
+        shall();
+        givenEvidencePlan(onePage(), "state license instead of federal registration");
+        givenVerdict(Verdict.PASS);
+
+        SubmissionCheckService.LineRow row = service.check(bidRequestId).lines().get(0);
+
+        assertThat(List.of(row.status(), row.reason()))
+                .containsExactly("EQUIVALENCE_CHECK", "state license instead of federal registration");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-486 제출검사_빈증빙_미충족")
+    void 빈증빙_미충족() {
+        shall();
+        givenEvidencePlan(List.of(), null);
+        givenVerdict(Verdict.PASS);
+
+        SubmissionCheckService.LineRow row = service.check(bidRequestId).lines().get(0);
+
+        assertThat(List.of(row.status(), row.reason())).containsExactly("NOT_MET", "EVIDENCE_NONE");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-487 제출검사_줄처리먼저")
+    void 줄처리먼저() {
+        shall();
+        givenEvidencePlan(onePage(), "state license instead of federal registration");
+        givenVerdict(Verdict.PASS);
+        givenLineNote("REQ-001", SubmissionDisposition.EQUIVALENT, ANALYZED_AT);
+
+        assertThat(statusOfFirstLine()).isEqualTo("EQUIVALENT");
+    }
 }

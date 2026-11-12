@@ -147,6 +147,7 @@ public class McpDispatcher {
             // CR-172 절 기획
             case "get_section_plan_input"      -> proposalPlanningMcpTool.getSectionPlanInput(args);
             case "save_section_plans"          -> proposalPlanningMcpTool.saveSectionPlans(args);
+            case "get_document_pages"          -> proposalPlanningMcpTool.getDocumentPages(args);
             default -> throw new IllegalArgumentException("알 수 없는 도구: " + toolName);
         };
     }

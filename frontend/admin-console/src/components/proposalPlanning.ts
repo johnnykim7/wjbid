@@ -128,3 +128,10 @@ export function sectionsOf(document: PlanningDocument): PlanningSection[] {
 export function pageTotal(document: PlanningDocument): number {
   return sectionsOf(document).reduce((sum, s) => sum + pagesOf(s), 0)
 }
+
+/** 붙일 쪽 (CR-173 2회차). 한 쪽이면 n쪽, 여러 쪽이면 n~m쪽 */
+export function pageRange(from: unknown, to: unknown): string {
+  const a = from === null || from === undefined ? '' : String(from)
+  const b = to === null || to === undefined ? '' : String(to)
+  return !b || a === b ? `${a}쪽` : `${a}~${b}쪽`
+}

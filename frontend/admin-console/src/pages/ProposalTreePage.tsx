@@ -10,6 +10,7 @@ import {
   getProposalSectionVerification,
   reverifyProposalSection,
   getProposalCoverage,
+  getEvidencePages,
 } from '../api/client'
 import {
   Alert,
@@ -32,6 +33,8 @@ import CoverageBand from '../components/CoverageBand'
 import DocumentReadingFacts from '../components/DocumentReadingFacts'
 import { ToneBadge } from '../components/StateBadge'
 import { Loading } from '../components/LoadState'
+import { pageRange } from '../components/proposalPlanning'
+import { openPdf } from '../utils/files'
 import { readingStatusLabel } from '../components/documentReading'
 import type { SourceDocument } from '../components/documentReading'
 import type { Coverage } from '../components/CoverageBand'
@@ -113,6 +116,27 @@ const STATUS_LABEL: Record<SectionStatus, string> = {
 }
 
 /** TipTap JSON node 에서 평문 텍스트 추출 (읽기 전용 미리보기용). */
+interface Attachment {
+  fileName: string
+  pageFrom: unknown
+  pageTo: unknown
+}
+
+/** 증빙 블록의 붙임. 서버가 기획에서 옮겨 실은 파일 이름과 쪽 (CR-173 2회차) */
+function attachmentsOf(block: BlockNode): Attachment[] {
+  const raw = block.blockType === 'EVIDENCE' ? block.sourceEvidence?.attachments : null
+  if (!Array.isArray(raw)) return []
+  return raw.map((a) => {
+    const m = (a ?? {}) as Record<string, unknown>
+    return { fileName: String(m.fileName ?? ''), pageFrom: m.pageFrom, pageTo: m.pageTo }
+  })
+}
+
+async function viewPages(blockId: string, index: number) {
+  const failure = await openPdf(() => getEvidencePages(blockId, index), '붙인 쪽을 열지 못했습니다')
+  if (failure) toast.error(failure)
+}
+
 function extractText(node: unknown): string {
   if (!node || typeof node !== 'object') return ''
   const n = node as Record<string, unknown>
@@ -544,9 +568,17 @@ export default function ProposalTreePage() {
                       {detail.blocks.map((b) => {
                         const text = extractText(b.contentJson)
                         return (
-                          <p key={b.id} className="whitespace-pre-wrap text-sm text-foreground">
-                            {text || <span className="text-muted-foreground">(빈 block)</span>}
-                          </p>
+                          <div key={b.id} className="space-y-1">
+                            <p className="whitespace-pre-wrap text-sm text-foreground">
+                              {text || <span className="text-muted-foreground">(빈 block)</span>}
+                            </p>
+                            {attachmentsOf(b).map((a, i) => (
+                              <div key={i} className="flex items-center gap-2 text-xs text-muted-foreground">
+                                <span>붙임: {a.fileName} {pageRange(a.pageFrom, a.pageTo)}</span>
+                                <Button variant="outline" size="sm" onClick={() => viewPages(b.id, i)}>쪽 보기</Button>
+                              </div>
+                            ))}
+                          </div>
                         )
                       })}
                     </div>

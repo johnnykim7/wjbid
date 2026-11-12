@@ -1,5 +1,6 @@
 package com.biddingagency.mcp.tool;
 
+import com.biddingagency.domain.reading.service.DocumentPagesService;
 import com.biddingagency.TestHelper;
 import com.biddingagency.domain.bid.service.BidRequestService;
 import com.biddingagency.domain.compliance.service.ComplianceFixture;
@@ -44,6 +45,7 @@ class ProposalPlanningMcpToolTest {
     @Mock private DocumentCompositionService documentCompositionService;
     @Mock private WinStrategyService winStrategyService;
     @Mock private ProposalPlanningService planningService;
+    @Mock private DocumentPagesService documentPagesService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ComplianceFixture f = new ComplianceFixture();
@@ -54,7 +56,8 @@ class ProposalPlanningMcpToolTest {
     @BeforeEach
     void setUp() {
         tool = new ProposalPlanningMcpTool(bidDocumentService, bidRequestService, proposalService, complianceService,
-                documentReadingService, documentCompositionService, winStrategyService, planningService, objectMapper);
+                documentReadingService, documentPagesService, documentCompositionService, winStrategyService, planningService,
+                objectMapper);
         first = f.section("Quality", List.of("REQ-001"));
         first.savePlan(Map.of("sectionStrategy", Map.of("what", "품질 관리"), "topic", Map.of("sentence", "점검으로 결함을 줄입니다")),
                 LocalDateTime.now());

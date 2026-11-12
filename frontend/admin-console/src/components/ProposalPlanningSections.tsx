@@ -11,7 +11,7 @@ import {
 import { Card, ReqList, SimpleTable, joined } from './BidAnalysisSections'
 import { arr, obj, str } from './bidAnalysis'
 import type { Json } from './bidAnalysis'
-import { ANSWER_FORM_LABEL, GRAPHIC_LABEL, pageTotal, pagesOf } from './proposalPlanning'
+import { ANSWER_FORM_LABEL, GRAPHIC_LABEL, pageRange, pageTotal, pagesOf } from './proposalPlanning'
 import type { PlanningChapter, PlanningDocument, PlanningSection } from './proposalPlanning'
 
 // 열 이름은 스킬 04 Part C 목차 전략표 원문 그대로
@@ -60,6 +60,30 @@ function ProposalStrategy({ outline, hotButtonTitles }: { outline: Json; hotButt
   )
 }
 
+/** 답의 형태. 증빙 줄은 기획이 정한 붙일 쪽과 원문과 다른 서류의 이유를 같이 보인다 (CR-173 2회차) */
+function AnswerForm({ line }: { line: Json }) {
+  const form = str(line.answerForm)
+  const label = ANSWER_FORM_LABEL[form] ?? (form || '-')
+  if (form !== 'EVIDENCE' || !Array.isArray(line.evidence)) return <>{label}</>
+  const items = arr(line.evidence).map(obj)
+  const equivalence = str(line.equivalenceReason)
+  return (
+    <div className="max-w-xs space-y-0.5">
+      <div>{label}</div>
+      {items.length === 0 ? (
+        <p className="whitespace-normal text-xs text-muted-foreground">붙일 서류 없음: {str(line.reason) || '-'}</p>
+      ) : (
+        items.map((e, i) => (
+          <p key={i} className="whitespace-normal text-xs text-muted-foreground">
+            붙일 쪽: {str(e.fileName) || str(e.readingId)} {pageRange(e.pageFrom, e.pageTo)}
+          </p>
+        ))
+      )}
+      {equivalence && <p className="whitespace-normal text-xs text-amber-500">원문과 다른 서류: {equivalence}</p>}
+    </div>
+  )
+}
+
 /** 스킬 05 섹션 기획서 7요소. 칸 이름은 스킬 05 템플릿 원문 그대로 */
 export function SectionPlanView({ plan }: { plan: Json }) {
   const strategy = obj(plan.sectionStrategy)
@@ -79,7 +103,7 @@ export function SectionPlanView({ plan }: { plan: Json }) {
             str(line.reqId) || '-',
             <Text value={line.original} />,
             str(line.verb) || '-',
-            ANSWER_FORM_LABEL[str(line.answerForm)] ?? (str(line.answerForm) || '-'),
+            <AnswerForm line={line} />,
             <Text value={line.reason} />,
             <Text value={line.sourceRef} />,
           ]

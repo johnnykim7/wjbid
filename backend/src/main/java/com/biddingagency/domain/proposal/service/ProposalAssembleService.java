@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,6 +33,7 @@ import java.util.UUID;
 public class ProposalAssembleService {
 
     static final String CHANGE_SUMMARY = "Assembled from proposal sections";
+    public static final String EVIDENCE_PAGES = "evidencePages";
 
     private final ProposalService proposalService;
     private final DocumentVersionService documentVersionService;
@@ -58,6 +60,7 @@ public class ProposalAssembleService {
                 content.add(heading(2, joinLabel(section.getSubfactorLabel(), " ", section.getTitle())));
                 for (ProposalBlock block : proposalService.getBlocks(section.getId())) {
                     appendBlock(content, block.getContentJson());
+                    EvidenceAttachService.attachments(block).forEach(a -> content.add(evidencePages(a)));
                 }
             }
         }
@@ -75,6 +78,17 @@ public class ProposalAssembleService {
             return;
         }
         content.add(node);
+    }
+
+    /** 증빙 블록 뒤의 붙임 노드. 문서 PDF 가 이 자리에 고객 서류의 쪽을 원본 그대로 잇는다 (CR-173 2회차, BIZ-137) */
+    static Map<String, Object> evidencePages(EvidenceAttachService.Attachment a) {
+        Map<String, Object> attrs = new LinkedHashMap<>();
+        attrs.put("reqId", a.reqId());
+        attrs.put("clientDocumentId", a.clientDocumentId().toString());
+        attrs.put("fileName", a.fileName());
+        attrs.put("pageFrom", a.pageFrom());
+        attrs.put("pageTo", a.pageTo());
+        return Map.of("type", EVIDENCE_PAGES, "attrs", attrs);
     }
 
     private static String joinLabel(String label, String separator, String title) {

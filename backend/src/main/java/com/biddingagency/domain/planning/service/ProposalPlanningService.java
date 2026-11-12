@@ -27,6 +27,8 @@ import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
 import com.biddingagency.domain.proposal.service.ProposalService;
+import com.biddingagency.domain.reading.service.DocumentPagesService;
+import com.biddingagency.domain.reading.service.DocumentPagesService.PageInfo;
 import com.biddingagency.domain.strategy.service.WinStrategyService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -64,6 +66,7 @@ public class ProposalPlanningService {
     private final WinStrategyService winStrategyService;
     private final BidAnalysisService analysisService;
     private final AIWorkflowService aiWorkflowService;
+    private final DocumentPagesService documentPagesService;
     private final Clock clock;
 
     public ProposalPlanningService(ProposalPlanningRepository planningRepository,
@@ -75,6 +78,7 @@ public class ProposalPlanningService {
                                    WinStrategyService winStrategyService,
                                    BidAnalysisService analysisService,
                                    @Lazy AIWorkflowService aiWorkflowService,
+                                   DocumentPagesService documentPagesService,
                                    Clock clock) {
         this.planningRepository = planningRepository;
         this.bidRequestRepository = bidRequestRepository;
@@ -85,6 +89,7 @@ public class ProposalPlanningService {
         this.winStrategyService = winStrategyService;
         this.analysisService = analysisService;
         this.aiWorkflowService = aiWorkflowService;
+        this.documentPagesService = documentPagesService;
         this.clock = clock;
     }
 
@@ -239,6 +244,9 @@ public class ProposalPlanningService {
         Map<String, ProposalSection> byId = new HashMap<>();
         sections.forEach(s -> byId.put(s.getId().toString(), s));
 
+        Map<String, PageInfo> files = refusal != null ? Map.of()
+                : documentPagesService.pageInfo(bidRequestId, evidenceReadingIds(plans));
+
         List<String> saved = new ArrayList<>();
         List<Map<String, Object>> rejected = new ArrayList<>();
         for (Map<String, Object> entry : plans) {
@@ -254,10 +262,10 @@ public class ProposalPlanningService {
             } else {
                 reasons = SectionPlanValidator.validate(map(entry.get("plan")), section.getRequirementRefs(),
                         answerFormDefaults(documentId, section), section.getSourceReadingIds(),
-                        pagesOf(section.getOutlineJson()));
+                        pagesOf(section.getOutlineJson()), files);
             }
             if (reasons.isEmpty()) {
-                section.savePlan(normalized(map(entry.get("plan"))), now());
+                section.savePlan(normalized(map(entry.get("plan")), files), now());
                 saved.add(sectionId);
             } else {
                 Map<String, Object> r = new LinkedHashMap<>();
@@ -279,6 +287,28 @@ public class ProposalPlanningService {
         result.put("rejected", rejected);
         result.put("remaining", remaining);
         return result;
+    }
+
+    /** 증빙 줄이 붙일 서류로 가리킨 readingId. 저장 검사가 그 서류의 꼴과 쪽수를 본다(BIZ-136) */
+    static Set<String> evidenceReadingIds(List<Map<String, Object>> plans) {
+        Set<String> ids = new LinkedHashSet<>();
+        for (Map<String, Object> entry : plans) {
+            if (!(map(entry.get("plan")).get("checklist") instanceof List<?> rows)) {
+                continue;
+            }
+            for (Object row : rows) {
+                if (!(map(row).get("evidence") instanceof List<?> items)) {
+                    continue;
+                }
+                for (Object item : items) {
+                    Object id = map(item).get("readingId");
+                    if (id != null) {
+                        ids.add(id.toString());
+                    }
+                }
+            }
+        }
+        return ids;
     }
 
     /** 대응 REQ ID 별 답의 형태 기본값. 매트릭스에 없는 번호는 들지 않는다 */
@@ -408,13 +438,16 @@ public class ProposalPlanningService {
 
     /** 답의 형태와 그래픽 유형을 정한 이름으로 맞춘다. 검사를 거친 값이라 parse 가 null 을 내지 않는다 */
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> normalized(Map<String, Object> plan) {
+    private static Map<String, Object> normalized(Map<String, Object> plan, Map<String, PageInfo> files) {
         Map<String, Object> copy = new LinkedHashMap<>(plan);
         if (copy.get("checklist") instanceof List<?> rows) {
             List<Object> lines = new ArrayList<>();
             for (Object row : rows) {
                 Map<String, Object> line = new LinkedHashMap<>((Map<String, Object>) row);
                 line.put("answerForm", AnswerForm.parse(line.get("answerForm")).name());
+                if (line.get("evidence") instanceof List<?> items) {
+                    line.put("evidence", items.stream().map(item -> withFileName(map(item), files)).toList());
+                }
                 lines.add(line);
             }
             copy.put("checklist", lines);
@@ -425,6 +458,18 @@ public class ProposalPlanningService {
             copy.put("graphic", graphic);
         }
         return copy;
+    }
+
+    /** 기획 확정 화면과 작성이 붙일 서류를 이름으로 보도록 서버가 파일 이름을 싣는다. AI 가 적은 이름은 쓰지 않는다 */
+    private static Map<String, Object> withFileName(Map<String, Object> item, Map<String, PageInfo> files) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        Object readingId = item.get("readingId");
+        PageInfo file = readingId == null ? null : files.get(readingId.toString());
+        out.put("readingId", readingId);
+        out.put("fileName", file == null ? null : file.fileName());
+        out.put("pageFrom", item.get("pageFrom"));
+        out.put("pageTo", item.get("pageTo"));
+        return out;
     }
 
     static Integer pagesOf(Map<String, Object> outline) {

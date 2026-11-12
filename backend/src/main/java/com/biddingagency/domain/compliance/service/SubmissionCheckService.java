@@ -28,6 +28,7 @@ import com.biddingagency.domain.proposal.entity.VerificationLog;
 import com.biddingagency.domain.proposal.entity.VerificationMethod;
 import com.biddingagency.domain.proposal.entity.VerificationTargetType;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.EvidenceAttachService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -71,6 +72,7 @@ public class SubmissionCheckService {
     private static final String REASON_SECTION_FAILED = "SECTION_FAILED";
     private static final String REASON_SECTION_UNVERIFIED = "SECTION_UNVERIFIED";
     private static final String REASON_INPUT_CHANGED = "INPUT_CHANGED";
+    private static final String REASON_EVIDENCE_NONE = "EVIDENCE_NONE";
     private static final String BLOCKER_NOT_READY = "NOT_READY";
     private static final String BLOCKER_SECTION_NOT_PASSED = "SECTION_NOT_PASSED";
     private static final String BLOCKER_INPUT_CHANGED = "INPUT_CHANGED";
@@ -103,9 +105,10 @@ public class SubmissionCheckService {
         List<SectionRow> sections = new ArrayList<>();
         Map<String, List<SectionRow>> sectionsByRef = new HashMap<>();
         Map<UUID, SectionRow> sectionsById = new HashMap<>();
-        collectSections(bidRequest, notice, sections, sectionsByRef, sectionsById);
+        Map<String, PlanEvidence> evidenceByRef = new HashMap<>();
+        collectSections(bidRequest, notice, sections, sectionsByRef, sectionsById, evidenceByRef);
 
-        List<LineRow> lines = lines(bidRequest, notes, sectionsByRef, sectionsById);
+        List<LineRow> lines = lines(bidRequest, notes, sectionsByRef, sectionsById, evidenceByRef);
         List<ConditionRow> conditions = conditions(bidRequestId, notes);
         BidPriceService.PriceTable table = bidPriceService.adminTable(bidRequestId);
         PriceSummary price = new PriceSummary(table.status(), table.lineCount(), table.filledCount(), table.total());
@@ -214,7 +217,8 @@ public class SubmissionCheckService {
     }
 
     private void collectSections(BidRequest bidRequest, Notice notice, List<SectionRow> sections,
-                                 Map<String, List<SectionRow>> byRef, Map<UUID, SectionRow> byId) {
+                                 Map<String, List<SectionRow>> byRef, Map<UUID, SectionRow> byId,
+                                 Map<String, PlanEvidence> evidenceByRef) {
         SharedInput shared = sharedInput(bidRequest, notice);
         for (BidDocument document : documentRepository.findByBidRequestId(bidRequest.getId())) {
             for (ProposalService.ChapterWithSections chapter : proposalService.getTree(document.getId())) {
@@ -227,6 +231,7 @@ public class SubmissionCheckService {
                             byRef.computeIfAbsent(ref, r -> new ArrayList<>()).add(row);
                         }
                     }
+                    collectEvidence(section, evidenceByRef);
                 }
             }
         }
@@ -252,8 +257,23 @@ public class SubmissionCheckService {
         return new SectionRow(documentId, section.getId(), section.getTitle(), log.getVerdict().name(), changed);
     }
 
+    /** BIZ-138: 절 기획의 증빙 줄(장, 절 순서로 먼저 나온 것). 증빙 지정 전 기획은 들지 않는다 */
+    private static void collectEvidence(ProposalSection section, Map<String, PlanEvidence> evidenceByRef) {
+        Map<String, Map<String, Object>> evidenceLines = EvidenceAttachService.evidenceLines(section.getPlanJson());
+        if (evidenceLines == null) {
+            return;
+        }
+        evidenceLines.forEach((reqId, line) -> {
+            Object reason = line.get(EvidenceAttachService.EQUIVALENCE_REASON);
+            String equivalence = reason == null || reason.toString().isBlank() ? null : reason.toString().trim();
+            evidenceByRef.putIfAbsent(reqId, new PlanEvidence(section.getId(),
+                    EvidenceAttachService.items(line).isEmpty(), equivalence));
+        });
+    }
+
     private List<LineRow> lines(BidRequest bidRequest, Map<String, SubmissionCheckNote> notes,
-                                Map<String, List<SectionRow>> sectionsByRef, Map<UUID, SectionRow> sectionsById) {
+                                Map<String, List<SectionRow>> sectionsByRef, Map<UUID, SectionRow> sectionsById,
+                                Map<String, PlanEvidence> evidenceByRef) {
         Map<UUID, RequirementFulfillmentMap> maps = new HashMap<>();
         for (RequirementFulfillmentMap map : fulfillmentMapRepository.findByBidRequestId(bidRequest.getId())) {
             maps.put(map.getRequirementItem().getId(), map);
@@ -263,8 +283,10 @@ public class SubmissionCheckService {
             SubmissionCheckNote note = notes.get(noteKey(SubmissionNoteTarget.REQ_LINE, item.getReqId()));
             RequirementFulfillmentMap map = maps.get(item.getId());
             List<SectionRow> attached = attachedSections(item, map, sectionsByRef, sectionsById);
+            PlanEvidence evidence = evidenceByRef.get(item.getReqId());
             LineJudgement judgement = note != null
                     ? new LineJudgement(RequirementCheckStatus.of(note.getDisposition()), null)
+                    : evidence != null ? judgeEvidence(evidence, sectionsById.get(evidence.sectionId()))
                     : judge(map, attached);
             rows.add(new LineRow(
                     item.getReqId(),
@@ -299,6 +321,28 @@ public class SubmissionCheckService {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /** BIZ-138: 증빙 줄은 붙임과 그 절의 판정으로 가른다. 원문과 다른 서류로 답한 줄은 관리자가 동등 인정으로 풀어야 한다 */
+    private static LineJudgement judgeEvidence(PlanEvidence evidence, SectionRow section) {
+        if (evidence.empty()) {
+            return new LineJudgement(RequirementCheckStatus.NOT_MET, REASON_EVIDENCE_NONE);
+        }
+        if (evidence.equivalenceReason() != null) {
+            return new LineJudgement(RequirementCheckStatus.EQUIVALENCE_CHECK, evidence.equivalenceReason());
+        }
+        if (section == null) {
+            return new LineJudgement(RequirementCheckStatus.NOT_CHECKED, null);
+        }
+        if (Verdict.UNVERIFIED.name().equals(section.verdict())) {
+            return new LineJudgement(RequirementCheckStatus.UNVERIFIED, REASON_SECTION_UNVERIFIED);
+        }
+        if (section.inputChanged()) {
+            return new LineJudgement(RequirementCheckStatus.UNVERIFIED, REASON_INPUT_CHANGED);
+        }
+        return Verdict.PASS.name().equals(section.verdict())
+                ? new LineJudgement(RequirementCheckStatus.MET, null)
+                : new LineJudgement(RequirementCheckStatus.NOT_MET, REASON_SECTION_FAILED);
     }
 
     private static LineJudgement judge(RequirementFulfillmentMap map, List<SectionRow> attached) {
@@ -449,6 +493,9 @@ public class SubmissionCheckService {
     }
 
     private record LineJudgement(RequirementCheckStatus status, String reason) {
+    }
+
+    private record PlanEvidence(UUID sectionId, boolean empty, String equivalenceReason) {
     }
 
     public record Check(boolean submittable, List<Blocker> blockers, List<SectionRow> sections, List<LineRow> lines,

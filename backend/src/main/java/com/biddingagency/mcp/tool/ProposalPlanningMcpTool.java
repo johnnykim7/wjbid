@@ -11,6 +11,8 @@ import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
 import com.biddingagency.domain.proposal.service.ProposalService;
+import com.biddingagency.domain.reading.service.DocumentPagesService;
+import com.biddingagency.domain.reading.service.DocumentPagesService.PageInfo;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.domain.strategy.service.WinStrategyService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,6 +28,7 @@ import java.util.*;
  *
  * - get_section_plan_input : proposal-section-plan WF 가 절 세 개의 기획 입력을 받는다
  * - save_section_plans     : 같은 WF 가 섹션 기획서를 저장한다. 저장 검사를 통과한 절만 저장된다
+ * - get_document_pages     : 같은 WF 가 증빙 줄에 붙일 쪽을 정하려고 근거 서류의 쪽 글을 읽는다 (CR-173 2회차)
  */
 @Slf4j
 @Component
@@ -37,6 +40,7 @@ public class ProposalPlanningMcpTool {
     private final ProposalService proposalService;
     private final ComplianceService complianceService;
     private final DocumentReadingService documentReadingService;
+    private final DocumentPagesService documentPagesService;
     private final DocumentCompositionService documentCompositionService;
     private final WinStrategyService winStrategyService;
     private final ProposalPlanningService planningService;
@@ -47,7 +51,8 @@ public class ProposalPlanningMcpTool {
             "name", "get_section_plan_input",
             "description", "절 기획(섹션 기획서 작성)에 필요한 입력을 조회합니다 (CR-172). " +
                     "documentType, chapters(장 라벨과 제목, 절마다 sectionId, subfactorLabel, title, scope, minWords, outline(목차 전략표 줄)), " +
-                    "targets(sectionIds 의 절마다 requirements(get_section_context 와 같은 꼴, 줄마다 answerFormDefault)와 sourceDocuments(근거 고객 서류)), " +
+                    "targets(sectionIds 의 절마다 requirements(get_section_context 와 같은 꼴, 줄마다 answerFormDefault)와 sourceDocuments(근거 고객 서류, " +
+                    "서류마다 attachable(PDF 나 그림이라 쪽으로 붙일 수 있음)과 totalPages(쪽수))), " +
                     "winStrategy(승인된 수주 전략), priorPlans(같은 문서에서 앞서 저장한 섹션 기획서의 sectionStrategy 와 topic, 겹치지 않게 쓰세요), " +
                     "instruction(다시 기획 지시, 없으면 null), company(회원 회사 칸), noticeSummary(공고문 요약)를 줍니다. " +
                     "sectionIds 에 이 문서의 절이 아닌 id 가 있으면 거부합니다.",
@@ -67,6 +72,9 @@ public class ProposalPlanningMcpTool {
                     "answerFormDefault 와 다르면 reason 이 있으며, NOT_ANSWERED 면 reason 과 sourceRef(공고 원문 근거)가 있다. topic.sentence 가 있다. " +
                     "graphic.type 은 AS_IS_TO_BE, VERSUS, PROCESS, TIMELINE, STRUCTURE, PARALLEL, NONE 가운데 하나이고 NONE 이 아니면 title 과 caption(Action Caption)이 있다. " +
                     "mockup 은 1쪽 이상이고 outline.pages 이하다. execution.readingIds 는 그 절의 sourceDocuments 의 readingId 만 쓴다. " +
+                    "CR-173 2회차: answerForm 이 EVIDENCE 인 줄은 evidence([{readingId, pageFrom, pageTo}], 붙일 근거 서류와 쪽 범위)가 있어야 하고 다른 줄은 두지 않는다. " +
+                    "붙일 서류가 없으면 evidence 는 빈 배열이고 reason 이 있다. readingId 는 그 절의 sourceDocuments 가운데 attachable 인 것이고 쪽 범위는 1 이상, totalPages 이하다. " +
+                    "원문이 요구한 서류와 다른 서류로 답하면 equivalenceReason 에 그 이유를 적는다. " +
                     "입찰 건의 지금 기획 회차가 기획 중이 아니면 전부 거부합니다. " +
                     "응답은 saved(저장한 sectionId), rejected([{sectionId, reasons}], 사유대로 고쳐 다시 저장하세요), remaining(이 문서에서 아직 섹션 기획서가 없는 sectionId)입니다.",
             "inputSchema", Map.of(
@@ -75,12 +83,29 @@ public class ProposalPlanningMcpTool {
                     "documentId", Map.of("type", "string", "description", "BidDocument UUID"),
                     "plans", Map.ofEntries(
                         Map.entry("type", "array"),
-                        Map.entry("description", "절마다 {sectionId, plan}. plan 은 {checklist[{reqId, original, verb, answerForm, reason, sourceRef}], " +
+                        Map.entry("description", "절마다 {sectionId, plan}. plan 은 {checklist[{reqId, original, verb, answerForm, reason, sourceRef, evidence[{readingId, pageFrom, pageTo}], equivalenceReason}], " +
                                 "sectionStrategy{what, how}, solution{definition, benefit, differentiator}, execution{methods[], materials[], readingIds[]}, " +
                                 "topic{sentence, subHeadings[]}, graphic{type, title, content, caption}, mockup[{page, heading, topicSentence, graphicPosition, bodyPoints[]}]}")
                     )
                 ),
                 "required", List.of("documentId", "plans")
+            )
+        ),
+        Map.of(
+            "name", "get_document_pages",
+            "description", "절의 근거 고객 서류 하나의 쪽 글을 읽습니다 (CR-173 2회차). 증빙 줄에 붙일 쪽 범위를 정할 때 씁니다. " +
+                    "readingId 는 그 절의 sourceDocuments 의 readingId 이고 PDF 나 그림 서류만 읽습니다. 한 번에 20쪽까지 읽습니다. " +
+                    "응답은 fileName, totalPages, pages[{page, text(그 쪽의 글, 스캔 쪽은 빈 글), facts(서류 읽기가 그 쪽에서 뽑은 사실)}]이고, " +
+                    "읽지 못하면 error 만 줍니다. 읽기만 합니다.",
+            "inputSchema", Map.of(
+                "type", "object",
+                "properties", Map.of(
+                    "sectionId", Map.of("type", "string", "description", "ProposalSection UUID"),
+                    "readingId", Map.of("type", "string", "description", "그 절의 근거 서류 readingId"),
+                    "pageFrom", Map.of("type", "integer", "description", "읽을 첫 쪽(1부터)"),
+                    "pageTo", Map.of("type", "integer", "description", "읽을 끝 쪽")
+                ),
+                "required", List.of("sectionId", "readingId", "pageFrom", "pageTo")
             )
         )
     );
@@ -136,7 +161,8 @@ public class ProposalPlanningMcpTool {
                 target.put("title", s.getTitle());
                 target.put("requirementRefs", s.getRequirementRefs());
                 target.put("requirements", complianceService.sectionRequirements(documentId, s));
-                target.put("sourceDocuments", documentReadingService.sourceDocuments(bidRequest.getId(), s.getSourceReadingIds()));
+                target.put("sourceDocuments", withPages(bidRequest.getId(),
+                        documentReadingService.sourceDocuments(bidRequest.getId(), s.getSourceReadingIds())));
                 targets.add(target);
             } else if (s.hasPlan()) {
                 Map<String, Object> prior = new LinkedHashMap<>();
@@ -171,6 +197,45 @@ public class ProposalPlanningMcpTool {
             throw new IllegalArgumentException("plans 가 비어 있습니다");
         }
         return toJson(planningService.saveSectionPlans(documentId, plans));
+    }
+
+    /** proposal-section-plan WF: 근거 서류의 쪽 글 (CR-173 2회차, BIZ-136) */
+    @Transactional(readOnly = true)
+    public String getDocumentPages(Map<String, Object> args) {
+        UUID sectionId = uuid(args.get("sectionId"));
+        ProposalSection section = proposalService.getSection(sectionId);
+        BidDocument document = bidDocumentService.findById(proposalService.getChapter(section.getChapterId()).getDocumentId());
+        String readingId = args.get("readingId") == null ? null : args.get("readingId").toString().trim();
+        DocumentPagesService.Pages read = documentPagesService.pages(document.getBidRequest().getId(),
+                section.getSourceReadingIds(), readingId, args.get("pageFrom"), args.get("pageTo"));
+        log.info("MCP get_document_pages: sectionId={}, reading={}, pages={}~{}, error={}", sectionId, readingId,
+                args.get("pageFrom"), args.get("pageTo"), read.error());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("sectionId", sectionId.toString());
+        result.put("readingId", readingId);
+        if (read.error() != null) {
+            result.put("error", read.error());
+            return toJson(result);
+        }
+        result.put("fileName", read.fileName());
+        result.put("totalPages", read.totalPages());
+        result.put("pages", read.pages());
+        return toJson(result);
+    }
+
+    /** 근거 서류마다 쪽으로 붙일 수 있는지와 쪽수를 더한다(BIZ-136) */
+    private List<Map<String, Object>> withPages(UUID bidRequestId, List<Map<String, Object>> documents) {
+        Map<String, PageInfo> info = documentPagesService.pageInfo(bidRequestId,
+                documents.stream().map(d -> d.get("readingId").toString()).toList());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> d : documents) {
+            Map<String, Object> m = new LinkedHashMap<>(d);
+            PageInfo page = info.get(d.get("readingId").toString());
+            m.put("attachable", page != null && page.attachable() && page.error() == null);
+            m.put("totalPages", page == null ? null : page.totalPages());
+            out.add(m);
+        }
+        return out;
     }
 
     private UUID uuid(Object raw) {

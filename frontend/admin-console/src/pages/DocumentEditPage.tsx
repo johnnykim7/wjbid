@@ -6,6 +6,7 @@ import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import TextAlign from '@tiptap/extension-text-align'
 import Placeholder from '@tiptap/extension-placeholder'
+import { EvidencePages } from '../components/evidencePagesNode'
 import {
   Bold,
   FileDown,
@@ -51,6 +52,7 @@ import {
 import { ToneBadge } from '../components/StateBadge'
 import { Loading } from '../components/LoadState'
 import { docTypeLabel } from '../utils/documentType'
+import { blobErrorMessage } from '../utils/files'
 import type { StateTone } from '../utils/bidState'
 
 interface DocumentVersion {
@@ -101,6 +103,7 @@ export default function DocumentEditPage() {
       Underline,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Placeholder.configure({ placeholder: 'Start writing...' }),
+      EvidencePages,
     ],
     editorProps: {
       attributes: {
@@ -208,8 +211,8 @@ export default function DocumentEditPage() {
       a.download = `${doc?.documentType?.toLowerCase() || 'document'}_v${doc?.currentVersionNo || 1}.pdf`
       a.click()
       URL.revokeObjectURL(url)
-    } catch {
-      setError('PDF 내보내기 실패')
+    } catch (e) {
+      setError(await blobErrorMessage(e, 'PDF 내보내기 실패'))
     }
   }
 
@@ -359,7 +362,7 @@ export default function DocumentEditPage() {
             <div className="space-y-2 px-4 pt-3">
               {error && (
                 <Alert variant="destructive" appearance="light" size="sm">
-                  <AlertDescription>{error}</AlertDescription>
+                  <AlertDescription className="whitespace-pre-line">{error}</AlertDescription>
                 </Alert>
               )}
               {success && (

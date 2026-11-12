@@ -6,6 +6,7 @@ import com.biddingagency.domain.document.dto.SaveVersionRequest;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
 import com.biddingagency.domain.document.service.BidDocumentService;
+import com.biddingagency.domain.document.service.DocumentPdfService;
 import com.biddingagency.domain.document.service.DocumentVersionService;
 import com.biddingagency.security.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,7 +22,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -33,6 +33,7 @@ public class BidDocumentController {
 
     private final BidDocumentService bidDocumentService;
     private final DocumentVersionService documentVersionService;
+    private final DocumentPdfService documentPdfService;
 
     @GetMapping
     @Operation(summary = "입찰 요청별 문서 목록")
@@ -106,91 +107,13 @@ public class BidDocumentController {
     }
 
     @GetMapping("/{id}/export/pdf")
-    @Operation(summary = "PDF 내보내기")
+    @Operation(summary = "PDF 내보내기", description = "붙임 노드 자리에 고객 서류의 쪽을 원본 그대로 잇는다. 붙일 파일이나 쪽이 없으면 409 (CR-173 2회차)")
     public ResponseEntity<byte[]> exportPdf(@PathVariable UUID id) {
-        BidDocument doc = bidDocumentService.findById(id);
-        BidDocumentVersion latestVersion = documentVersionService.getLatestVersion(id);
-
-        byte[] pdfBytes = generatePdf(doc, latestVersion);
-
-        String filename = doc.getDocumentType().name().toLowerCase() + "_v" + latestVersion.getVersionNo() + ".pdf";
-
+        DocumentPdfService.Exported pdf = documentPdfService.export(id);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + pdf.fileName() + "\"")
                 .contentType(MediaType.APPLICATION_PDF)
-                .contentLength(pdfBytes.length)
-                .body(pdfBytes);
-    }
-
-    private byte[] generatePdf(BidDocument doc, BidDocumentVersion version) {
-        try {
-            var baos = new java.io.ByteArrayOutputStream();
-            var writer = new com.itextpdf.kernel.pdf.PdfWriter(baos);
-            var pdfDoc = new com.itextpdf.kernel.pdf.PdfDocument(writer);
-            var document = new com.itextpdf.layout.Document(pdfDoc);
-
-            // Title
-            document.add(new com.itextpdf.layout.element.Paragraph(
-                    doc.getDocumentType().name())
-                    .setFontSize(18)
-                    .setBold());
-
-            // Version info
-            document.add(new com.itextpdf.layout.element.Paragraph(
-                    "Version: " + version.getVersionLabel() + " | Edited: " + version.getEditedAt())
-                    .setFontSize(10));
-
-            document.add(new com.itextpdf.layout.element.Paragraph("\n"));
-
-            // Content from JSON
-            Map<String, Object> contentJson = version.getContentJson();
-            String textContent = extractTextFromTipTapJson(contentJson);
-            document.add(new com.itextpdf.layout.element.Paragraph(textContent).setFontSize(12));
-
-            document.close();
-            return baos.toByteArray();
-        } catch (Exception e) {
-            log.error("Failed to generate PDF for document {}", doc.getId(), e);
-            throw new RuntimeException("PDF generation failed", e);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private String extractTextFromTipTapJson(Map<String, Object> json) {
-        StringBuilder sb = new StringBuilder();
-        if (json == null) return "";
-
-        Object content = json.get("content");
-        if (content instanceof List<?> nodes) {
-            for (Object node : nodes) {
-                if (node instanceof Map<?, ?> nodeMap) {
-                    extractTextRecursive((Map<String, Object>) nodeMap, sb);
-                    sb.append("\n");
-                }
-            }
-        }
-
-        if (sb.isEmpty()) {
-            return json.toString();
-        }
-        return sb.toString().trim();
-    }
-
-    @SuppressWarnings("unchecked")
-    private void extractTextRecursive(Map<String, Object> node, StringBuilder sb) {
-        if ("text".equals(node.get("type"))) {
-            Object text = node.get("text");
-            if (text != null) sb.append(text);
-            return;
-        }
-
-        Object content = node.get("content");
-        if (content instanceof List<?> children) {
-            for (Object child : children) {
-                if (child instanceof Map<?, ?> childMap) {
-                    extractTextRecursive((Map<String, Object>) childMap, sb);
-                }
-            }
-        }
+                .contentLength(pdf.content().length)
+                .body(pdf.content());
     }
 }
