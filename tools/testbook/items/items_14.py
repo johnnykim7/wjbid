@@ -565,4 +565,19 @@ dict(id='IT-14-056', flow='증빙 원본 붙임 도구', kind='정상', title='s
      judge=['서버', '서버', '서버', '서버', '서버'],
      req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
 
+dict(id='IT-14-057', flow='영문 본문 도구', kind='예외', title='save_section_blocks 는 괄호 밖 한글, REQ ID, 파일 이름이 든 블록을 저장하지 않고 블록 순번과 걸린 글을 사유로 준다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 절 기획이 없는 기술 문서 절 1개',
+     steps='1. 문단 "We hold 건설업 등록증" 블록 하나로 save_section_blocks 를 보낸다\n'
+           '2. 문단 "This answers REQ-001." 블록 하나로 보낸다\n'
+           '3. 목록 줄 "See raw_registration.pdf" 블록 하나로 보낸다\n'
+           '4. 문단 "Construction Business Registration (건설업 등록증) under FAR 52.204-24" 블록 하나로 보낸다\n'
+           '5. 그 절의 블록을 조회한다',
+     expect='1. 1단계 응답 status 가 REJECTED 이고 reasons 첫 줄이 "블록 1: 괄호 밖 한글" 로 시작하며 "건설업 등록증" 이 있다\n'
+            '2. 2단계 응답 status 가 REJECTED 이고 reasons 첫 줄이 "블록 1: REQ ID" 로 시작하며 "REQ-001" 이 있다\n'
+            '3. 3단계 응답 status 가 REJECTED 이고 reasons 첫 줄이 "블록 1: 파일 이름" 으로 시작하며 "raw_registration.pdf" 가 있다\n'
+            '4. 4단계 응답 status 가 DRAFTED 이다\n'
+            '5. 5단계 블록이 하나이고 그 글이 4단계 문단과 같다',
+     judge=['서버', '서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
+
 ]

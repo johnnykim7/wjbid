@@ -1916,4 +1916,22 @@ dict(id='IT-10-120', flow='증빙 원본 붙임', kind='정상', title='제출 �
      judge=['서버', '서버', '서버'],
      req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High'),
 
+dict(id='IT-10-121', flow='영문 본문', kind='정상', title='문서 PDF 는 영문 본문의 괄호 한글 원문을 빠뜨리지 않고 그린다',
+     pre='관리자 계정, 절 블록 글이 "Construction Business Registration (건설업 등록증)" 인 기술 문서 1건이 묶여 있음',
+     steps='1. 관리자 /documents/{문서 id}/edit 에서 [PDF] 를 눌러 받은 파일을 연다',
+     expect='1. PDF 의 글을 뽑으면 "Construction Business Registration (건설업 등록증)" 이 그대로 있다\n'
+            '2. PDF 화면에서 괄호 안 "건설업 등록증" 다섯 글자가 네모나 빈칸 없이 보이고 영문 글자와 같은 줄에 있다',
+     judge=['가상', '합동'],
+     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/edit', pri='High'),
+
+dict(id='IT-10-122', flow='영문 본문', kind='정상', title='다시 작성한 기술 문서 본문은 영문이고 한국 서류 이름은 영문 뒤 괄호에 한글 원문이 있다',
+     pre='관리자 계정, 3회차 반영 뒤 목차 확정과 작성이 끝난 입찰 건 1건(고객 서류에 한글 건설업 등록증이 있고 등록 절에 증빙 줄이 있음)',
+     steps='1. 관리자 /documents/{기술 문서 id}/edit 를 연다\n'
+           '2. 등록 절의 증빙 블록 글을 읽는다',
+     expect='1. 1단계 모든 절의 본문 문단이 영문이고 한글은 괄호 안에만 있다\n'
+            '2. 2단계 증빙 블록 글이 붙인 서류를 영문 이름과 괄호 안 한글 원문으로 가리키고, 그 한글이 고객 서류 읽기 사실의 값과 글자 그대로 같다\n'
+            '3. 1단계 본문에 "REQ-" 뒤 숫자, 확장자 .pdf 로 끝나는 낱말, "facts", "company field" 가 없다',
+     judge=['합동', '합동', '가상'],
+     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/edit', pri='High'),
+
 ]

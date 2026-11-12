@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.44 | 최종 수정: 2026-11-13 | 관련 CR: CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.45 | 최종 수정: 2026-11-13 | 관련 CR: CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1056,6 +1056,8 @@ app.aimbase:
 - save_section_plans: 저장 검사(BIZ-128)에 증빙 지정 사유 여섯을 더한다(증빙이 아닌 줄의 evidence, 증빙 줄의 evidence 없음, 빈 evidence 의 reason 없음, 근거 서류가 아닌 readingId, 붙일 수 없는 꼴, 쪽 범위)(BIZ-136)
 - save_section_blocks: 기획이 있는 절은 증빙 블록마다 sourceEvidence.reqId 가 기획에서 evidence 가 비지 않은 증빙 줄이어야 하고, 그런 줄마다 증빙 블록이 하나 있어야 한다. 어긋나면 저장하지 않고 status REJECTED 와 reasons[] 를 준다. 통과하면 서버가 블록의 sourceEvidence 에 attachments 와 equivalenceReason 을 기획에서 옮겨 싣는다(BIZ-137)
 - get_section_verify_input: attachments[{reqId, fileName, pageFrom, pageTo, equivalenceReason, facts[]}](그 절의 붙임과 그 쪽의 서류 사실)을 더 준다
+
+**영문 본문 (CR-173 3회차)**: save_section_blocks 의 저장 검사에 사유 셋을 더한다(BIZ-140). 블록 글의 줄마다 짝이 맞는 괄호 밖 한글, `REQ-` 뒤 숫자 꼴, 확장자가 pdf, doc, docx, xls, xlsx, hwp, hwpx, jpg, jpeg, png, zip 인 낱말이 있으면 저장하지 않는다. 사유는 `블록 N: <검사 이름> "<걸린 글 앞뒤 40자>"` 꼴이고 증빙 블록 사유와 한 reasons[] 로 준다. 블록의 sourceEvidence 는 보지 않는다. 도구 입력과 응답 꼴은 그대로다. 문서 PDF 내보내기는 한글을 나눔고딕으로 그린다(응답 꼴 그대로).
 
 ---
 
