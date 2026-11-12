@@ -25,6 +25,7 @@ import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.ProposalService.BlockInput;
 import com.biddingagency.domain.proposal.service.ProposalService.ChapterInput;
 import com.biddingagency.domain.proposal.service.ProposalService.SectionInput;
+import com.biddingagency.domain.proposal.service.SectionBodyCheck;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.proposal.entity.BlockType;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -175,6 +176,8 @@ public class ProposalMcpTool {
                     "section 이 LOCKED 이면 거부됩니다. 저장 후 section 상태는 DRAFTED 로 전이됩니다. " +
                     "CR-173 2회차: 섹션 기획서(plan)의 checklist 에서 answerForm 이 EVIDENCE 이고 evidence 가 비지 않은 줄마다 blockType EVIDENCE 블록을 하나 쓰고 " +
                     "그 블록의 sourceEvidence 에는 {reqId} 만 적습니다. 붙일 서류와 쪽은 서버가 기획에서 옮겨 싣습니다(sourceEvidence.attachments). " +
+                    "CR-173 3회차: 본문은 영문입니다. 블록 글에 괄호 밖 한글(한글 사실의 원문은 영문 뒤 괄호 안에만), REQ ID(REQ- 뒤 숫자), " +
+                    "파일 이름(.pdf, .docx, .xlsx, .hwp, .jpg, .png, .zip 같은 확장자로 끝나는 낱말)이 있으면 블록 순번과 걸린 글을 사유로 줍니다. 근거는 sourceEvidence 에만 적습니다. " +
                     "어긋나면 저장하지 않고 status REJECTED 와 reasons 를 줍니다. 사유대로 고쳐 다시 저장하세요.",
             "inputSchema", Map.of(
                 "type", "object",
@@ -565,12 +568,15 @@ public class ProposalMcpTool {
         UUID bidRequestId = bidDocumentService.findById(proposalService.getChapter(section.getChapterId()).getDocumentId())
                 .getBidRequest().getId();
         EvidenceAttachService.Result attached = evidenceAttachService.attach(bidRequestId, section, blocks);
-        if (!attached.reasons().isEmpty()) {
-            log.info("MCP save_section_blocks 거부: sectionId={}, reasons={}", sectionId, attached.reasons());
+        // 양식 원문이 있는 절은 블록 저장 자체를 거부하므로(BIZ-132) 그 안내가 먼저 가게 본문 검사를 하지 않는다
+        List<String> reasons = new ArrayList<>(section.hasFormSource() ? List.of() : SectionBodyCheck.reasons(blocks));
+        reasons.addAll(attached.reasons());
+        if (!reasons.isEmpty()) {
+            log.info("MCP save_section_blocks 거부: sectionId={}, reasons={}", sectionId, reasons);
             Map<String, Object> rejected = new LinkedHashMap<>();
             rejected.put("sectionId", sectionId.toString());
             rejected.put("status", "REJECTED");
-            rejected.put("reasons", attached.reasons());
+            rejected.put("reasons", reasons);
             return toJson(rejected);
         }
         proposalService.replaceBlocks(sectionId, attached.blocks());

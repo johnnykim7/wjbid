@@ -971,6 +971,37 @@ class ProposalMcpToolTest {
                 .containsExactly("Attachment_1.pdf", 3, 3, "52.204-26", false);
     }
 
+    private Map<String, Object> blockArgs(ProposalSection section, String text) {
+        return Map.of("sectionId", section.getId().toString(), "blocks", List.of(Map.of("blockType", "PARAGRAPH",
+                "contentJson", Map.of("type", "paragraph", "content", List.of(Map.of("type", "text", "text", text))))));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-500 블록저장_본문사유_거부")
+    void 블록저장_본문사유_거부() throws Exception {
+        ProposalSection section = f.section("Quality", List.of("REQ-001"));
+        givenSection(section);
+
+        JsonNode result = objectMapper.readTree(tool.saveSectionBlocks(blockArgs(section, "This answers REQ-001.")));
+
+        assertThat(List.<Object>of(result.get("status").asText(), texts(result.get("reasons"))))
+                .containsExactly("REJECTED", List.of("블록 1: REQ ID \"This answers REQ-001.\""));
+        then(proposalService).should(never()).replaceBlocks(any(), any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-501 블록저장_영문본문_저장")
+    void 블록저장_영문본문_저장() throws Exception {
+        ProposalSection section = f.section("Quality", List.of("REQ-001"));
+        givenSection(section);
+
+        JsonNode result = objectMapper.readTree(tool.saveSectionBlocks(
+                blockArgs(section, "We hold the Construction Business Registration (건설업 등록증).")));
+
+        assertThat(result.get("status").asText()).isEqualTo("DRAFTED");
+        then(proposalService).should().replaceBlocks(eq(section.getId()), any());
+    }
+
     private static List<String> texts(JsonNode array) {
         List<String> values = new ArrayList<>();
         array.forEach(node -> values.add(node.asText()));

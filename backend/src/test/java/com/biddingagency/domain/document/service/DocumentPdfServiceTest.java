@@ -96,4 +96,21 @@ class DocumentPdfServiceTest {
 
         assertThat(pages).hasSize(2);
     }
+
+    @Test
+    @DisplayName("TC-DOC-502 PDF_괄호한글_그려짐")
+    void PDF_괄호한글_그려짐() throws IOException {
+        BidDocument doc = TestHelper.withId(BidDocument.builder().documentType(DocumentType.TECHNICAL_PROPOSAL).build(),
+                documentId);
+        BidDocumentVersion version = BidDocumentVersion.builder().document(doc).versionNo(1).contentJson(Map.of(
+                "type", "doc", "content", List.of(Map.of("type", "paragraph", "content",
+                        List.of(Map.of("type", "text", "text", "Construction Business Registration (건설업 등록증)"))))))
+                .build();
+        given(bidDocumentService.findById(documentId)).willReturn(doc);
+        given(documentVersionService.getLatestVersion(documentId)).willReturn(version);
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+
+        assertThat(pages.get(0)).contains("Construction Business Registration (건설업 등록증)");
+    }
 }

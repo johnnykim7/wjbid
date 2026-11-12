@@ -10,6 +10,7 @@ import com.itextpdf.kernel.pdf.PdfWriter;
 import com.itextpdf.kernel.utils.PdfMerger;
 import com.itextpdf.layout.Document;
 import com.itextpdf.layout.element.Paragraph;
+import com.itextpdf.layout.font.FontProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +39,15 @@ import java.util.UUID;
 public class DocumentPdfService {
 
     static final String EVIDENCE_PAGES = "evidencePages";
+
+    /*
+     * 본문은 영문이지만 한글 사실의 원문을 괄호에 둔다(BIZ-139). 기본 글꼴에는 한글 글리프가 없어 그 글자가 빠지므로
+     * 라틴 글자는 Helvetica 로 두고 한글만 함께 둔 나눔고딕(SIL OFL 1.1)으로 그린다.
+     */
+    private static final String LATIN_FONT = "Helvetica";
+    private static final String KOREAN_FONT_FAMILY = "NanumGothic";
+    private static final String KOREAN_FONT_FILE = "fonts/NanumGothic-Regular.ttf";
+    private static volatile byte[] koreanFont;
 
     private final BidDocumentService bidDocumentService;
     private final DocumentVersionService documentVersionService;
@@ -160,6 +173,8 @@ public class DocumentPdfService {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PdfDocument pdf = new PdfDocument(new PdfWriter(out));
         try (Document document = new Document(pdf)) {
+            document.setFontProvider(fontProvider());
+            document.setFontFamily(LATIN_FONT, KOREAN_FONT_FAMILY);
             if (header != null) {
                 document.add(new Paragraph(header.getDocumentType().name()).setFontSize(18).setBold());
                 document.add(new Paragraph("Version: " + version.getVersionLabel() + " | Edited: " + version.getEditedAt())
@@ -171,6 +186,29 @@ public class DocumentPdfService {
             }
         }
         return out.toByteArray();
+    }
+
+    private static FontProvider fontProvider() {
+        FontProvider provider = new FontProvider();
+        provider.addStandardPdfFonts();
+        provider.addFont(koreanFont());
+        return provider;
+    }
+
+    private static byte[] koreanFont() {
+        byte[] font = koreanFont;
+        if (font == null) {
+            try (InputStream in = DocumentPdfService.class.getClassLoader().getResourceAsStream(KOREAN_FONT_FILE)) {
+                if (in == null) {
+                    throw new IllegalStateException("글꼴 파일이 서버 자원에 없음: " + KOREAN_FONT_FILE);
+                }
+                font = in.readAllBytes();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            koreanFont = font;
+        }
+        return font;
     }
 
     @SuppressWarnings("unchecked")
