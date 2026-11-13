@@ -1,0 +1,12 @@
+{
+  "solutionId": 6,
+  "templateCode": "BID_COLLECTION_FAILED",
+  "templateName": "Bidding SAM.gov 공고 수집 실패 (관리자)",
+  "messageType": "EMAIL",
+  "locale": "ko_KR",
+  "isActive": true,
+  "storeContent": true,
+  "subject": "[WJbid] SAM.gov 공고 수집 실패",
+  "content": "SAM.gov 공고 수집이 실패했습니다. 새 공고가 들어오지 않고 있습니다.\n\n사유: {{reason}}\n조치: {{actionGuide}}\n\n수집 키워드: {{keyword}}\n오류 수: {{errorCount}}, 마지막 응답 코드: {{lastStatus}}\n\n관리자 콘솔 SAM.gov 수집: {{renewUrl}}\n\n같은 날에는 이 메일을 한 번만 보냅니다.",
+  "contentHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"></head><body style=\"margin:0;padding:0;background-color:#f4f4f4;font-family:Arial,sans-serif;\"><table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color:#f4f4f4;\"><tr><td align=\"center\" style=\"padding:20px 0;\"><table width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#ffffff;border-radius:8px;overflow:hidden;\"><tr><td style=\"background:#1d4ed8;color:#ffffff;padding:28px 30px;\"><h1 style=\"margin:0;font-size:22px;font-weight:600;\">SAM.gov 공고 수집 실패</h1></td></tr><tr><td style=\"padding:32px 30px;\"><p style=\"margin:0 0 16px;font-size:15px;color:#111827;\">SAM.gov 공고 수집이 실패했습니다. 새 공고가 들어오지 않고 있습니다.</p><p style=\"margin:0 0 16px;font-size:15px;color:#111827;\">사유: {{reason}}</p><p style=\"margin:0 0 16px;font-size:15px;color:#111827;\">조치: {{actionGuide}}</p><p style=\"margin:0 0 16px;font-size:15px;color:#111827;\">수집 키워드: {{keyword}}<br>오류 수: {{errorCount}}, 마지막 응답 코드: {{lastStatus}}</p><p style=\"margin:0 0 16px;font-size:15px;color:#111827;\">같은 날에는 이 메일을 한 번만 보냅니다.</p><p style=\"margin:8px 0 20px;\"><a href=\"{{renewUrl}}\" style=\"display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-size:15px;font-weight:600;\">SAM.gov 수집 화면 열기</a></p></td></tr><tr><td style=\"background:#f8f9fa;padding:20px;text-align:center;color:#6c757d;font-size:12px;\"><p style=\"margin:0;\">이 메일은 발신 전용입니다.</p></td></tr></table></td></tr></table></body></html>"
+}

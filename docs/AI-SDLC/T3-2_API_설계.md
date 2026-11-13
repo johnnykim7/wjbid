@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.45 | 최종 수정: 2026-11-13 | 관련 CR: CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.46 | 최종 수정: 2026-11-14 | 관련 CR: CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -64,8 +64,36 @@
 | POST | /admin/collection/trigger | 수동 수집 트리거 (daysBack 파라미터) | 🔒 ADMIN | BID-OPP-002 |
 | GET | /admin/collection/status | 수집 상태 조회 | 🔒 ADMIN | BID-OPP-005 |
 | GET | /admin/collection/runs | 수집 이력 목록 (페이징) | 🔒 ADMIN | BID-OPP-005 |
+| GET | /admin/collection/sam-key | 지금 SAM 키(앞 12자, 등록 시각, 등록한 관리자, 만료 예정일, 남은 날, 발급 화면 주소) (CR-203) | ADMIN | BID-OPP-012 |
+| PUT | /admin/collection/sam-key | SAM 키 교체. SAM.gov 검색 한 번으로 확인한 뒤 저장 (CR-203) | ADMIN | BID-OPP-012 |
 
 > 스케줄 수집(BID-OPP-001)은 cron으로 자동 실행 — API 없음
+
+**SAM 키 (CR-203)**
+
+GET /admin/collection/sam-key 응답 `data`:
+
+```json
+{
+  "registered": true,
+  "maskedKey": "SAM-0a1b2c3d…",
+  "registeredAt": "2026-11-14T08:35:00",
+  "registeredByName": null,
+  "expiresOn": "2027-02-12",
+  "daysRemaining": 90,
+  "issueUrl": "https://sam.gov/profile/details"
+}
+```
+
+등록이 없으면 `registered` 가 false 이고 issueUrl 밖의 값은 null 이다. `registeredByName` 이 null 이면 서버 설정 파일에서 옮긴 행이다.
+
+PUT /admin/collection/sam-key 요청 `{ "apiKey": "SAM-..." }`. 앞뒤 공백을 잘라 SAM.gov 검색 한 번으로 확인하고, 받아들여지면 새 행으로 저장한다. 응답은 GET 과 같다. 요청 본문은 서버 기록에 남기지 않는다(BIZ-142).
+
+| 상황 | HTTP | 코드 |
+|------|------|------|
+| 빈 값 | 400 | SAM_KEY_EMPTY |
+| SAM.gov 가 401, 403 | 400 | SAM_KEY_REJECTED |
+| 연결 실패, 시간 초과, 429, 5xx | 502 | SAM_KEY_UNVERIFIED |
 
 ---
 
