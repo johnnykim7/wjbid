@@ -30,7 +30,7 @@
     }
   ],
   "errorHandling": {
-    "retryMaxAttempts": 1,
+    "retryMaxAttempts": 0,
     "retryDelayMs": 3000
   },
   "outputSchema": null,
