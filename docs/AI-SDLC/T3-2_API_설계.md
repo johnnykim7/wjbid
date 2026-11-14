@@ -1219,7 +1219,7 @@ app.aimbase:
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
 | POST | `/admin/bid-requests/{id}/review` | 리뷰 회차를 시작한다. 본문 없음. 시작 조건(BIZ-147)이 안 맞으면 409 와 사유 코드 `REVIEW_NOT_IN_REVIEW`(관리자 검토가 아님), `REVIEW_NO_SECTION`, `REVIEW_SECTION_DRAFTING`(작성 중이거나 아직 쓰지 않은 절), `REVIEW_RUNNING`. 응답은 GET 과 같다 |
-| GET | `/admin/bid-requests/{id}/review` | 지금 회차. 응답 `review`(reviewId, status, evaluationMethod, startedBy, startedAt, finishedAt, failureReason, findingCount, 회차가 없으면 null), `startable`, `notStartableReason`, `summary`(critical, open, applied, declined, stale. critical 은 상태와 상관없이 치명 지적 수, stale 은 처리 전 지적 가운데 지남 수), `findings[]`(findingId, rank, type, critical, locations[](documentType, sectionId, sectionLabel, sectionTitle, blockId, quote), problem, fixDirection, basis, status, stale, declineReason, decidedBy, decidedAt). 순위는 치명이 먼저다 |
+| GET | `/admin/bid-requests/{id}/review` | 지금 회차. 응답 `review`(reviewId, status, evaluationMethod, startedBy, startedAt, finishedAt, failureReason, findingCount, 회차가 없으면 null), `startable`, `notStartableReason`, `summary`(critical, open, applied, declined, stale. critical 은 상태와 상관없이 치명 지적 수, stale 은 처리 전 지적 가운데 지남 수), `findings[]`(findingId, rank, type, critical, locations[](documentType, documentId, sectionId, sectionLabel, sectionTitle, blockId, quote), problem, fixDirection, basis, status, stale, declineReason, decidedBy, decidedAt). 순위는 치명이 먼저다 |
 | POST | `/admin/bid-requests/{id}/review/apply` | 지적을 반영한다. 본문 `{"findingIds": [...]}` 하나 이상. 거부 조건(BIZ-146)에 하나라도 걸리면 아무것도 바꾸지 않고 409 와 `rejected[{findingId, reason}]`(reason `STALE`, `NOT_OPEN`, `SECTION_LOCKED`, `SECTION_DRAFTING`, `REVIEW_RUNNING`, `NOT_IN_REVIEW`). 받으면 202 와 다시 쓸 절 목록 `sections[{documentType, sectionId, title}]`. 다시 쓰기와 다시 묶기는 뒤에서 차례로 돈다 |
 | POST | `/admin/bid-requests/{id}/review/findings/{findingId}/decline` | 받지 않음. 본문 `{"reason"}` 필수(빠지면 400). 처리 전이 아니면 409 |
 
@@ -1229,7 +1229,7 @@ app.aimbase:
 |--------|------|------|
 | POST | `/admin/bid-requests/{id}/final-check` | 최종 파일 검사를 돌린다(BIZ-148). 본문 없음. 관리자 검토나 확정이 아니면 409. 파일을 만들다 실패해도 200 과 status FAILED 를 기록한다. 응답 `finalCheck`(아래 꼴) |
 
-`finalCheck` 꼴: `{finalCheckId, status, checkedBy, checkedAt, stale, failureReason, files[{fileKind, documentType, fileName, counts{code: n}, hits[{code, documentType, sectionTitle, quote, cell}]}]}`. 검사한 적이 없으면 null.
+`finalCheck` 꼴: `{finalCheckId, status, checkedBy, checkedAt, stale, failureReason, files[{fileKind, documentType, fileName, counts{code: n}, hits[{code, documentType, sectionTitle, quote, cell}], failureReason}]}`. 검사한 적이 없으면 null. 파일의 failureReason 은 그 파일을 만들지 못했을 때만 있다.
 
 ### 제출 검사 응답 변경
 

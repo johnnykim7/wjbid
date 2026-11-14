@@ -1,4 +1,6 @@
 import type { StateTone } from '../utils/bidState'
+import { docTypeLabel } from '../utils/documentType'
+import type { Person } from './bidAnalysis'
 
 export type LineStatus =
   | 'MET'
@@ -55,6 +57,40 @@ export interface PriceSummary {
   total: number | null
 }
 
+export interface FinalCheckHit {
+  code: string
+  documentType: string | null
+  sectionTitle: string | null
+  quote: string | null
+  cell: string | null
+}
+
+export interface FinalCheckFile {
+  fileKind: 'DOCUMENT_PDF' | 'PRICE_XLSX'
+  documentType: string | null
+  fileName: string | null
+  counts: Record<string, number>
+  hits: FinalCheckHit[]
+  failureReason: string | null
+}
+
+export interface FinalCheck {
+  finalCheckId: string
+  status: 'DONE' | 'FAILED'
+  checkedBy: Person | null
+  checkedAt: string | null
+  stale: boolean
+  failureReason: string | null
+  files: FinalCheckFile[]
+}
+
+export interface ReviewNotice {
+  done: boolean
+  finishedAt: string | null
+  open: number
+  stale: number
+}
+
 export interface SubmissionCheck {
   submittable: boolean
   blockers: { code: string; count: number }[]
@@ -62,6 +98,8 @@ export interface SubmissionCheck {
   lines: LineRow[]
   conditions: ConditionRow[]
   price: PriceSummary
+  finalCheck: FinalCheck | null
+  review: ReviewNotice | null
 }
 
 export interface PriceLine {
@@ -118,6 +156,23 @@ const BLOCKER_LABEL: Record<string, string> = {
   INPUT_CHANGED: '검증 뒤 입력이 바뀐 절',
   CONDITION_UNRESOLVED: '해소하지 않은 결정 조건',
   PRICE_INCOMPLETE: '단가가 없는 가격 표 줄',
+  FINAL_PLACEHOLDER: '파일에 남은 자리표시',
+  FINAL_MARKER: '파일에 남은 내부 표기',
+  FINAL_EMPTY: '글이 없는 절이나 문서',
+  FINAL_ATTACHMENT: '이어지지 않은 붙임',
+  FINAL_BEHIND: '절 본문과 다른 문서 버전',
+  FINAL_FAILED: '만들지 못한 파일',
+  FINAL_STALE: '최종 파일 검사를 다시 할 것',
+}
+
+export function finalFileLabel(file: Pick<FinalCheckFile, 'fileKind' | 'documentType'>): string {
+  if (file.fileKind === 'PRICE_XLSX') return '가격 표 엑셀'
+  return `${file.documentType ? docTypeLabel(file.documentType) : '문서'} PDF`
+}
+
+export function finalHitPlace(hit: FinalCheckHit): string {
+  if (hit.cell) return `${hit.cell} 칸`
+  return hit.sectionTitle ?? ''
 }
 
 const LINE_BLOCKER_PREFIX = 'LINE_'

@@ -262,6 +262,22 @@ export const getAdminPriceTable = (bidRequestId: string) =>
 export const exportAdminPriceTable = (bidRequestId: string) =>
   api.get(`/admin/bid-requests/${bidRequestId}/price-table/export`, { responseType: 'blob' })
 
+// CR-174 전체 리뷰와 최종 파일 검사
+export const getProposalReview = (bidRequestId: string) =>
+  api.get(`/admin/bid-requests/${bidRequestId}/review`)
+
+export const startProposalReview = (bidRequestId: string) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/review`)
+
+export const applyReviewFindings = (bidRequestId: string, findingIds: string[]) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/review/apply`, { findingIds })
+
+export const declineReviewFinding = (bidRequestId: string, findingId: string, reason: string) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/review/findings/${findingId}/decline`, { reason })
+
+export const runFinalFileCheck = (bidRequestId: string) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/final-check`)
+
 // CR-170 입찰 분석과 Bid/No-Bid 결정
 export const getBidAnalysis = (bidRequestId: string) =>
   api.get(`/admin/bid-requests/${bidRequestId}/bid-analysis`)

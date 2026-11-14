@@ -41,6 +41,7 @@ import BidAnalysisPanel from '../components/BidAnalysisPanel'
 import WinStrategyPanel from '../components/WinStrategyPanel'
 import ProposalPlanningPanel from '../components/ProposalPlanningPanel'
 import SubmissionCheckPanel from '../components/SubmissionCheckPanel'
+import ProposalReviewPanel from '../components/ProposalReviewPanel'
 
 const NEXT_STATES: Record<string, string[]> = {
   CREATED: ['DOCS_PENDING', 'CLOSED'],
@@ -133,6 +134,7 @@ export default function BidRequestDetailPage() {
   // 수주 전략을 불러오지 못하면 null 이고 화면에서는 막지 않는다
   const [strategyApproved, setStrategyApproved] = useState<boolean | null>(null)
   const [strategyReloadKey, setStrategyReloadKey] = useState(0)
+  const [submissionReloadKey, setSubmissionReloadKey] = useState(0)
 
   const loadData = async () => {
     if (!id) return
@@ -394,7 +396,13 @@ export default function BidRequestDetailPage() {
         />
       )}
 
-      <SubmissionCheckPanel bidRequestId={bidRequest.id} />
+      <ProposalReviewPanel
+        bidRequestId={bidRequest.id}
+        bidState={bidRequest.state}
+        onChanged={() => setSubmissionReloadKey((k) => k + 1)}
+      />
+
+      <SubmissionCheckPanel bidRequestId={bidRequest.id} reloadKey={submissionReloadKey} />
 
       <Card>
         <CardHeader>

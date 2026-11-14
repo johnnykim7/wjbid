@@ -210,6 +210,7 @@ public class FinalFileCheckService {
             e.getAttachments().forEach(a -> tally.hit(FINAL_ATTACHMENT, null, a, null));
         } catch (RuntimeException e) {
             log.error("[CR-174] 최종 파일 검사 중 문서 PDF 를 만들지 못함: document={}", input.document().getId(), e);
+            tally.fail(e.getMessage());
             failures.add(input.type().name() + ": " + e.getMessage());
         }
 
@@ -256,6 +257,7 @@ public class FinalFileCheckService {
             }
         } catch (Exception e) {
             log.error("[CR-174] 최종 파일 검사 중 가격 표 엑셀을 만들지 못함: bidRequest={}", bidRequestId, e);
+            tally.fail(e.getMessage());
             failures.add(PRICE_XLSX + ": " + e.getMessage());
         }
         return tally.toMap("price_table.xlsx");
@@ -279,6 +281,7 @@ public class FinalFileCheckService {
         private final DocumentType documentType;
         private final Map<String, Long> counts = new LinkedHashMap<>();
         private final List<Map<String, Object>> hits = new ArrayList<>();
+        private String failureReason;
 
         Tally(String fileKind, DocumentType documentType) {
             this.fileKind = fileKind;
@@ -296,6 +299,10 @@ public class FinalFileCheckService {
             hits.add(hit);
         }
 
+        void fail(String message) {
+            failureReason = truncate(message == null ? "" : message);
+        }
+
         Map<String, Object> toMap(String fileName) {
             Map<String, Object> file = new LinkedHashMap<>();
             file.put("fileKind", fileKind);
@@ -303,6 +310,7 @@ public class FinalFileCheckService {
             file.put("fileName", fileName);
             file.put("counts", counts);
             file.put("hits", hits);
+            file.put("failureReason", failureReason);
             return file;
         }
     }

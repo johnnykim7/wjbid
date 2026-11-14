@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { FilePenLine, Lock, LockOpen, RotateCw, ShieldCheck } from 'lucide-react'
 import {
   getProposalTree,
@@ -229,6 +229,17 @@ export default function ProposalTreePage() {
       setDetailLoading(false)
     }
   }, [documentId])
+
+  // 전체 리뷰 지적의 자리를 눌러 들어오면 그 절을 한 번만 연다 (CR-174)
+  const [searchParams] = useSearchParams()
+  const linkedSection = searchParams.get('section')
+  const openedLinkedSection = useRef<string | null>(null)
+  useEffect(() => {
+    if (!linkedSection || openedLinkedSection.current === linkedSection) return
+    if (!chapters.some((ch) => ch.sections.some((s) => s.id === linkedSection))) return
+    openedLinkedSection.current = linkedSection
+    loadDetail(linkedSection)
+  }, [linkedSection, chapters, loadDetail])
 
   const handleReverify = async () => {
     if (!documentId || !detail) return

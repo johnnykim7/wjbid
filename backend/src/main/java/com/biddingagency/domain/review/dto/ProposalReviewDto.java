@@ -32,8 +32,8 @@ public final class ProposalReviewDto {
                           String declineReason, Person decidedBy, LocalDateTime decidedAt) {
     }
 
-    public record Location(String documentType, UUID sectionId, String sectionLabel, String sectionTitle, UUID blockId,
-                           String quote) {
+    public record Location(String documentType, UUID documentId, UUID sectionId, String sectionLabel,
+                           String sectionTitle, UUID blockId, String quote) {
     }
 
     public record Rejection(UUID findingId, String reason) {

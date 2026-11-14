@@ -8,6 +8,9 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   Dialog,
   DialogBody,
   DialogContent,
@@ -38,19 +41,26 @@ import {
   getAdminPriceTable,
   getSubmissionCheck,
   resolveSubmissionCondition,
+  runFinalFileCheck,
   saveSubmissionLineNote,
 } from '../api/client'
 import { ToneBadge } from './StateBadge'
 import { Loading } from './LoadState'
+import { formatDateTime } from './bidAnalysis'
+import { PROPOSAL_REVIEW_ANCHOR } from './proposalReview'
 import {
   LINE_DISPOSITIONS,
   LINE_STATUS,
   PRICE_STATUS,
   VERDICT,
   blockerLabel,
+  finalFileLabel,
+  finalHitPlace,
   formatNumber,
   lineReason,
   type ConditionRow,
+  type FinalCheck,
+  type FinalCheckFile,
   type LineDisposition,
   type LineRow,
   type LineStatus,
@@ -248,6 +258,109 @@ function ConditionDialog({
   )
 }
 
+function FinalFileRow({ file }: { file: FinalCheckFile }) {
+  const [open, setOpen] = useState(false)
+  const counts = Object.entries(file.counts ?? {}).filter(([, n]) => n > 0)
+  return (
+    <li className="space-y-1 px-3 py-2">
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="font-medium">{finalFileLabel(file)}</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {file.failureReason && <ToneBadge tone="destructive">만들지 못했습니다</ToneBadge>}
+            {counts.length === 0 && !file.failureReason && (
+              <span className="text-muted-foreground">걸린 것이 없습니다</span>
+            )}
+            {counts.map(([code, n]) => (
+              <span key={code}>
+                {blockerLabel(code)} <span className="font-medium">{n}</span>
+              </span>
+            ))}
+            {file.hits.length > 0 && (
+              <CollapsibleTrigger asChild>
+                <Button variant="outline" size="sm">
+                  {open ? '접기' : '펼치기'}
+                </Button>
+              </CollapsibleTrigger>
+            )}
+          </span>
+        </div>
+        {file.failureReason && <p className="text-xs text-destructive">{file.failureReason}</p>}
+        <CollapsibleContent>
+          <ul className="mt-2 space-y-1 text-xs">
+            {file.hits.map((hit, i) => (
+              <li key={i} className="flex flex-wrap gap-x-2">
+                <span className="text-muted-foreground">{blockerLabel(hit.code)}</span>
+                {finalHitPlace(hit) && <span>{finalHitPlace(hit)}</span>}
+                {hit.quote && <span className="whitespace-pre-wrap rounded bg-muted px-1">{hit.quote}</span>}
+              </li>
+            ))}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
+    </li>
+  )
+}
+
+function FinalCheckSection({
+  finalCheck,
+  running,
+  onRun,
+}: {
+  finalCheck: FinalCheck | null
+  running: boolean
+  onRun: () => void
+}) {
+  return (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-sm font-medium">최종 파일 검사</h3>
+        <span className="flex items-center gap-2">
+          {running && <span className="text-xs text-muted-foreground">파일을 만들어 검사하고 있습니다</span>}
+          <Button variant="outline" size="sm" disabled={running} onClick={onRun}>
+            최종 파일 검사
+          </Button>
+        </span>
+      </div>
+      {finalCheck ? (
+        <>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span>
+              마지막 검사 {formatDateTime(finalCheck.checkedAt)} {finalCheck.checkedBy?.name ?? ''}
+            </span>
+            {finalCheck.stale && <ToneBadge tone="warning">다시 검사해야 합니다</ToneBadge>}
+          </p>
+          <ul className="divide-y divide-border rounded border border-border text-sm">
+            {finalCheck.files.map((file, i) => (
+              <FinalFileRow key={`${file.fileKind}-${file.documentType ?? i}`} file={file} />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">최종 파일 검사를 하지 않았습니다</p>
+      )}
+    </section>
+  )
+}
+
+function ReviewNoticeLine({ review }: { review: SubmissionCheck['review'] }) {
+  const goReview = () => document.getElementById(PROPOSAL_REVIEW_ANCHOR)?.scrollIntoView({ behavior: 'smooth' })
+  return (
+    <section className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <Button mode="link" underlined="solid" className="font-medium" onClick={goReview}>
+        전체 리뷰
+      </Button>
+      {review?.done ? (
+        <span>
+          {formatDateTime(review.finishedAt)} 끝, 처리 전 {review.open}, 지남 {review.stale}
+        </span>
+      ) : (
+        <span className="text-muted-foreground">전체 리뷰를 하지 않았습니다</span>
+      )}
+    </section>
+  )
+}
+
 function PriceDialog({ table, onClose }: { table: PriceTable; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -298,13 +411,14 @@ function PriceDialog({ table, onClose }: { table: PriceTable; onClose: () => voi
   )
 }
 
-export default function SubmissionCheckPanel({ bidRequestId }: { bidRequestId: string }) {
+export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { bidRequestId: string; reloadKey?: number }) {
   const [check, setCheck] = useState<SubmissionCheck | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [filter, setFilter] = useState<LineStatus | typeof ALL>(ALL)
   const [line, setLine] = useState<LineRow | null>(null)
   const [condition, setCondition] = useState<ConditionRow | null>(null)
   const [priceTable, setPriceTable] = useState<PriceTable | null>(null)
+  const [finalRunning, setFinalRunning] = useState(false)
 
   const load = useCallback(() => {
     setLoadError(false)
@@ -313,7 +427,7 @@ export default function SubmissionCheckPanel({ bidRequestId }: { bidRequestId: s
       .catch(() => setLoadError(true))
   }, [bidRequestId])
 
-  useEffect(load, [load])
+  useEffect(load, [load, reloadKey])
 
   const statusesPresent = useMemo(() => {
     const present = new Set(check?.lines.map((l) => l.status) ?? [])
@@ -364,6 +478,23 @@ export default function SubmissionCheckPanel({ bidRequestId }: { bidRequestId: s
     }
   }
 
+  const runFinal = async () => {
+    setFinalRunning(true)
+    try {
+      await runFinalFileCheck(bidRequestId)
+      load()
+    } catch (e) {
+      const status = (e as { response?: { status?: number } }).response?.status
+      toast.error(
+        status === 409
+          ? '관리자 검토나 확정 단계에서만 할 수 있습니다'
+          : errorMessage(e, '최종 파일 검사를 하지 못했습니다'),
+      )
+    } finally {
+      setFinalRunning(false)
+    }
+  }
+
   const body = () => {
     if (loadError) {
       return (
@@ -394,6 +525,10 @@ export default function SubmissionCheckPanel({ bidRequestId }: { bidRequestId: s
             </ul>
           )}
         </section>
+
+        <ReviewNoticeLine review={check.review} />
+
+        <FinalCheckSection finalCheck={check.finalCheck} running={finalRunning} onRun={runFinal} />
 
         <section className="space-y-2">
           <h3 className="text-sm font-medium">절 사실 검증</h3>

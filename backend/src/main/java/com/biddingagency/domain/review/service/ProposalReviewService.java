@@ -459,8 +459,8 @@ public class ProposalReviewService {
                     new Summary(0, 0, 0, 0, 0), List.of());
         }
         Map<UUID, ProposalSection> sections = sectionsById(tree);
-        Map<UUID, DocumentType> sectionDocument = new HashMap<>();
-        tree.forEach(d -> d.sections().forEach(s -> sectionDocument.put(s.getId(), d.document().getDocumentType())));
+        Map<UUID, BidDocument> sectionDocument = new HashMap<>();
+        tree.forEach(d -> d.sections().forEach(s -> sectionDocument.put(s.getId(), d.document())));
         List<ProposalReviewFinding> findings = new ArrayList<>(findingRepository.findByReviewIdOrderByOrderNoAsc(review.getId()));
         findings.sort(Comparator.comparing((ProposalReviewFinding f) -> !f.isCritical())
                 .thenComparing(ProposalReviewFinding::getOrderNo));
@@ -479,8 +479,9 @@ public class ProposalReviewService {
             for (Map<String, Object> loc : f.getLocationsJson()) {
                 UUID sectionId = UUID.fromString(String.valueOf(loc.get("sectionId")));
                 ProposalSection section = sections.get(sectionId);
-                DocumentType documentType = sectionDocument.get(sectionId);
-                locations.add(new Location(documentType == null ? null : documentType.name(), sectionId,
+                BidDocument document = sectionDocument.get(sectionId);
+                locations.add(new Location(document == null ? null : document.getDocumentType().name(),
+                        document == null ? null : document.getId(), sectionId,
                         section == null ? null : section.getSubfactorLabel(),
                         section == null ? null : section.getTitle(),
                         UUID.fromString(String.valueOf(loc.get("blockId"))), String.valueOf(loc.get("quote"))));

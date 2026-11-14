@@ -508,6 +508,18 @@ class ProposalReviewServiceTest {
     }
 
     @Test
+    @DisplayName("TC-DOC-544 지적자리_문서번호_실림")
+    void 지적자리_문서번호_실림() {
+        ProposalSection a = section(technicalSections, "Technical Approach", SectionStatus.DRAFTED);
+        ProposalBlock b = block(a, "We deliver within 30 days of award.");
+        finishedWith(List.of(finding("PROOF", false, a, b, "We deliver")));
+
+        Overview overview = service.overview(bid.getId());
+
+        assertThat(overview.findings().get(0).locations().get(0).documentId()).isEqualTo(technical.getId());
+    }
+
+    @Test
     @DisplayName("TC-DOC-526 지남_자리절바뀜_지남")
     void 지남_자리절바뀜_지남() {
         ProposalSection a = section(technicalSections, "Technical Approach", SectionStatus.DRAFTED);
