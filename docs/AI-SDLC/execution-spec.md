@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.38 | 최종 수정: 2026-11-14 | 관련 CR: CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.39 | 최종 수정: 2026-11-14 | 관련 CR: CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -97,7 +97,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 | 모듈 | 기능 수 | 책임 | 외부 연동 |
 |------|---------|------|----------|
 | A. 인증 | 9 | 회원가입(이메일 인증번호), 로그인, JWT 관리, SNS 가입·로그인 (CR-146), 회원 구분 (CR-157), 비밀번호 재설정 (CR-186) | 네이버, 카카오 로그인(구글 보류), 알림 서버 메일 틀 (CR-146) |
-| B. 공고 수집 | 12 | SAM.gov 수집 + **사전 분석 + 노출 관리** (CR-003), SAM 키 교체 (CR-203) | SAM.gov API, **Aimbase** |
+| B. 공고 수집 | 13 | SAM.gov 수집 + **사전 분석 + 노출 관리** (CR-003), SAM 키 교체 (CR-203), 한국 수행 공고 수집 (CR-205) | SAM.gov API, **Aimbase** |
 | C. 공고 열람 | 4 | 검색, 상세, 필요 문서, 북마크 | — |
 | D. 입찰 접수 | 4 | 신청, 문서 업로드, 현황 조회 | MinIO |
 | E. 문서 생성 (AI) | 3 | AI 제안서 생성, 버전 관리 | Aimbase |
@@ -368,6 +368,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 - **(CR-174)** 절 하나 다시 쓰기(반영, 관리자 "이 절만 다시")는 작성과 검증 뒤 그 문서를 다시 묶어 신규 판을 저장한다. 반영으로 한 문서의 절 여럿이면 마지막 절 뒤 한 번이다. 묶기마다 DocumentGenerated 를 발행한다
 - **(CR-174)** 최종 파일 검사는 문서 PDF 를 내려받기와 같은 코드로 만들고 관리자 가격 표 엑셀을 만든 뒤 그 파일의 글로 센다. 결과와 입력 지문을 final_file_checks 에 저장하고, 제출 검사는 지금 지문과 다르면 FINAL_STALE 하나만 낸다(BIZ-148). 관리자 가격 표 엑셀 머리글은 영문이다
 - **(CR-174)** Aimbase 소스는 고치지 않는다. 워크플로우 정의 `docs/workflows/proposal-review.steps.json` 을 신규로 올리고 proposal-write-section 지시에 fixNotes 처리를 더한다. MCP 도구가 셋 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
+- **(CR-205)** 수집은 411TH CSB 검색(organizationName)에 더해 한국 수행 찾기를 돈다. 한국 수행 찾기는 organizationName 없이 게시일 창의 SAM 공고 전부를 쪽 번호(offset 0, 1, 2)로 받아 수행 장소 나라 코드 KOR, 또는 거리 주소나 도시 이름의 한국 낱말(POL-045)과 기지 찾을 낱말로 거른다(BIZ-149, BIZ-150). 창은 keyword 에 KOR 가 든 마지막 끝난 회차 started_at 날짜 하루 전부터 오늘, 최대 KOREA_SCAN_MAX_DAYS. 411TH CSB 검색과 낙찰 채우기의 다음 쪽도 쪽 번호로 부른다. 낙찰 업체 이름이 AWARDEE_PLACEHOLDER_NAMES 와 같으면 비운다(BIZ-151). application.yml 의 sam-gov.keywords.korea, usfk-locations 는 지운다
 
 **핵심 검증:** 템플릿 등록 → **사전 분석 캐시 확인** → Aimbase Workflow 실행 (3파이프라인 입력) → 문서 생성 → DB 저장 → 관리자 이메일
 
