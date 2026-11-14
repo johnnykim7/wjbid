@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.37 | 최종 수정: 2026-11-14 | 관련 CR: CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.38 | 최종 수정: 2026-11-14 | 관련 CR: CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -363,6 +363,11 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 - **(CR-196)** 자료실 파일은 파일별 비밀번호로 암호화해서만 저장하고 비밀번호는 BpNotificationClient 메일(틀 BID_SHARED_FILE_PASSWORD, 알림 서버 CR-028 로 본문 미저장)로만 내보낸다. 메일 실패면 저장을 되돌린다. 응답을 쓰는 동안 인증이 필요하므로 StreamingResponseBody 를 쓰지 않고 HttpServletResponse 로 동기 전송한다. 로그인은 LoginAttemptService 가 잠금을 본다.
 - **(CR-199)** 비밀자료(secret TRUE)만 위 암호화, 메일, 틀림 잠금을 탄다. 일반자료는 원본 그대로 저장하고 메일을 보내지 않으며 SharedFileGate 가 비밀번호를 보지 않고 받기 기록만 남긴다. 비밀자료에 빈 비밀번호가 오면 틀림으로 세지 않고 PASSWORD_REQUIRED 로 거절한다.
 - **(CR-203)** SAM 키는 sam_api_keys 의 가장 최근 행만 쓴다. SAM.gov 를 부르는 곳(수집, 공고 본문 받기, 첨부 받기)은 부를 때마다 지금 키를 읽고 기동 때 읽어 둔 값을 쓰지 않는다. 저장 전 SAM.gov 검색 한 번으로 확인하고(BIZ-141), 키 전체 값은 응답, 기록, 메일에 내지 않는다(BIZ-142). 수집 실패 메일은 BID_COLLECTION_FAILED 틀로 보낸다
+- **(CR-174)** 관리자가 전체 리뷰를 시작하면 서버가 리뷰 회차(proposal_reviews, V69)를 RUNNING 으로 만들고 절마다 본문 지문을 남긴 뒤 커밋 뒤 워크플로우 proposal-review 를 한 번 부른다. 리뷰는 get_review_context, get_review_section 으로 읽고 save_review_findings 로 지적만 저장하며 본문을 고치지 않는다. 서버는 인용이 블록 글에 그대로 있는지 대조하고(BIZ-145), 워크플로우가 끝났는데 저장이 없으면 실패로 둔다(BIZ-147). 서버 기동 때 RUNNING 회차는 실패로 바꾼다
+- **(CR-174)** 반영은 지적이 걸린 절을 문서 순서, 절 순서로 차례로 다시 쓴다. 서버가 절 작성을 부르기 직전마다 proposal_section.fix_notes_json 을 정하고(반영이면 선택한 지적, 검증 FAIL 뒤 자동 다시 쓰기면 앞 검증의 지적, 그 밖에는 NULL) get_section_context 가 fixNotes 로 싣는다. 워크플로우 입력 avoidHallucinations 는 보내지 않는다(BIZ-146)
+- **(CR-174)** 절 하나 다시 쓰기(반영, 관리자 "이 절만 다시")는 작성과 검증 뒤 그 문서를 다시 묶어 신규 판을 저장한다. 반영으로 한 문서의 절 여럿이면 마지막 절 뒤 한 번이다. 묶기마다 DocumentGenerated 를 발행한다
+- **(CR-174)** 최종 파일 검사는 문서 PDF 를 내려받기와 같은 코드로 만들고 관리자 가격 표 엑셀을 만든 뒤 그 파일의 글로 센다. 결과와 입력 지문을 final_file_checks 에 저장하고, 제출 검사는 지금 지문과 다르면 FINAL_STALE 하나만 낸다(BIZ-148). 관리자 가격 표 엑셀 머리글은 영문이다
+- **(CR-174)** Aimbase 소스는 고치지 않는다. 워크플로우 정의 `docs/workflows/proposal-review.steps.json` 을 신규로 올리고 proposal-write-section 지시에 fixNotes 처리를 더한다. MCP 도구가 셋 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
 
 **핵심 검증:** 템플릿 등록 → **사전 분석 캐시 확인** → Aimbase Workflow 실행 (3파이프라인 입력) → 문서 생성 → DB 저장 → 관리자 이메일
 

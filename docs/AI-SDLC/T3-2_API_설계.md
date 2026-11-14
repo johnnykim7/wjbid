@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.46 | 최종 수정: 2026-11-14 | 관련 CR: CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.47 | 최종 수정: 2026-11-14 | 관련 CR: CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1022,7 +1022,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | save_pattern_guide | 공고유형별 패턴 가이드 저장 — Aimbase 콜백 (CR-013-R) | industryType, guide{골격/체크리스트/금기} | BID-RFP-003 |
 | get_proposal_design_input | 제안서 설계 입력 (CR-028). 공고 본문, 공고문 요약, 요구서류, factorTree. CR-159: complianceMatrix(reqId, level, text, verb, fulfillmentParty, factorId, factorTitle) 를 더 준다. CR-169: clientDocuments[{readingId, fileName, origin, category, fulfills[{requirementTitle, reqId}], status, factCount, facts[{category, key, value}]}] 를 더 준다. 읽음이 아닌 후보도 상태와 함께 주고, facts 의 value 는 300자까지. CR-178: evaluatedDocument(평가받는 문서면 true)를 더 주고, false 면 factorTree, priceItems 는 null, complianceMatrix 는 빈 배열이다(BIZ-095) CR-180: factorTree 는 그 문서가 받는 평가 항목만, complianceMatrix 는 그 문서가 받는 줄만 준다(구성의 첫 평가받는 문서는 평가 항목이 없거나 문서 종류를 모르는 줄까지). priceItems 는 가격 요약이 구성에 있으면 가격 요약에만, 없으면 구성의 첫 평가받는 문서에만 준다(BIZ-096) CR-189: company{companyName, businessRegistrationNumber, address, uei, cageCode, contactPerson, phone, email}(회원 정보의 회사 칸)를 더 준다. 정부 양식 문서(GOVERNMENT_FORMS)면 formRequirements[{reqId, title, text, translation, clause, sourceRef}](맡는 쪽 SYSTEM_FORM 인 요구 서류와 매트릭스 줄 전부, reqId 는 매트릭스 줄만)를 더 주고, 다른 문서는 빈 배열이다(BIZ-102) CR-171: winStrategy{method, hotButtons, winningTheme, whyUs, delivery, gateEvidence, conditionResolutions}(입찰 건의 승인된 지금 수주 전략, 없으면 null)를 더 준다(BIZ-121) CR-172: instruction(지금 기획 회차의 다시 기획 지시, 없으면 null)을 더 준다(BIZ-130) CR-173: formRequirements 줄마다 sourceFile, page(그 요구가 있는 공고 파일과 쪽, 없으면 null)를 더 준다. 목차 설계가 formSource 로 옮긴다(BIZ-133) | documentId | BID-DOC-001, BID-DOC-005, BID-DOC-011 |
 | save_proposal_structure | 제안서 장과 절 트리 저장 (CR-028). CR-159: 절의 requirementRefs 는 매트릭스의 REQ ID 만 받고, 없는 ID 가 있으면 전체 거부하며 그 ID 들을 준다. 응답에 unassignedReqIds(어느 절에도 없는 대상 REQ ID)를 더한다. 매트릭스 줄이 없는 공고는 검사하지 않는다(BIZ-076). CR-169: 절의 sourceReadingIds 는 그 건 후보 가운데 읽음인 readingId 만 받고, 아닌 id 가 있으면 전체 거부하며 unknownReadingIds 로 준다. 응답에 unusedReadingIds(어느 절에도 걸리지 않은 읽음 서류)를 더한다(BIZ-088). CR-178: 평가받지 않는 문서의 절에 requirementRefs 가 하나라도 있으면 전체 거부한다. 그 문서의 unassignedReqIds 는 빈 배열이다(BIZ-095) CR-180: 매트릭스에 있어도 그 문서가 받지 않는 REQ ID 가 있으면 전체 거부하고 그 ID 들을 준다. unassignedReqIds 는 그 문서가 받는 대상 줄로만 센다(BIZ-096) CR-172: 절마다 outline{evaluationItem, hotButtonIds[], proposalStrategy, deliveryStrategy, topicDraft, pages}(선택)를 받아 목차 전략표 줄로 저장한다. hotButtonIds 가 승인된 수주 전략에 없거나 pages 가 1 미만이면 전체 거부한다. unassignedReqIds 를 그 문서가 담당하는 매트릭스 줄 전부(수준과 이행 주체 무관)로 넓히고 unassignedHotButtonIds 를 더한다(BIZ-126). 입찰 건의 지금 기획 회차가 기획 중이 아니면 거부한다(BIZ-125) CR-173: 정부 양식 문서의 절은 formSource{sourceFile, pageFrom, pageTo}(선택)와 requirementRefs 를 받는다. requirementRefs 는 맡는 쪽이 SYSTEM_FORM 인 매트릭스 줄의 REQ ID 만 받고 아니면 전체 거부한다(BIZ-095 의 예외). 서버가 formSource 의 쪽 글을 뽑아 양식 원문으로 저장하고, 어긋나면(공고 첨부에 없는 파일, 쪽 범위, 20쪽 넘음, 뽑은 글 없음) 그 절은 양식 원문 없이 저장하고 응답 formSourceErrors[{title, reason}] 로 준다. 정부 양식 문서의 unassignedReqIds 는 어느 절에도 걸리지 않은 SYSTEM_FORM 줄이다. 응답 sections[] 마다 formSource(양식 원문이 저장됐으면 true)를 더한다. 평가받는 문서의 절에 온 formSource 는 버린다(BIZ-102, 133) | documentId, chapters[{factorLabel, factorTitle, sourceSection, sections[{subfactorLabel, title, scope, requirementRefs, minWords, sourceReadingIds, outline, formSource}]}] | BID-DOC-001, BID-DOC-005, BID-DOC-011 |
-| get_section_context | 절 작성 입력 (CR-028). 절 범위, requirementRefs, 참조 샘플. CR-159: requirements[{reqId, text, translation, verb, level, factorId, factorTitle}] 를 더 준다. CR-169: sourceDocuments[{readingId, fileName, category, facts[{category, key, value, page, anchor, confidence, readMode}]}] 를 더 준다. 읽음인 근거 서류만 준다 CR-189: documentType, noticeFacts[{key, value, sourceFile, anchor, page, confidence}](설계가 보는 공고문의 공고 분석 사실 전부, 없으면 빈 배열), priceItems(그 절의 문서가 가격 항목을 받는 문서일 때만, 아니면 null), company(get_proposal_design_input 과 같은 꼴)를 더 준다(BIZ-101) CR-172: outline(목차 전략표 줄)과 plan(섹션 기획서)을 더 주고(없으면 null), requirements 줄마다 answerForm(섹션 기획서의 답의 형태, 섹션 기획서가 없으면 기본값)을 붙인다(BIZ-127, 131). CR-172 후속(11/11): requirements 줄마다 clause, sourceFile, page(그 요구가 나온 공고 원문의 조항, 파일, 쪽, 없으면 null)를 붙인다. 같은 줄을 쓰는 get_section_plan_input, get_section_verify_input 도 같다 CR-173: formSource{sourceFile, pageFrom, pageTo, text}(양식 원문, 없으면 null)를 더 준다(BIZ-132) | sectionId | BID-DOC-001, BID-DOC-005, BID-DOC-011 |
+| get_section_context | 절 작성 입력 (CR-028). 절 범위, requirementRefs, 참조 샘플. CR-159: requirements[{reqId, text, translation, verb, level, factorId, factorTitle}] 를 더 준다. CR-169: sourceDocuments[{readingId, fileName, category, facts[{category, key, value, page, anchor, confidence, readMode}]}] 를 더 준다. 읽음인 근거 서류만 준다 CR-189: documentType, noticeFacts[{key, value, sourceFile, anchor, page, confidence}](설계가 보는 공고문의 공고 분석 사실 전부, 없으면 빈 배열), priceItems(그 절의 문서가 가격 항목을 받는 문서일 때만, 아니면 null), company(get_proposal_design_input 과 같은 꼴)를 더 준다(BIZ-101) CR-172: outline(목차 전략표 줄)과 plan(섹션 기획서)을 더 주고(없으면 null), requirements 줄마다 answerForm(섹션 기획서의 답의 형태, 섹션 기획서가 없으면 기본값)을 붙인다(BIZ-127, 131). CR-172 후속(11/11): requirements 줄마다 clause, sourceFile, page(그 요구가 나온 공고 원문의 조항, 파일, 쪽, 없으면 null)를 붙인다. 같은 줄을 쓰는 get_section_plan_input, get_section_verify_input 도 같다 CR-173: formSource{sourceFile, pageFrom, pageTo, text}(양식 원문, 없으면 null)를 더 준다(BIZ-132) CR-174: fixNotes(고칠 것, 그 절의 fix_notes_json 그대로, 없으면 null)를 더 준다(BIZ-146) | sectionId | BID-DOC-001, BID-DOC-005, BID-DOC-011, BID-DOC-012 |
 | save_form_fills | 양식 채움 저장 (CR-173). 양식 원문이 있는 절만 받는다. 채움 검사 일곱(BIZ-135: 자리, 출처 값, 서명, 고객 칸 사유, 빈 목록, 한글, 겹침)을 하고 하나라도 걸리면 저장하지 않고 status REJECTED 와 reasons[] 를 준다. 통과하면 form_fills_json 에 저장하고 양식 원문에 채움을 넣은 본문 블록으로 절 본문을 바꾸고 절을 작성 끝(DRAFTED)으로 둔다. 검사 결과는 통과와 탈락 모두 절 검증 기록(RULE, 탈락이면 사유)으로 남긴다. 응답은 status(SAVED, REJECTED), reasons[], filled(채운 자리 수), clientRequired(고객이 정할 칸 수) | sectionId, fills[{anchor, kind, value, source, sourceKey, readingId, reason}] | BID-DOC-001 |
 | get_section_plan_input | 절 기획 입력 (CR-172). documentType, 장과 절(장 라벨과 제목, 절 라벨, 제목, scope, minWords, outline), 절마다 requirements(get_section_context 와 같은 꼴)와 줄마다 answerFormDefault, sourceDocuments(get_section_context 와 같은 꼴), winStrategy(get_proposal_design_input 과 같은 꼴), 같은 문서에서 앞서 저장한 섹션 기획서의 sectionStrategy 와 topic, instruction, company, noticeSummary. sectionIds 는 그 문서의 절만 받고 아니면 거부한다 | documentId, sectionIds[] | BID-DOC-011 |
 | save_section_plans | 섹션 기획서 저장 (CR-172). 절마다 저장 검사(BIZ-128)를 하고 통과한 절만 plan_json, planned_at 에 저장한다. 입찰 건의 지금 기획 회차가 기획 중이 아니면 전부 거부한다. 응답은 saved[sectionId], rejected[{sectionId, reasons[]}], remaining[sectionId](그 문서에서 아직 섹션 기획서가 없는 절) | documentId, plans[{sectionId, plan}] | BID-DOC-011 |
@@ -1038,6 +1038,9 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | save_win_strategy | 수주 전략 저장 (CR-171). 그 회차가 RUNNING 일 때만 저장한다. part 는 EVALUATION, STRATEGY 순서이고 앞 단계가 없으면 거부한다. 본문 꼴이 틀리면 틀린 곳의 경로를 응답하고 거부한다. EVALUATION 이면 평가 방식을 계산해 저장하고(BIZ-118) 응답에 준다. STRATEGY 는 method 가 전략서가 따르는 평가 방식과 같아야 하고, 평가 방식별 필수 칸, conditionResolutions 의 조건이 goConditions 와 글자 그대로 같은지, hotButtons 의 reqIds 가 매트릭스에 있는지, conditionConfirmations 에 있는 조건의 해소 줄이 RESOLVED 이고 needsCustomer false 인지(BIZ-124) 본다. 저장하면 DONE 으로 바꾼다. questions 는 앞 단계 것 뒤에 이어 붙인다 | bidRequestId, strategyId, part, body, questions | BID-DOC-010 |
 | get_notice_verify_input | 공고문 검증 입력 (CR-031). CR-159 변경 없음 | noticeId | BID-OPP-006 |
 | save_verification_result | 검증 결과 저장 (CR-031). CR-159: 제안서 절이면 requirementChecks[{reqId, answered, evidenceQuote, reason}] 를 더 받아 충족 매핑을 채운다(BIZ-077) | targetType, targetId, verdict, attempt, hallucinations, missingFromSource, wordCount, requirementChecks | BID-COMP-001 |
+| get_review_context | 전체 리뷰 입력 (CR-174). 회차가 리뷰 중일 때만 준다. evaluationMethod, company(get_proposal_design_input 과 같은 꼴), noticeFacts(get_section_context 와 같은 꼴), documents[{documentId, documentType, sections[{sectionId, label, title, formSection, status, blockCount, charCount}]}], lines[{reqId, text, sectionId, status}](요구 줄마다 제출 검사 줄 상태). 읽기만 한다 | reviewId | BID-DOC-012 |
+| get_review_section | 전체 리뷰 절 읽기 (CR-174). 회차가 리뷰 중이 아니거나 절이 그 회차 입찰 건의 것이 아니면 error 를 준다. 응답 sectionId, title, formSection, blocks[{blockId, blockType, text}], requirements[{reqId, text, verb, answerForm}]. 읽기만 한다 | reviewId, sectionId | BID-DOC-012 |
+| save_review_findings | 리뷰 지적 저장 (CR-174). 여러 번 부를 수 있고 받은 지적을 쌓는다. 지적마다 저장 대조(BIZ-145)를 하고 통과한 것만 저장한다. 회차가 리뷰 중이 아니면 전부 거부한다. 빈 목록도 받는다(지적 0개). 응답 saved(수), rejected[{index, reasons[]}] | reviewId, findings[{type, critical, locations[{sectionId, blockId, quote}], problem, fixDirection, basis}] | BID-DOC-012 |
 
 > CR-141: save_requirements(LLM 추출 요구사항 저장)를 걷어냈다. 요구 항목은 공고 분석에서 채운다(BIZ-045).
 > CR-159: get_opportunity_requirements 는 제출 서류 줄만 준다(BIZ-075). get_proposal_design_input 부터 save_verification_result 까지 일곱은 CR-028, CR-031 에서 들어왔으나 이 표에 빠져 있던 것을 옮겨 적었다.
@@ -1138,11 +1141,14 @@ app.aimbase:
 | P. 성공 제안서 패턴 (Admin) | 13 | CR-013 |
 | B-3. 공고문 관리 (Admin) | 9 | CR-016, CR-039, CR-040, CR-159 |
 | J-2. 제안서 트리 (Admin) | 8 | CR-030, CR-159 |
-| MCP Tools | 25 | 5, CR-003, CR-013, CR-028, CR-031, CR-141, CR-169, CR-170, CR-171 |
+| MCP Tools | 33 | 5, CR-003, CR-013, CR-028, CR-031, CR-141, CR-169, CR-170, CR-171, CR-172, CR-173, CR-174 |
 | MCP SSE 엔드포인트 | 2 | CR-002 |
 | Aimbase 워크플로우 호출 | 2 | CR-002 |
 | CR-194. 제출 검사와 가격 표 | 10 | CR-194 |
-| **합계** | **REST 161 + MCP 25 + SSE 2 + Aimbase 2** | |
+| CR-174. 전체 리뷰와 최종 파일 검사 | 5 | CR-174 |
+| **합계** | **REST 166 + MCP 33 + SSE 2 + Aimbase 2** | |
+
+> CR-174: 리뷰 넷과 최종 파일 검사 하나를 더해 REST 166 이다. MCP 는 MCP Tool 목록 표의 줄을 다시 세어 33 이다. CR-172, CR-173 에서 더한 다섯이 이 표에 빠져 있었고 이번에 셋을 더했다.
 
 > CR-141: G 는 문서 3, 슬롯 3(올리기, 서류함에서 고르기, 빼기. 목록 조회는 걷어냄), 제출 전 검사 2 다. 그전에는 슬롯을 세지 않았다.
 
@@ -1204,4 +1210,45 @@ app.aimbase:
 
 - `get_section_context`, `get_section_verify_input` 응답에 `decisionConditions`(글 목록, 입찰 분석이 없거나 조건이 없으면 빈 목록)를 더한다
 - `save_verification_result` 는 저장할 때 입력 묶음을 서버가 계산해 남긴다. 도구 입력은 그대로다
+- BE 배포 뒤 Aimbase 연결을 다시 맺는다
+
+## CR-174: 전체 리뷰와 최종 파일 검사
+
+### 전체 리뷰 (관리자)
+
+| 메서드 | 경로 | 설명 |
+|--------|------|------|
+| POST | `/admin/bid-requests/{id}/review` | 리뷰 회차를 시작한다. 본문 없음. 시작 조건(BIZ-147)이 안 맞으면 409 와 사유 코드 `REVIEW_NOT_IN_REVIEW`(관리자 검토가 아님), `REVIEW_NO_SECTION`, `REVIEW_SECTION_DRAFTING`(작성 중이거나 아직 쓰지 않은 절), `REVIEW_RUNNING`. 응답은 GET 과 같다 |
+| GET | `/admin/bid-requests/{id}/review` | 지금 회차. 응답 `review`(reviewId, status, evaluationMethod, startedBy, startedAt, finishedAt, failureReason, findingCount, 회차가 없으면 null), `startable`, `notStartableReason`, `summary`(critical, open, applied, declined, stale), `findings[]`(findingId, rank, type, critical, locations[](documentType, sectionId, sectionLabel, sectionTitle, blockId, quote), problem, fixDirection, basis, status, stale, declineReason, decidedBy, decidedAt). 순위는 치명이 먼저다 |
+| POST | `/admin/bid-requests/{id}/review/apply` | 지적을 반영한다. 본문 `{"findingIds": [...]}` 하나 이상. 거부 조건(BIZ-146)에 하나라도 걸리면 아무것도 바꾸지 않고 409 와 `rejected[{findingId, reason}]`(reason `STALE`, `NOT_OPEN`, `SECTION_LOCKED`, `SECTION_DRAFTING`, `REVIEW_RUNNING`, `NOT_IN_REVIEW`). 받으면 202 와 다시 쓸 절 목록 `sections[{documentType, sectionId, title}]`. 다시 쓰기와 다시 묶기는 뒤에서 차례로 돈다 |
+| POST | `/admin/bid-requests/{id}/review/findings/{findingId}/decline` | 받지 않음. 본문 `{"reason"}` 필수(빠지면 400). 처리 전이 아니면 409 |
+
+### 최종 파일 검사 (관리자)
+
+| 메서드 | 경로 | 설명 |
+|--------|------|------|
+| POST | `/admin/bid-requests/{id}/final-check` | 최종 파일 검사를 돌린다(BIZ-148). 본문 없음. 관리자 검토나 확정이 아니면 409. 파일을 만들다 실패해도 200 과 status FAILED 를 기록한다. 응답 `finalCheck`(아래 꼴) |
+
+`finalCheck` 꼴: `{finalCheckId, status, checkedBy, checkedAt, stale, failureReason, files[{fileKind, documentType, fileName, counts{code: n}, hits[{code, documentType, sectionTitle, quote, cell}]}]}`. 검사한 적이 없으면 null.
+
+### 제출 검사 응답 변경
+
+- `GET /admin/bid-requests/{id}/submission-check` 응답에 `finalCheck`(위 꼴, stale 은 지금 입력 지문과 비교한 값)와 `review`(done, finishedAt, open, stale, 회차가 없으면 done false)를 더한다
+- `blockers[]` 코드에 FINAL_PLACEHOLDER, FINAL_MARKER, FINAL_EMPTY, FINAL_ATTACHMENT, FINAL_BEHIND, FINAL_FAILED, FINAL_STALE 을 더한다. 마지막 검사의 지문과 지금 지문이 다르거나 검사한 적이 없으면 FINAL_STALE 하나만 내고 나머지 FINAL_* 은 내지 않는다
+- 리뷰는 blockers 에 들어가지 않는다
+
+### 관리자 가격 표 엑셀
+
+- `GET /admin/bid-requests/{id}/price-table/export` 는 머리글과 소계, 합계 칸을 영문(CLIN, Description, Quantity, Unit, Unit Price, Amount, Subtotal, Total)으로 쓴다. 연차 이름은 공고 분석의 가격 항목 값 그대로다. 고객 `GET /bid-requests/{id}/price-table/export` 는 그대로 한글이다
+
+### 문서 다시 묶기
+
+- 관리자 "이 절만 다시"(기존 절 다시 작성 API)와 반영으로 절을 다시 쓰면 작성과 검증 뒤 서버가 그 문서를 다시 묶어 신규 판을 저장한다(BIZ-146). API 꼴은 그대로다
+
+### MCP 도구와 워크플로우
+
+- 신규 도구 `get_review_context`, `get_review_section`, `save_review_findings`(MCP Tool 목록)
+- `get_section_context` 응답에 `fixNotes` 를 더한다
+- 신규 워크플로우 proposal-review(입력 reviewId, bidRequestId). 서버 설정 키 `proposal-review`(기본값 proposal-review)
+- 워크플로우 proposal-write-section 지시문이 fixNotes 를 처리한다. 입력 avoidHallucinations 는 보내지 않는다
 - BE 배포 뒤 Aimbase 연결을 다시 맺는다
