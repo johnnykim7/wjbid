@@ -51,7 +51,7 @@ public class ProposalAssembleService {
     }
 
     /** 장 제목과 절 제목은 관리자 제안서 Section 관리 화면이 보이는 꼴과 같게 붙인다. */
-    Map<String, Object> buildDocument(UUID documentId) {
+    public Map<String, Object> buildDocument(UUID documentId) {
         List<Map<String, Object>> content = new ArrayList<>();
         for (ChapterWithSections tree : proposalService.getTree(documentId)) {
             ProposalChapter chapter = tree.chapter();

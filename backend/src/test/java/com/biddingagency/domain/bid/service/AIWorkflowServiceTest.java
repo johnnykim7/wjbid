@@ -58,6 +58,8 @@ import static org.mockito.Mockito.verify;
 @ExtendWith(MockitoExtension.class)
 class AIWorkflowServiceTest {
 
+    private static final UUID DOCUMENT_ID = UUID.randomUUID();
+
     @Mock private LLMPlatformClient llmPlatformClient;
     @Mock private OpportunityRequirementItemRepository requirementItemRepository;
     @Mock private NoticeRepository noticeRepository;
@@ -76,6 +78,7 @@ class AIWorkflowServiceTest {
     @Mock private com.biddingagency.domain.bid.repository.BidRequestRepository bidRequestRepository;
     @Mock private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
     @Mock private com.biddingagency.domain.proposal.service.FormFillService formFillService;
+    @Mock private com.biddingagency.domain.review.service.ProposalReviewService proposalReviewService;
 
     @InjectMocks
     private AIWorkflowService aiWorkflowService;
@@ -462,6 +465,13 @@ class AIWorkflowServiceTest {
         ProposalSection section = ProposalSection.builder().build();
         ReflectionTestUtils.setField(section, "id", sectionId);
         lenient().when(proposalService.getSection(sectionId)).thenReturn(section);
+        givenChapter();
+    }
+
+    // CR-174 BIZ-146: 절 작성 뒤 그 절이 속한 문서를 다시 묶는다
+    private void givenChapter() {
+        lenient().when(proposalService.getChapter(any())).thenReturn(
+                com.biddingagency.domain.proposal.entity.ProposalChapter.builder().documentId(DOCUMENT_ID).build());
     }
 
     // TC-DOC-452 ~ 454: 양식 원문이 있는 절은 채움 검사가 검증이라 충실성 검증을 부르지 않는다 (CR-173, BIZ-132)
@@ -471,6 +481,7 @@ class AIWorkflowServiceTest {
                         "pageTo", 1, "text", "SF 1449 block 17a")) : null)
                 .build());
         lenient().when(proposalService.getSection(section.getId())).thenReturn(section);
+        givenChapter();
         return section;
     }
 
@@ -480,7 +491,7 @@ class AIWorkflowServiceTest {
         ProposalSection section = givenSectionOf(true);
         section.markDrafted();
 
-        aiWorkflowService.writeSectionAsync(section.getId());
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
 
         then(llmPlatformClient).should(org.mockito.Mockito.times(1)).runWriteSection(any());
         then(llmPlatformClient).should(never()).runVerifyFidelity(any());
@@ -491,7 +502,7 @@ class AIWorkflowServiceTest {
     void 양식절작성_두번탈락_다시작성대상() {
         ProposalSection section = givenSectionOf(true);
 
-        aiWorkflowService.writeSectionAsync(section.getId());
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
 
         then(llmPlatformClient).should(org.mockito.Mockito.times(2)).runWriteSection(any());
         then(proposalService).should().markNeedsRegen(section.getId());
@@ -504,7 +515,7 @@ class AIWorkflowServiceTest {
         ProposalSection section = givenSectionOf(false);
         given(llmPlatformClient.runVerifyFidelity(any())).willThrow(new RuntimeException("boom"));
 
-        aiWorkflowService.writeSectionAsync(section.getId());
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
 
         then(llmPlatformClient).should(org.mockito.Mockito.times(1)).runVerifyFidelity(any());
     }
@@ -516,7 +527,7 @@ class AIWorkflowServiceTest {
         givenAttempt(sectionId, 2);
         given(llmPlatformClient.runVerifyFidelity(any())).willThrow(new RuntimeException("boom"));
 
-        aiWorkflowService.writeSectionAsync(sectionId);
+        aiWorkflowService.writeSectionAsync(sectionId, null);
 
         verify(verificationLogService).recordUnverified(
                 com.biddingagency.domain.proposal.entity.VerificationTargetType.PROPOSAL_SECTION, sectionId, 2);
@@ -548,8 +559,165 @@ class AIWorkflowServiceTest {
                         .verdict(com.biddingagency.domain.proposal.entity.Verdict.FAIL).build()));
         given(verificationLogService.findLatest(any(), eq(sectionId))).willReturn(Optional.empty());
 
-        aiWorkflowService.writeSectionAsync(sectionId);
+        aiWorkflowService.writeSectionAsync(sectionId, null);
 
         verify(llmPlatformClient, org.mockito.Mockito.times(2)).runWriteSection(any());
+    }
+
+    // TC-DOC-512, 536 ~ 543: 리뷰 실행, 고칠 것, 다시 묶기 (CR-174, BIZ-146, BIZ-147)
+
+    private void givenVerdicts(UUID sectionId, com.biddingagency.domain.proposal.entity.Verdict... verdicts) {
+        org.mockito.stubbing.OngoingStubbing<Optional<com.biddingagency.domain.proposal.entity.VerificationLog>> stub =
+                org.mockito.Mockito.when(verificationLogService.findLlmOfAttempt(any(), eq(sectionId), org.mockito.ArgumentMatchers.anyInt()));
+        for (com.biddingagency.domain.proposal.entity.Verdict verdict : verdicts) {
+            stub = stub.thenReturn(Optional.of(com.biddingagency.domain.proposal.entity.VerificationLog.builder()
+                    .verdict(verdict).build()));
+        }
+    }
+
+    private void givenHallucinations(UUID sectionId) {
+        lenient().when(verificationLogService.findLatest(any(), eq(sectionId))).thenReturn(Optional.of(
+                com.biddingagency.domain.proposal.entity.VerificationLog.builder()
+                        .hallucinations(List.of(
+                                Map.of("sentence", "We have 50 trucks.", "reason", "근거 자료에 없는 수치"),
+                                Map.of("sentence", "We hold ISO 9001.", "reason", "근거 자료에 없는 인증")))
+                        .build()));
+    }
+
+    private static Map<String, Object> reviewNotes() {
+        return Map.of("source", "REVIEW", "reviewId", UUID.randomUUID().toString(),
+                "items", List.of(Map.of("type", "PROOF", "quotes", List.of("We deliver"),
+                        "problem", "근거가 없습니다", "fixDirection", "붙임을 가리킵니다")));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-512 리뷰_워크플로우실패_실패")
+    void 리뷰_워크플로우실패_실패() {
+        UUID reviewId = UUID.randomUUID();
+        given(llmPlatformClient.runProposalReview(any())).willThrow(new RuntimeException("timeout"));
+
+        aiWorkflowService.runReviewAsync(UUID.randomUUID(), reviewId);
+
+        verify(proposalReviewService).markFailed(eq(reviewId), startsWith("리뷰 워크플로우 오류"));
+        verify(proposalReviewService, never()).finishRun(any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-536 절작성_반영_고칠것실림")
+    void 절작성_반영_고칠것실림() {
+        UUID sectionId = UUID.randomUUID();
+        givenAttempt(sectionId, 1);
+        givenVerdicts(sectionId, com.biddingagency.domain.proposal.entity.Verdict.PASS);
+        Map<String, Object> notes = reviewNotes();
+
+        aiWorkflowService.rewriteSectionsAsync(List.of(new AIWorkflowService.SectionRewrite(DOCUMENT_ID, sectionId, notes)), null);
+
+        org.mockito.InOrder order = inOrder(proposalService, llmPlatformClient);
+        order.verify(proposalService).setFixNotes(sectionId, notes);
+        order.verify(llmPlatformClient).runWriteSection(any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-537 절작성_검증FAIL자동다시_앞지적실림")
+    @SuppressWarnings("unchecked")
+    void 절작성_검증FAIL자동다시_앞지적실림() {
+        UUID sectionId = UUID.randomUUID();
+        givenAttempt(sectionId, 1);
+        givenVerdicts(sectionId, com.biddingagency.domain.proposal.entity.Verdict.FAIL,
+                com.biddingagency.domain.proposal.entity.Verdict.PASS);
+        givenHallucinations(sectionId);
+
+        aiWorkflowService.writeSectionAsync(sectionId, null);
+
+        org.mockito.ArgumentCaptor<Map<String, Object>> notes = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(proposalService, org.mockito.Mockito.times(2)).setFixNotes(eq(sectionId), notes.capture());
+        Map<String, Object> second = notes.getAllValues().get(1);
+        assertThat(second.get("source")).isEqualTo("VERIFY");
+        assertThat((List<Map<String, Object>>) second.get("items")).extracting(i -> i.get("sentence"), i -> i.get("reason"))
+                .containsExactly(org.assertj.core.api.Assertions.tuple("We have 50 trucks.", "근거 자료에 없는 수치"),
+                        org.assertj.core.api.Assertions.tuple("We hold ISO 9001.", "근거 자료에 없는 인증"));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-538 절작성_관리자다시_고칠것비움")
+    void 절작성_관리자다시_고칠것비움() {
+        UUID sectionId = UUID.randomUUID();
+        givenAttempt(sectionId, 1);
+        givenVerdicts(sectionId, com.biddingagency.domain.proposal.entity.Verdict.PASS);
+        proposalService.getSection(sectionId).setFixNotes(reviewNotes());
+
+        aiWorkflowService.writeSectionAsync(sectionId, UUID.randomUUID());
+
+        org.mockito.InOrder order = inOrder(proposalService, llmPlatformClient);
+        order.verify(proposalService).setFixNotes(sectionId, null);
+        order.verify(llmPlatformClient).runWriteSection(any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-540 자동다시쓰기_옛입력안보냄")
+    @SuppressWarnings("unchecked")
+    void 자동다시쓰기_옛입력안보냄() {
+        UUID sectionId = UUID.randomUUID();
+        givenAttempt(sectionId, 1);
+        givenVerdicts(sectionId, com.biddingagency.domain.proposal.entity.Verdict.FAIL,
+                com.biddingagency.domain.proposal.entity.Verdict.PASS);
+        givenHallucinations(sectionId);
+
+        aiWorkflowService.writeSectionAsync(sectionId, null);
+
+        org.mockito.ArgumentCaptor<Map<String, Object>> inputs = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(llmPlatformClient, org.mockito.Mockito.times(2)).runWriteSection(inputs.capture());
+        assertThat(inputs.getAllValues().get(1)).doesNotContainKey("avoidHallucinations");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-541 절하나다시_검증뒤_다시묶음")
+    void 절하나다시_검증뒤_다시묶음() {
+        UUID sectionId = UUID.randomUUID();
+        UUID editorId = UUID.randomUUID();
+        givenAttempt(sectionId, 1);
+        givenVerdicts(sectionId, com.biddingagency.domain.proposal.entity.Verdict.PASS);
+
+        aiWorkflowService.writeSectionAsync(sectionId, editorId);
+
+        org.mockito.InOrder order = inOrder(llmPlatformClient, proposalAssembleService);
+        order.verify(llmPlatformClient).runVerifyFidelity(any());
+        order.verify(proposalAssembleService, org.mockito.Mockito.times(1)).assemble(DOCUMENT_ID, editorId);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-542 절하나다시_검증FAIL_그래도묶음")
+    void 절하나다시_검증FAIL_그래도묶음() {
+        UUID sectionId = UUID.randomUUID();
+        UUID editorId = UUID.randomUUID();
+        givenAttempt(sectionId, 1);
+        givenVerdicts(sectionId, com.biddingagency.domain.proposal.entity.Verdict.FAIL,
+                com.biddingagency.domain.proposal.entity.Verdict.FAIL);
+        givenHallucinations(sectionId);
+
+        aiWorkflowService.writeSectionAsync(sectionId, editorId);
+
+        org.mockito.InOrder order = inOrder(proposalService, proposalAssembleService);
+        order.verify(proposalService).markNeedsRegen(sectionId);
+        order.verify(proposalAssembleService).assemble(DOCUMENT_ID, editorId);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-543 반영한문서절둘_한번묶음")
+    void 반영한문서절둘_한번묶음() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID editorId = UUID.randomUUID();
+        givenAttempt(first, 1);
+        givenAttempt(second, 1);
+        givenVerdicts(first, com.biddingagency.domain.proposal.entity.Verdict.PASS);
+        givenVerdicts(second, com.biddingagency.domain.proposal.entity.Verdict.PASS);
+
+        aiWorkflowService.rewriteSectionsAsync(List.of(
+                new AIWorkflowService.SectionRewrite(DOCUMENT_ID, first, reviewNotes()),
+                new AIWorkflowService.SectionRewrite(DOCUMENT_ID, second, reviewNotes())), editorId);
+
+        verify(llmPlatformClient, org.mockito.Mockito.times(2)).runWriteSection(any());
+        verify(proposalAssembleService, org.mockito.Mockito.times(1)).assemble(DOCUMENT_ID, editorId);
     }
 }

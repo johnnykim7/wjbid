@@ -9,6 +9,7 @@ import com.biddingagency.domain.bid.entity.ClientDocument;
 import com.biddingagency.domain.bid.repository.BidRequestRepository;
 import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
 import com.biddingagency.domain.planning.service.ProposalPlanningService;
+import com.biddingagency.domain.review.service.ProposalReviewService;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.service.BidDocumentService;
@@ -90,6 +91,9 @@ public class AIWorkflowService {
 
     // CR-173: 정부 양식 채움 검사
     private final FormFillService formFillService;
+
+    // CR-174: 전체 리뷰
+    private final ProposalReviewService proposalReviewService;
 
     // ─────────────────────────────────────────────────────────────────────────
     // 고객 서류 읽기 (CR-169, ANALYZING 진입과 다시 읽기)
@@ -330,7 +334,7 @@ public class AIWorkflowService {
         }
         for (ProposalSection section : sections) {
             try {
-                writeSection(section.getId());
+                writeSection(section.getId(), null);
             } catch (Exception e) {
                 log.error("[AI] write-section 실패(계속 진행): sectionId={}", section.getId(), e);
             }
@@ -346,15 +350,82 @@ public class AIWorkflowService {
     /**
      * CR-028/CR-030: section 1개 본문 재작성 (write-section WF 호출).
      * 관리자 콘솔 "이 섹션만 다시" 버튼이 호출. LOCKED 검증은 save_section_blocks 콜백 시점에서 강제.
+     * CR-174 BIZ-146: 작성과 검증 뒤 그 문서를 다시 묶어 새 판으로 저장한다. 검증이 FAIL 이어도 묶는다.
      */
     @Async("llmTaskExecutor")
-    public void writeSectionAsync(UUID sectionId) {
+    public void writeSectionAsync(UUID sectionId, UUID editorId) {
         log.info("[AI] 개별 section 재작성 시작: sectionId={}", sectionId);
+        UUID documentId = proposalService.getChapter(proposalService.getSection(sectionId).getChapterId()).getDocumentId();
         try {
-            writeSection(sectionId);
+            writeSection(sectionId, null);
         } catch (Exception e) {
             log.error("[AI] 개별 section 재작성 실패: sectionId={}", sectionId, e);
+            releaseDrafting(sectionId);
         }
+        reassemble(documentId, editorId);
+    }
+
+    /** 반영으로 다시 쓸 절 하나와 그 절의 고칠 것 (CR-174) */
+    public record SectionRewrite(UUID documentId, UUID sectionId, Map<String, Object> fixNotes) {
+    }
+
+    /**
+     * CR-174 BIZ-146: 리뷰 지적 반영. 받은 차례(문서 순서, 절 순서)대로 한 번씩 다시 쓰고
+     * 한 문서의 절을 다 마치면 그 문서를 한 번 묶는다. 워크플로우는 한 번에 하나만 부른다.
+     */
+    @Async("llmTaskExecutor")
+    public void rewriteSectionsAsync(List<SectionRewrite> rewrites, UUID editorId) {
+        Map<UUID, List<SectionRewrite>> byDocument = new LinkedHashMap<>();
+        rewrites.forEach(r -> byDocument.computeIfAbsent(r.documentId(), d -> new ArrayList<>()).add(r));
+        for (Map.Entry<UUID, List<SectionRewrite>> entry : byDocument.entrySet()) {
+            for (SectionRewrite rewrite : entry.getValue()) {
+                try {
+                    writeSection(rewrite.sectionId(), rewrite.fixNotes());
+                } catch (Exception e) {
+                    log.error("[CR-174] 반영 다시 쓰기 실패(계속 진행): sectionId={}", rewrite.sectionId(), e);
+                    releaseDrafting(rewrite.sectionId());
+                }
+            }
+            reassemble(entry.getKey(), editorId);
+        }
+    }
+
+    /** 작성이 도중에 끊긴 절이 작성 중으로 남으면 리뷰 시작과 반영이 막히므로 다시 작성 대상으로 둔다 */
+    private void releaseDrafting(UUID sectionId) {
+        try {
+            if (proposalService.getSection(sectionId).getStatus() == SectionStatus.DRAFTING) {
+                proposalService.markNeedsRegen(sectionId);
+            }
+        } catch (Exception e) {
+            log.error("[CR-174] 끊긴 절을 다시 작성 대상으로 두지 못함: sectionId={}", sectionId, e);
+        }
+    }
+
+    private void reassemble(UUID documentId, UUID editorId) {
+        try {
+            proposalAssembleService.assemble(documentId, editorId);
+        } catch (Exception e) {
+            log.error("[CR-174] 절 다시 쓰기 뒤 다시 묶기 실패: documentId={}", documentId, e);
+        }
+    }
+
+    /**
+     * CR-174 BIZ-147: 전체 리뷰 실행. 회차는 요청 트랜잭션에서 이미 리뷰 중이고 그 트랜잭션이 저장된 뒤 불린다.
+     * 워크플로우가 끝나면 지적 저장이 있었는지로 끝과 실패를 가른다.
+     */
+    @Async("llmTaskExecutor")
+    public void runReviewAsync(UUID bidRequestId, UUID reviewId) {
+        Map<String, Object> input = Map.of(
+                "bidRequestId", bidRequestId.toString(),
+                "reviewId", reviewId.toString());
+        try {
+            llmPlatformClient.runProposalReview(input);
+        } catch (Exception e) {
+            log.error("[CR-174] 전체 리뷰 워크플로우 실패: bidRequestId={}, review={}", bidRequestId, reviewId, e);
+            proposalReviewService.markFailed(reviewId, "리뷰 워크플로우 오류: " + e.getMessage());
+            return;
+        }
+        proposalReviewService.finishRun(reviewId);
     }
 
     /**
@@ -362,7 +433,9 @@ public class AIWorkflowService {
      * save_section_blocks 콜백 시점에 ProposalService.replaceBlocks 가 BE 정형 룰(RULE) 을 적재한다.
      * 이어서 CR-031 LLM 충실성 검증을 1회 돌리고, FAIL 이면 1회만 자동 재작성+재검증한다.
      */
-    private void writeSection(UUID sectionId) {
+    private void writeSection(UUID sectionId, Map<String, Object> fixNotes) {
+        // BIZ-146: 고칠 것은 작성 직전마다 정한다. 반영이 아니면 비워 앞 작성의 것이 남지 않게 한다
+        proposalService.setFixNotes(sectionId, fixNotes);
         proposalService.markDrafting(sectionId);
         Map<String, Object> input = new HashMap<>();
         input.put("sectionId", sectionId.toString());
@@ -375,7 +448,7 @@ public class AIWorkflowService {
             return;
         }
         // CR-031: 충실성 검증 + 1회 자동 재시도
-        verifySectionWithRetry(sectionId);
+        verifySectionWithRetry(sectionId, fixNotes);
     }
 
     /**
@@ -431,15 +504,14 @@ public class AIWorkflowService {
         }
     }
 
-    private void verifySectionWithRetry(UUID sectionId) {
+    private void verifySectionWithRetry(UUID sectionId, Map<String, Object> fixNotes) {
         Verdict verdict = runVerifyFidelity(sectionId);
         if (verdict == Verdict.FAIL) {
             log.warn("[CR-031] section 충실성 FAIL — 1회 자동 재작성: sectionId={}", sectionId);
-            // 환각 목록을 negative example 로 다음 write-section 입력에 실어 재작성
-            List<Map<String, Object>> halls = latestHallucinations(sectionId);
+            // BIZ-146: 앞 검증의 지적은 워크플로우 입력이 아니라 고칠 것으로 싣는다. 지시문이 입력을 보지 않아 모델에 닿지 않았다
             Map<String, Object> retryInput = new HashMap<>();
             retryInput.put("sectionId", sectionId.toString());
-            retryInput.put("avoidHallucinations", halls);
+            proposalService.setFixNotes(sectionId, verifyFixNotes(latestHallucinations(sectionId), fixNotes));
             proposalService.markDrafting(sectionId);
             WorkflowRunResponse retryRun = llmPlatformClient.runWriteSection(retryInput);
             logGeneration(GenerationTargetType.WRITE_SECTION, sectionId, retryRun);
@@ -478,6 +550,24 @@ public class AIWorkflowService {
         }
         verificationLogService.recordUnverified(VerificationTargetType.PROPOSAL_SECTION, sectionId, attempt);
         return Verdict.UNVERIFIED;
+    }
+
+    /** 반영으로 쓴 절이면 반영한 지적도 함께 실어 다시 쓰기가 반영을 되돌리지 않게 한다 */
+    static Map<String, Object> verifyFixNotes(List<Map<String, Object>> hallucinations, Map<String, Object> previous) {
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put("source", "VERIFY");
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (Map<String, Object> h : hallucinations) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("sentence", h.get("sentence"));
+            item.put("reason", h.get("reason"));
+            items.add(item);
+        }
+        notes.put("items", items);
+        if (previous != null && "REVIEW".equals(previous.get("source"))) {
+            notes.put("reviewItems", previous.get("items"));
+        }
+        return notes;
     }
 
     private List<Map<String, Object>> latestHallucinations(UUID sectionId) {

@@ -1,0 +1,361 @@
+package com.biddingagency.domain.review.service;
+
+import com.biddingagency.TestHelper;
+import com.biddingagency.domain.analysis.service.BidAnalysisService;
+import com.biddingagency.domain.bid.entity.BidRequest;
+import com.biddingagency.domain.bid.entity.BidRequestState;
+import com.biddingagency.domain.bid.repository.BidRequestRepository;
+import com.biddingagency.domain.bid.service.BidPriceService;
+import com.biddingagency.domain.bid.service.BidPriceService.Line;
+import com.biddingagency.domain.bid.service.BidPriceService.Period;
+import com.biddingagency.domain.bid.service.BidPriceService.PriceTable;
+import com.biddingagency.domain.document.DocumentExportException;
+import com.biddingagency.domain.document.entity.BidDocument;
+import com.biddingagency.domain.document.entity.BidDocumentVersion;
+import com.biddingagency.domain.document.entity.DocumentType;
+import com.biddingagency.domain.document.repository.BidDocumentVersionRepository;
+import com.biddingagency.domain.document.service.BidDocumentService;
+import com.biddingagency.domain.document.service.DocumentPdfService;
+import com.biddingagency.domain.opportunity.entity.Opportunity;
+import com.biddingagency.domain.proposal.entity.BlockType;
+import com.biddingagency.domain.proposal.entity.ProposalBlock;
+import com.biddingagency.domain.proposal.entity.ProposalChapter;
+import com.biddingagency.domain.proposal.entity.ProposalSection;
+import com.biddingagency.domain.proposal.service.DocumentComposition;
+import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.ProposalAssembleService;
+import com.biddingagency.domain.proposal.service.ProposalService;
+import com.biddingagency.domain.review.dto.FinalFileCheckDto.View;
+import com.biddingagency.domain.review.entity.FinalCheckStatus;
+import com.biddingagency.domain.review.entity.FinalFileCheck;
+import com.biddingagency.domain.review.repository.FinalFileCheckRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
+
+/** TC-COMP-048 ~ 058, 060 ~ 062: 최종 파일 검사와 그 뒤 바뀜 (CR-174, BIZ-148) */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class FinalFileCheckServiceTest {
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 14, 12, 0);
+
+    @Mock private FinalFileCheckRepository checkRepository;
+    @Mock private BidRequestRepository bidRequestRepository;
+    @Mock private BidDocumentService bidDocumentService;
+    @Mock private BidDocumentVersionRepository versionRepository;
+    @Mock private DocumentPdfService documentPdfService;
+    @Mock private ProposalAssembleService assembleService;
+    @Mock private ProposalService proposalService;
+    @Mock private DocumentCompositionService documentCompositionService;
+    @Mock private BidPriceService bidPriceService;
+    @Mock private BidAnalysisService analysisService;
+
+    private FinalFileCheckService service;
+    private BidRequest bid;
+    private BidDocument technical;
+    private ProposalSection section;
+    private final UUID adminId = UUID.randomUUID();
+    private final Map<UUID, List<ProposalBlock>> blocks = new HashMap<>();
+    private final List<FinalFileCheck> checks = new ArrayList<>();
+    private Map<String, Object> latestJson;
+    private Map<String, Object> builtJson;
+    private int versionNo = 1;
+    private PriceTable price = new PriceTable(BidPriceService.NOT_APPLICABLE, false, List.of(), null);
+    private byte[] priceXlsx;
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
+        service = new FinalFileCheckService(checkRepository, bidRequestRepository, bidDocumentService,
+                versionRepository, documentPdfService, assembleService, proposalService, documentCompositionService,
+                bidPriceService, analysisService, new ObjectMapper(), clock);
+
+        Opportunity opportunity = TestHelper.withId(Opportunity.builder().build());
+        bid = TestHelper.withId(BidRequest.builder().opportunity(opportunity).state(BidRequestState.REVIEW)
+                .stateHistory(new ArrayList<>()).build());
+        given(bidRequestRepository.findByIdWithDetails(bid.getId())).willReturn(Optional.of(bid));
+        given(documentCompositionService.compose(opportunity.getId())).willReturn(new DocumentComposition(
+                List.of(DocumentType.TECHNICAL_PROPOSAL), DocumentType.TECHNICAL_PROPOSAL, Map.of()));
+
+        technical = TestHelper.withId(BidDocument.builder().bidRequest(bid)
+                .documentType(DocumentType.TECHNICAL_PROPOSAL).build());
+        given(bidDocumentService.findOptionalByBidRequestAndType(bid.getId(), DocumentType.TECHNICAL_PROPOSAL))
+                .willReturn(Optional.of(technical));
+        given(versionRepository.findLatestVersion(technical.getId())).willAnswer(inv -> Optional.of(
+                BidDocumentVersion.builder().document(technical).versionNo(versionNo).contentJson(latestJson).build()));
+        given(assembleService.buildDocument(technical.getId())).willAnswer(inv -> builtJson);
+        given(documentPdfService.export(technical.getId()))
+                .willReturn(new DocumentPdfService.Exported("technical_proposal.pdf", new byte[0]));
+
+        ProposalChapter chapter = TestHelper.withId(ProposalChapter.builder().documentId(technical.getId()).build());
+        section = TestHelper.withId(ProposalSection.builder().chapterId(chapter.getId()).title("Technical Approach").build());
+        given(proposalService.getChapters(technical.getId())).willReturn(List.of(chapter));
+        given(proposalService.getSections(chapter.getId())).willReturn(List.of(section));
+        blocks.put(section.getId(), new ArrayList<>(List.of(block("We provide grounds maintenance."))));
+        given(proposalService.getBlocks(any())).willAnswer(inv -> blocks.getOrDefault(inv.<UUID>getArgument(0), List.of()));
+
+        given(bidPriceService.adminTable(bid.getId())).willAnswer(inv -> price);
+        given(bidPriceService.adminExport(bid.getId())).willAnswer(inv -> priceXlsx);
+
+        given(checkRepository.save(any())).willAnswer(inv -> {
+            FinalFileCheck check = TestHelper.withId(inv.<FinalFileCheck>getArgument(0));
+            checks.add(check);
+            return check;
+        });
+        given(checkRepository.findFirstByBidRequestIdOrderByCheckedAtDesc(any()))
+                .willAnswer(inv -> checks.isEmpty() ? Optional.empty() : Optional.of(checks.get(checks.size() - 1)));
+
+        givenVersion(heading(2, "Technical Approach"), paragraph("We provide grounds maintenance."));
+    }
+
+    private void givenVersion(Map<String, Object>... nodes) {
+        latestJson = Map.of("type", "doc", "content", List.of(nodes));
+        builtJson = latestJson;
+    }
+
+    private void givenPrice(String description, String unitPrice) throws IOException {
+        price = new PriceTable("DONE", true, List.of(new Period("BASE", List.of(new Line("0001", description,
+                new BigDecimal("12"), "MO", null, new BigDecimal(unitPrice), null)), null)), null);
+        try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Sheet sheet = workbook.createSheet("Base Period");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("CLIN");
+            header.createCell(1).setCellValue("Description");
+            header.createCell(2).setCellValue("Quantity");
+            Row line = sheet.createRow(1);
+            line.createCell(0).setCellValue("0001");
+            line.createCell(1).setCellValue(description);
+            line.createCell(2).setCellValue(12);
+            workbook.write(out);
+            priceXlsx = out.toByteArray();
+        }
+    }
+
+    private ProposalBlock block(String text) {
+        return TestHelper.withId(ProposalBlock.builder().sectionId(section.getId()).blockType(BlockType.PARAGRAPH)
+                .contentJson(paragraph(text)).build());
+    }
+
+    private static Map<String, Object> paragraph(String text) {
+        return Map.of("type", "paragraph", "content", List.of(Map.of("type", "text", "text", text)));
+    }
+
+    private static Map<String, Object> heading(int level, String text) {
+        return Map.of("type", "heading", "attrs", Map.of("level", level),
+                "content", List.of(Map.of("type", "text", "text", text)));
+    }
+
+    private static Map<String, Object> evidencePages(String text) {
+        return Map.of("type", "evidencePages", "attrs", Map.of("fileName", "license.pdf"),
+                "content", List.of(Map.of("type", "text", "text", text)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> counts(View view, String fileKind) {
+        return (Map<String, Object>) file(view, fileKind).get("counts");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> hits(View view, String fileKind) {
+        return (List<Map<String, Object>>) file(view, fileKind).get("hits");
+    }
+
+    private static Map<String, Object> file(View view, String fileKind) {
+        return view.files().stream().filter(f -> fileKind.equals(f.get("fileKind"))).findFirst().orElseThrow();
+    }
+
+    @Test
+    @DisplayName("TC-COMP-048 최종검사_자리표시_걸림")
+    void 최종검사_자리표시_걸림() {
+        givenVersion(heading(2, "Company Data"), paragraph("Our UEI is [Client data required: UEI]."));
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF)).containsExactly(
+                Map.entry(FinalFileCheckService.FINAL_PLACEHOLDER, 1L));
+        assertThat(hits(view, FinalFileCheckService.DOCUMENT_PDF).get(0))
+                .containsEntry("sectionTitle", "Company Data").containsEntry("quote", "[Client data required: UEI]");
+    }
+
+    @Test
+    @DisplayName("TC-COMP-049 최종검사_괄호밖한글_걸림")
+    void 최종검사_괄호밖한글_걸림() {
+        givenVersion(heading(2, "Licenses"), paragraph("We hold 건설업 등록증"));
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF))
+                .containsEntry(FinalFileCheckService.FINAL_MARKER, 1L);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-050 최종검사_양식절REQID_걸림")
+    void 최종검사_양식절REQID_걸림() {
+        givenVersion(heading(2, "SF 1449"), paragraph("Block 17a: offeror name per REQ-003"));
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF))
+                .containsEntry(FinalFileCheckService.FINAL_MARKER, 1L);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-051 최종검사_엑셀칸한글_걸림")
+    void 최종검사_엑셀칸한글_걸림() throws IOException {
+        givenPrice("조경 용역", "1000.00");
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.PRICE_XLSX))
+                .containsExactly(Map.entry(FinalFileCheckService.FINAL_MARKER, 1L));
+        assertThat(hits(view, FinalFileCheckService.PRICE_XLSX).get(0)).containsEntry("cell", "B2");
+    }
+
+    @Test
+    @DisplayName("TC-COMP-052 최종검사_블록없는절_걸림")
+    void 최종검사_블록없는절_걸림() {
+        blocks.put(section.getId(), new ArrayList<>());
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF))
+                .containsExactly(Map.entry(FinalFileCheckService.FINAL_EMPTY, 1L));
+        assertThat(hits(view, FinalFileCheckService.DOCUMENT_PDF).get(0)).containsEntry("sectionTitle", "Technical Approach");
+    }
+
+    @Test
+    @DisplayName("TC-COMP-053 최종검사_붙임쪽없음_걸림")
+    void 최종검사_붙임쪽없음_걸림() {
+        given(documentPdfService.export(technical.getId()))
+                .willThrow(new DocumentExportException(List.of("license.pdf p.2: 파일을 찾지 못했습니다")));
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF))
+                .containsExactly(Map.entry(FinalFileCheckService.FINAL_ATTACHMENT, 1L));
+    }
+
+    @Test
+    @DisplayName("TC-COMP-054 최종검사_붙인원본쪽한글_안셈")
+    void 최종검사_붙인원본쪽한글_안셈() {
+        givenVersion(heading(2, "Licenses"), paragraph("See the attached license."), evidencePages("건설업 등록증 원본"));
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF)).doesNotContainKey(FinalFileCheckService.FINAL_MARKER);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-055 최종검사_판이본문과다름_걸림")
+    void 최종검사_판이본문과다름_걸림() {
+        builtJson = Map.of("type", "doc", "content", List.of(heading(2, "Technical Approach"),
+                paragraph("We provide grounds maintenance weekly.")));
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF))
+                .containsExactly(Map.entry(FinalFileCheckService.FINAL_BEHIND, 1L));
+    }
+
+    @Test
+    @DisplayName("TC-COMP-056 최종검사_파일만들기실패_기록")
+    void 최종검사_파일만들기실패_기록() {
+        given(documentPdfService.export(technical.getId())).willThrow(new RuntimeException("font not found"));
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(view.status()).isEqualTo(FinalCheckStatus.FAILED);
+        assertThat(view.failureReason()).contains("TECHNICAL_PROPOSAL");
+    }
+
+    @Test
+    @DisplayName("TC-COMP-057 최종검사_상태밖_거부")
+    void 최종검사_상태밖_거부() {
+        ReflectionTestUtils.setField(bid, "state", BidRequestState.GENERATING);
+
+        assertThatThrownBy(() -> service.run(bid.getId(), adminId))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        then(checkRepository).should(never()).save(any());
+    }
+
+    @Test
+    @DisplayName("TC-COMP-058 최종검사_깨끗한파일_걸림없음")
+    void 최종검사_깨끗한파일_걸림없음() throws IOException {
+        givenPrice("Grounds maintenance", "1000.00");
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(view.files()).extracting(f -> f.get("counts")).containsOnly(Map.of());
+        assertThat(checks.get(0).getInputHash()).hasSize(64);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-060 제출검사_검사뒤판바뀜_STALE하나만")
+    void 제출검사_검사뒤판바뀜_STALE하나만() {
+        givenVersion(heading(2, "Company Data"), paragraph("Our UEI is [Client data required: UEI]."));
+        service.run(bid.getId(), adminId);
+        versionNo = 2;
+
+        Map<String, Long> blockers = FinalFileCheckService.blockers(service.latest(bid.getId()));
+
+        assertThat(blockers).containsExactly(Map.entry(FinalFileCheckService.FINAL_STALE, 1L));
+    }
+
+    @Test
+    @DisplayName("TC-COMP-061 제출검사_검사뒤단가바뀜_STALE")
+    void 제출검사_검사뒤단가바뀜_STALE() throws IOException {
+        givenPrice("Grounds maintenance", "1000.00");
+        service.run(bid.getId(), adminId);
+        givenPrice("Grounds maintenance", "1100.00");
+
+        Map<String, Long> blockers = FinalFileCheckService.blockers(service.latest(bid.getId()));
+
+        assertThat(blockers).containsExactly(Map.entry(FinalFileCheckService.FINAL_STALE, 1L));
+    }
+
+    @Test
+    @DisplayName("TC-COMP-062 제출검사_지문같고걸림없음_FINAL없음")
+    void 제출검사_지문같고걸림없음_FINAL없음() throws IOException {
+        givenPrice("Grounds maintenance", "1000.00");
+        service.run(bid.getId(), adminId);
+        givenPrice("Grounds maintenance", "1000.0");
+
+        Map<String, Long> blockers = FinalFileCheckService.blockers(service.latest(bid.getId()));
+
+        assertThat(blockers).isEmpty();
+    }
+}

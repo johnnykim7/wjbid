@@ -47,7 +47,14 @@ public class BidPriceService {
             BidRequestState.AWARDED, BidRequestState.NOT_AWARDED, BidRequestState.CLOSED);
     private static final int MAX_SCALE = 6;
     private static final int MAX_INTEGER_DIGITS = 14;
-    private static final String[] EXPORT_COLUMNS = {"CLIN", "품목", "수량", "단위", "단가", "금액"};
+    /** 고객 내보내기는 한글이고 관리자 내보내기는 공고에 내는 파일이라 영문이다 (CR-174, BIZ-148) */
+    private record ExportLabels(String[] columns, String subtotal, String total) {
+    }
+
+    private static final ExportLabels CUSTOMER_LABELS = new ExportLabels(
+            new String[]{"CLIN", "품목", "수량", "단위", "단가", "금액"}, "소계", "합계");
+    private static final ExportLabels ADMIN_LABELS = new ExportLabels(
+            new String[]{"CLIN", "Description", "Quantity", "Unit", "Unit Price", "Amount"}, "Subtotal", "Total");
 
     private final BidRequestService bidRequestService;
     private final BidPriceInputRepository inputRepository;
@@ -114,12 +121,12 @@ public class BidPriceService {
 
     @Transactional(readOnly = true)
     public byte[] customerExport(UUID bidRequestId, Member viewer) {
-        return export(customerTable(bidRequestId, viewer));
+        return export(customerTable(bidRequestId, viewer), CUSTOMER_LABELS);
     }
 
     @Transactional(readOnly = true)
     public byte[] adminExport(UUID bidRequestId) {
-        return export(adminTable(bidRequestId));
+        return export(adminTable(bidRequestId), ADMIN_LABELS);
     }
 
     private void requireStorable(UnitPrice unitPrice) {
@@ -191,15 +198,15 @@ public class BidPriceService {
         return items;
     }
 
-    private static byte[] export(PriceTable table) {
+    private static byte[] export(PriceTable table, ExportLabels labels) {
         try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Price");
             int rowNo = 0;
             for (Period period : table.periods()) {
                 sheet.createRow(rowNo++).createCell(0).setCellValue(period.period());
                 Row header = sheet.createRow(rowNo++);
-                for (int i = 0; i < EXPORT_COLUMNS.length; i++) {
-                    header.createCell(i).setCellValue(EXPORT_COLUMNS[i]);
+                for (int i = 0; i < labels.columns().length; i++) {
+                    header.createCell(i).setCellValue(labels.columns()[i]);
                 }
                 for (Line line : period.lines()) {
                     Row row = sheet.createRow(rowNo++);
@@ -211,12 +218,12 @@ public class BidPriceService {
                     number(row, 5, line.amount());
                 }
                 Row subtotal = sheet.createRow(rowNo++);
-                subtotal.createCell(4).setCellValue("소계");
+                subtotal.createCell(4).setCellValue(labels.subtotal());
                 number(subtotal, 5, period.subtotal());
                 rowNo++;
             }
             Row total = sheet.createRow(rowNo);
-            total.createCell(4).setCellValue("합계");
+            total.createCell(4).setCellValue(labels.total());
             number(total, 5, table.total());
             workbook.write(out);
             return out.toByteArray();

@@ -85,6 +85,34 @@ public class DocumentPdfService {
         return new Exported(fileName, render(doc, version, segments));
     }
 
+    /** 맨 위 노드 하나의 글과 제목 단계(제목이 아니면 0) */
+    public record NodeText(int headingLevel, String text) {
+    }
+
+    /**
+     * 최종 파일 검사가 세는 글 (CR-174, BIZ-148). PDF 에 쓰는 것과 같은 추출로 맨 위 노드마다 글을 낸다.
+     * 붙임 노드는 고객 서류의 원본 쪽이라 글로 세지 않는다.
+     */
+    @SuppressWarnings("unchecked")
+    public static List<NodeText> nodeTexts(Map<String, Object> json) {
+        List<NodeText> out = new ArrayList<>();
+        if (json == null || !(json.get("content") instanceof List<?> nodes)) {
+            return out;
+        }
+        for (Object node : nodes) {
+            if (!(node instanceof Map<?, ?> raw) || EVIDENCE_PAGES.equals(raw.get("type"))) {
+                continue;
+            }
+            Map<String, Object> m = (Map<String, Object>) raw;
+            StringBuilder sb = new StringBuilder();
+            extractTextRecursive(m, sb);
+            int level = "heading".equals(m.get("type")) && m.get("attrs") instanceof Map<?, ?> attrs
+                    && attrs.get("level") instanceof Number n ? n.intValue() : 0;
+            out.add(new NodeText(level, sb.toString().trim()));
+        }
+        return out;
+    }
+
     /** 붙임 노드마다 글을 끊는다. 붙임 앞에 늘 글 조각을 두어 맨 앞은 글 조각이다(제목과 판 정보를 쓴다) */
     @SuppressWarnings("unchecked")
     static List<Segment> segments(Map<String, Object> json) {

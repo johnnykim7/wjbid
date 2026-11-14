@@ -210,4 +210,45 @@ class BidPriceServiceTest {
 
         assertThatThrownBy(() -> service.customerTable(other, viewer)).isInstanceOf(BidRequestNotFoundException.class);
     }
+
+    // TC-COMP-064, 065: 관리자 엑셀은 발주처에 내는 파일이라 영문, 고객 엑셀은 한글 머리글 (CR-174, BIZ-108, BIZ-148)
+
+    private static List<String> labels(byte[] bytes) throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            Sheet sheet = workbook.getSheetAt(0);
+            List<String> values = new ArrayList<>();
+            sheet.getRow(1).forEach(cell -> values.add(cell.getStringCellValue()));
+            for (Sheet each : workbook) {
+                for (Row row : each) {
+                    row.forEach(cell -> {
+                        if (row.getRowNum() > 1 && cell.getCellType() == org.apache.poi.ss.usermodel.CellType.STRING
+                                && List.of("Subtotal", "Total", "소계", "합계").contains(cell.getStringCellValue())) {
+                            values.add(cell.getStringCellValue());
+                        }
+                    });
+                }
+            }
+            return values;
+        }
+    }
+
+    @Test
+    @DisplayName("TC-COMP-064 관리자엑셀_영문머리글")
+    void 관리자엑셀_영문머리글() throws Exception {
+        givenItems(item("0001", 2, BASE));
+        givenPrice("0001", BASE, "10");
+
+        assertThat(labels(service.adminExport(bidRequestId)))
+                .containsExactly("CLIN", "Description", "Quantity", "Unit", "Unit Price", "Amount", "Subtotal", "Total");
+    }
+
+    @Test
+    @DisplayName("TC-COMP-065 고객엑셀_한글머리글")
+    void 고객엑셀_한글머리글() throws Exception {
+        givenItems(item("0001", 2, BASE));
+        givenPrice("0001", BASE, "10");
+
+        assertThat(labels(service.customerExport(bidRequestId, viewer)))
+                .containsExactly("CLIN", "품목", "수량", "단위", "단가", "금액", "소계", "합계");
+    }
 }

@@ -1007,4 +1007,22 @@ class ProposalMcpToolTest {
         array.forEach(node -> values.add(node.asText()));
         return values;
     }
+
+    @Test
+    @DisplayName("TC-DOC-539 절작성맥락_고칠것실림")
+    void 절작성맥락_고칠것실림() throws Exception {
+        givenMatrix(req1, req2);
+        ProposalSection section = f.section("Quality", List.of("REQ-001"));
+        section.setFixNotes(Map.of("source", "REVIEW", "reviewId", "r-1",
+                "items", List.of(Map.of("type", "PROOF", "quotes", List.of("We deliver"),
+                        "problem", "근거가 없습니다", "fixDirection", "붙임을 가리킵니다"))));
+        givenSection(section);
+        given(bidDocumentService.findById(f.document.getId())).willReturn(f.document);
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+
+        JsonNode fixNotes = objectMapper.readTree(tool.getSectionContext(Map.of("sectionId", section.getId().toString())))
+                .get("fixNotes");
+
+        assertThat(objectMapper.convertValue(fixNotes, Map.class)).isEqualTo(section.getFixNotesJson());
+    }
 }

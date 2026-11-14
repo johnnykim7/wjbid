@@ -61,6 +61,10 @@ public class LLMPlatformClient {
     @Value("${app.aimbase.workflows.proposal-section-plan:proposal-section-plan}")
     private String proposalSectionPlanWorkflowId;
 
+    // CR-174: 전체 리뷰. 리뷰 지적은 Aimbase 가 MCP save_review_findings 로 저장한다.
+    @Value("${app.aimbase.workflows.proposal-review:proposal-review}")
+    private String proposalReviewWorkflowId;
+
     // CR-031: 충실성 검증 (Haiku)
     @Value("${app.aimbase.workflows.proposal-verify-fidelity:proposal-verify-fidelity}")
     private String proposalVerifyFidelityWorkflowId;
@@ -305,6 +309,15 @@ public class LLMPlatformClient {
                                               java.util.function.Consumer<String> onRunStarted) {
         log.info("Aimbase: 수주 전략 시작 bidRequestId={}, strategyId={}", input.get("bidRequestId"), input.get("strategyId"));
         return runWorkflowAndWait(winStrategyWorkflowId, input, onRunStarted);
+    }
+
+    /**
+     * CR-174 전체 리뷰: proposal-review 워크플로우 실행.
+     * 입력: reviewId, bidRequestId. 리뷰는 본문을 고치지 않고 MCP save_review_findings 로 리뷰 지적만 저장한다.
+     */
+    public WorkflowRunResponse runProposalReview(Map<String, Object> input) {
+        log.info("Aimbase: 전체 리뷰 시작 bidRequestId={}, reviewId={}", input.get("bidRequestId"), input.get("reviewId"));
+        return runWorkflowAndWait(proposalReviewWorkflowId, input);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

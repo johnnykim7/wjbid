@@ -278,6 +278,12 @@ public class ProposalService {
         getSection(sectionId).markDrafting();
     }
 
+    /** CR-174 BIZ-146: 절 작성 직전에 고칠 것을 정한다. null 이면 비운다 */
+    @Transactional
+    public void setFixNotes(UUID sectionId, Map<String, Object> fixNotes) {
+        getSection(sectionId).setFixNotes(fixNotes);
+    }
+
     @Transactional
     public void markVerified(UUID sectionId) {
         getSection(sectionId).markVerified();

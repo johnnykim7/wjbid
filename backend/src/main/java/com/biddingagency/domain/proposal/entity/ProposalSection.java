@@ -90,6 +90,11 @@ public class ProposalSection extends BaseEntity {
     @Column(name = "form_fills_json", columnDefinition = "JSON")
     private List<Map<String, Object>> formFillsJson;
 
+    /** 고칠 것 (CR-174, BIZ-146). 서버가 절 작성을 부르기 직전마다 정하고 get_section_context 가 fixNotes 로 싣는다 */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "fix_notes_json", columnDefinition = "JSON")
+    private Map<String, Object> fixNotesJson;
+
     // Business methods — status FSM (화이트리스트는 Service에서 검증; 여기선 단순 전이)
 
     public void markDrafting() {
@@ -163,6 +168,10 @@ public class ProposalSection extends BaseEntity {
     /** 양식 원문의 글. 양식 원문이 없으면 null */
     public String formSourceText() {
         return hasFormSource() ? (String) formSourceJson.get("text") : null;
+    }
+
+    public void setFixNotes(Map<String, Object> fixNotes) {
+        this.fixNotesJson = fixNotes;
     }
 
     public void saveFormFills(List<Map<String, Object>> fills) {

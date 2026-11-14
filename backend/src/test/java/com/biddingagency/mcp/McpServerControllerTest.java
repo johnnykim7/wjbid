@@ -50,6 +50,8 @@ class McpServerControllerTest {
     private com.biddingagency.mcp.tool.WinStrategyMcpTool winStrategyMcpTool;
     @Mock
     private com.biddingagency.mcp.tool.ProposalPlanningMcpTool proposalPlanningMcpTool;
+    @Mock
+    private com.biddingagency.mcp.tool.ProposalReviewMcpTool proposalReviewMcpTool;
 
     private McpServerController mcpServerController;
 
@@ -59,7 +61,7 @@ class McpServerControllerTest {
             opportunityMcpTool, documentMcpTool,
             documentTemplateMcpTool, stateMcpTool, opportunityAnalysisMcpTool,
             patternGuideMcpTool, proposalMcpTool, documentReadingMcpTool, bidAnalysisMcpTool,
-            winStrategyMcpTool, proposalPlanningMcpTool);
+            winStrategyMcpTool, proposalPlanningMcpTool, proposalReviewMcpTool);
         mcpServerController = new McpServerController(dispatcher);
     }
 

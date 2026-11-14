@@ -47,8 +47,24 @@ public final class SectionBodyCheck {
         return reasons;
     }
 
+    /** 걸린 검사와 걸린 글 (CR-174 최종 파일 검사) */
+    public record Hit(String reason, String quote) {
+    }
+
+    /** 줄마다 검사마다 처음 걸린 자리. 최종 파일 검사가 파일 글 전부에 같은 규칙을 쓴다(BIZ-148) */
+    public static List<Hit> markers(List<String> lines) {
+        List<Hit> hits = new ArrayList<>();
+        for (String line : lines) {
+            List<String> one = List.of(line);
+            outsideHangul(one).ifPresent(s -> hits.add(new Hit(OUTSIDE_HANGUL, s)));
+            first(one, REQ).ifPresent(s -> hits.add(new Hit(REQ_ID, s)));
+            first(one, FILE).ifPresent(s -> hits.add(new Hit(FILE_NAME, s)));
+        }
+        return hits;
+    }
+
     /** 문단, 제목, 표 칸, 목록 줄마다 한 줄. 괄호 짝은 줄 안에서만 맞춘다 */
-    static List<String> lines(Map<String, Object> contentJson) {
+    public static List<String> lines(Map<String, Object> contentJson) {
         StringBuilder sb = new StringBuilder();
         if (contentJson != null) {
             collect(contentJson, sb);

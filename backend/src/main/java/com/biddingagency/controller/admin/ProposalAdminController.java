@@ -90,7 +90,7 @@ public class ProposalAdminController {
             ));
         }
         log.info("[CR-030] section 재생성 요청: sectionId={} by {}", sectionId, userDetails.getUsername());
-        aiWorkflowService.writeSectionAsync(sectionId);
+        aiWorkflowService.writeSectionAsync(sectionId, userDetails.getMember().getId());
         return ResponseEntity.accepted().body(Map.of(
                 "sectionId", sectionId.toString(),
                 "message", "section 재작성을 시작했습니다. 완료 시 상태가 갱신됩니다."

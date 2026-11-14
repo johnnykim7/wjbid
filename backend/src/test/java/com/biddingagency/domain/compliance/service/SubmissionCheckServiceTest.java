@@ -84,6 +84,8 @@ class SubmissionCheckServiceTest {
     @Mock private DocumentReadingService documentReadingService;
     @Mock private BidAnalysisService bidAnalysisService;
     @Mock private BidPriceService bidPriceService;
+    @Mock private com.biddingagency.domain.review.service.FinalFileCheckService finalFileCheckService;
+    @Mock private com.biddingagency.domain.review.service.ProposalReviewService proposalReviewService;
     @Mock private Notice notice;
 
     private SubmissionCheckService service;
@@ -99,7 +101,10 @@ class SubmissionCheckServiceTest {
         service = new SubmissionCheckService(bidRequestService, documentRepository, clientDocumentRepository,
                 fulfillmentMapRepository, noteRepository, complianceService, proposalService, verificationLogService,
                 documentCompositionService, documentReadingService, bidAnalysisService, bidPriceService,
-                new ObjectMapper(), Clock.systemDefaultZone());
+                finalFileCheckService, proposalReviewService, new ObjectMapper(), Clock.systemDefaultZone());
+        given(finalFileCheckService.latest(any())).willReturn(new com.biddingagency.domain.review.dto.FinalFileCheckDto.View(
+                UUID.randomUUID(), com.biddingagency.domain.review.entity.FinalCheckStatus.DONE, null, ANALYZED_AT,
+                false, null, List.of()));
         Opportunity opportunity = Opportunity.builder().build();
         ReflectionTestUtils.setField(opportunity, "id", UUID.randomUUID());
         Member member = Member.builder().companyName("NOKHWA").build();
@@ -314,6 +319,45 @@ class SubmissionCheckServiceTest {
 
         assertThat(check.conditions().get(0).resolved()).isFalse();
         assertThat(check.submittable()).isFalse();
+    }
+
+    /** TC-COMP-046 과 같은 준비. 줄, 절, 결정 조건, 가격이 모두 막지 않는다 */
+    private void givenAllClear() {
+        record(shall(), FulfillmentStatus.FULFILLED);
+        line("REQ-002", RequirementLevel.SHALL, "CLIENT_UPLOAD");
+        givenLineNote("REQ-002", SubmissionDisposition.NOT_ANSWERED, ANALYZED_AT);
+        given(bidAnalysisService.decisionConditions(bidRequestId))
+                .willReturn(new BidAnalysisService.DecisionConditions(ANALYSIS_ID, List.of("조건 하나")));
+        givenVerdict(Verdict.PASS);
+        notes.add(SubmissionCheckNote.builder().bidRequestId(bidRequestId).targetType(SubmissionNoteTarget.DECISION_CONDITION)
+                .targetKey(ANALYSIS_ID + ":0").disposition(SubmissionDisposition.RESOLVED).reason("해소")
+                .noticeAnalyzedAt(ANALYZED_AT).decidedBy("admin").decidedAt(ANALYZED_AT).build());
+    }
+
+    @Test
+    @DisplayName("TC-COMP-059 제출검사_검사한적없음_STALE")
+    void 제출검사_검사한적없음_STALE() {
+        givenAllClear();
+        given(finalFileCheckService.latest(bidRequestId)).willReturn(null);
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(check.blockers()).containsExactly(new SubmissionCheckService.Blocker(
+                com.biddingagency.domain.review.service.FinalFileCheckService.FINAL_STALE, 1));
+        assertThat(check.submittable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("TC-COMP-063 제출검사_처리전지적_막지않음")
+    void 제출검사_처리전지적_막지않음() {
+        givenAllClear();
+        given(proposalReviewService.submissionNotice(bidRequestId))
+                .willReturn(Map.of("done", true, "finishedAt", ANALYZED_AT, "open", 2L, "stale", 0L));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(check.review().get("open")).isEqualTo(2L);
+        assertThat(check.blockers()).isEmpty();
     }
 
     @Test

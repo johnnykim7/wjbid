@@ -161,7 +161,10 @@ public class ProposalMcpTool {
                     "CR-172: outline(목차 전략표 줄)과 plan(섹션 기획서, 없으면 null)을 줍니다. requirements 줄마다 answerForm(NARRATIVE, EVIDENCE, FORM, PRICE, NOT_ANSWERED)을 붙입니다. " +
                     "plan 이 있으면 topic.sentence 를 첫 문단에 두고 topic.subHeadings 와 mockup 순서대로 쓰세요. " +
                     "answerForm 이 NARRATIVE 인 줄은 본문으로 답하고, EVIDENCE, FORM, PRICE 인 줄은 첨부 서류, 양식, 가격 문서를 가리키는 짧은 문장을 쓰며(가격은 단가와 금액을 쓰지 않음), NOT_ANSWERED 인 줄은 쓰지 마세요. " +
-                    "CR-173: formSource(양식 원문 {sourceFile, pageFrom, pageTo, text}, 쪽 사이는 \\f, 없으면 null)가 있는 section 은 본문을 쓰지 말고 save_form_fills 로 채움만 저장하세요.",
+                    "CR-173: formSource(양식 원문 {sourceFile, pageFrom, pageTo, text}, 쪽 사이는 \\f, 없으면 null)가 있는 section 은 본문을 쓰지 말고 save_form_fills 로 채움만 저장하세요. " +
+                    "CR-174: fixNotes(고칠 것, 없으면 null)가 있으면 먼저 그것을 고치세요. source REVIEW 는 리뷰 지적(items 마다 type, quotes(이 절에서 짚은 글), problem, fixDirection, basis), " +
+                    "source VERIFY 는 앞 검증이 근거 밖이라고 본 문장(items 마다 sentence, reason)이고 reviewItems 가 있으면 그 리뷰 지적도 지키세요. " +
+                    "고칠 방향이 근거 자료에 없는 사실을 요구하면 그 사실을 지어 쓰지 말고 [Client data required: ...] 자리표시로 두세요.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -538,6 +541,8 @@ public class ProposalMcpTool {
         result.put("plan", section.getPlanJson());
         // BIZ-132: 양식 원문이 있는 절은 본문 대신 채움을 저장한다
         result.put("formSource", section.hasFormSource() ? section.getFormSourceJson() : null);
+        // BIZ-146: 반영과 검증 뒤 자동 다시 쓰기가 고칠 것을 싣는다. 그 밖의 작성은 null 이다
+        result.put("fixNotes", section.getFixNotesJson());
 
         // 참조 샘플 — section 이 속한 문서의 공고유형 매칭
         IndustryType industryType = bidRequest.getOpportunity().getIndustryType();

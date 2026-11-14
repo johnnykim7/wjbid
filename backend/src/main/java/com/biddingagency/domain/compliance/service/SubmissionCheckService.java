@@ -32,6 +32,9 @@ import com.biddingagency.domain.proposal.service.EvidenceAttachService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
+import com.biddingagency.domain.review.dto.FinalFileCheckDto;
+import com.biddingagency.domain.review.service.FinalFileCheckService;
+import com.biddingagency.domain.review.service.ProposalReviewService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -92,6 +95,8 @@ public class SubmissionCheckService {
     private final DocumentReadingService documentReadingService;
     private final BidAnalysisService bidAnalysisService;
     private final BidPriceService bidPriceService;
+    private final FinalFileCheckService finalFileCheckService;
+    private final ProposalReviewService proposalReviewService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -113,8 +118,12 @@ public class SubmissionCheckService {
         BidPriceService.PriceTable table = bidPriceService.adminTable(bidRequestId);
         PriceSummary price = new PriceSummary(table.status(), table.lineCount(), table.filledCount(), table.total());
 
-        List<Blocker> blockers = blockers(lines, sections, conditions, price);
-        return new Check(blockers.isEmpty(), blockers, sections, lines, conditions, price);
+        FinalFileCheckDto.View finalCheck = finalFileCheckService.latest(bidRequestId);
+        // BIZ-144: 리뷰는 막는 사유가 아니고 알림 줄로만 보인다
+        Map<String, Object> review = proposalReviewService.submissionNotice(bidRequestId);
+
+        List<Blocker> blockers = blockers(lines, sections, conditions, price, finalCheck);
+        return new Check(blockers.isEmpty(), blockers, sections, lines, conditions, price, finalCheck, review);
     }
 
     @Transactional
@@ -393,7 +402,7 @@ public class SubmissionCheckService {
     }
 
     private static List<Blocker> blockers(List<LineRow> lines, List<SectionRow> sections, List<ConditionRow> conditions,
-                                          PriceSummary price) {
+                                          PriceSummary price, FinalFileCheckDto.View finalCheck) {
         List<Blocker> blockers = new ArrayList<>();
         if (lines.isEmpty() || sections.isEmpty()) {
             blockers.add(new Blocker(BLOCKER_NOT_READY, 1));
@@ -408,6 +417,8 @@ public class SubmissionCheckService {
         if (BidPriceService.NOT_READY.equals(price.status()) || BidPriceService.INCOMPLETE.equals(price.status())) {
             blockers.add(new Blocker(BLOCKER_PRICE_INCOMPLETE, Math.max(1, price.lineCount() - price.filledCount())));
         }
+        // BIZ-148: 최종 파일 검사가 지났으면 FINAL_STALE 하나만, 아니면 파일에서 센 사유
+        FinalFileCheckService.blockers(finalCheck).forEach((code, count) -> blockers.add(new Blocker(code, count)));
         return blockers;
     }
 
@@ -499,7 +510,8 @@ public class SubmissionCheckService {
     }
 
     public record Check(boolean submittable, List<Blocker> blockers, List<SectionRow> sections, List<LineRow> lines,
-                        List<ConditionRow> conditions, PriceSummary price) {
+                        List<ConditionRow> conditions, PriceSummary price, FinalFileCheckDto.View finalCheck,
+                        Map<String, Object> review) {
     }
 
     public record Blocker(String code, long count) {
