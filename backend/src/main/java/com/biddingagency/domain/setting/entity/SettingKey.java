@@ -91,6 +91,13 @@ public final class SettingKey {
     /** Pwin 판정 문턱(Strong Go, 조건부 Go, Weak 순). 내림차순이 아니면 초기값 70,50,30 (POL-041, CR-170) */
     public static final String BID_PWIN_THRESHOLDS = "BID_PWIN_THRESHOLDS";
 
+    /** SAM 키 유효 일수. 비었거나 1 보다 작으면 90 (POL-044, CR-203) */
+    public static final String SAM_KEY_VALID_DAYS = "SAM_KEY_VALID_DAYS";
+    /** SAM 키 교체 임박 알림을 보내는 날(만료 며칠 전, 쉼표로 나눔). 비어 있거나 읽을 수 없으면 보내지 않음 (POL-044, CR-203) */
+    public static final String SAM_KEY_ALERT_DAYS = "SAM_KEY_ALERT_DAYS";
+    /** 키 교체 창의 SAM.gov 키 발급 화면 주소. 비면 단추를 숨기고 안내 그림만 보인다 (POL-044, CR-203) */
+    public static final String SAM_KEY_ISSUE_URL = "SAM_KEY_ISSUE_URL";
+
     private SettingKey() {
     }
 }

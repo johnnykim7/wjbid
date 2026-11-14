@@ -4,6 +4,7 @@ import com.biddingagency.domain.collection.entity.CollectorRun;
 import com.biddingagency.domain.collection.repository.CollectorRunRepository;
 import com.biddingagency.domain.event.CollectionFailedEvent;
 import com.biddingagency.domain.event.OpportunitiesCollectedEvent;
+import com.biddingagency.domain.samkey.service.SamKeyProvider;
 import com.biddingagency.integration.samgov.client.OpportunityCollectorService;
 import com.biddingagency.integration.samgov.quota.SamApiCallLogRepository;
 import com.biddingagency.integration.samgov.quota.SamQuotaLogger;
@@ -34,10 +35,13 @@ public class OpportunityCollectionScheduler {
     /** CR-126: 수집 실패 시 HTTP status(401/403) 판별용 — CR-036 계측 재사용. */
     private final SamApiCallLogRepository samApiCallLogRepository;
     private final CollectorRunRepository collectorRunRepository;
+    private final SamKeyProvider samKeyProvider;
     private final Clock clock;
 
     private static final String TRIGGER_SCHEDULED = "SCHEDULED";
     private static final String TRIGGER_MANUAL = "MANUAL";
+    /** 회차 오류 기록. 화면은 이 코드를 보고 문구를 고른다 */
+    static final String ERROR_SAM_KEY_MISSING = "SAM_KEY_MISSING";
 
     /** 스케줄 수집 on/off. SAM 일일 쿼터 보호용으로 운영에서 끌 수 있다. 수동 트리거는 영향 없음. */
     @Value("${app.sam-gov.scheduler.enabled:true}")
@@ -59,6 +63,10 @@ public class OpportunityCollectionScheduler {
         }
         log.info("====== Starting scheduled opportunity collection at {} ======",
                 LocalDateTime.now());
+        if (failIfKeyMissing(TRIGGER_SCHEDULED)) {
+            eventPublisher.publishEvent(CollectionFailedEvent.keyMissing(String.join(",", MAIN_KEYWORDS)));
+            return;
+        }
 
         int totalCollected = 0;
         int totalTargetNew = 0;
@@ -139,6 +147,9 @@ public class OpportunityCollectionScheduler {
      */
     public void triggerManualCollection(int daysBack) {
         log.info("Manual collection triggered for last {} days", daysBack);
+        if (failIfKeyMissing(TRIGGER_MANUAL)) {
+            return;
+        }
 
         int totalCollected = 0;
         int totalChanged = 0;
@@ -160,6 +171,21 @@ public class OpportunityCollectionScheduler {
         log.info("Manual collection completed: {} new, {} changed, {} unchanged, {} duplicate(CR-042), {} errors",
                 totalCollected, totalChanged, totalUnchanged, totalDuplicate, totalErrors);
         finishRun(run, totalCollected + totalChanged + totalUnchanged, totalCollected, totalChanged, totalErrors);
+    }
+
+    /**
+     * CR-203: 등록된 SAM 키가 없으면 SAM.gov 를 부르지 않고 회차를 실패로 남긴다 (BIZ-143).
+     * 수집 경로 안에서 실패하게 두면 오류 수만 남고 지난 계측의 상태 코드로 판별해 조치 안내가 엇갈린다.
+     */
+    private boolean failIfKeyMissing(String triggeredBy) {
+        if (samKeyProvider.currentKey().isPresent()) {
+            return false;
+        }
+        log.error("Collection skipped: SAM 키가 등록되어 있지 않습니다 (trigger={})", triggeredBy);
+        CollectorRun run = startRun(triggeredBy);
+        run.fail(LocalDateTime.now(clock), 0, 0, 0, ERROR_SAM_KEY_MISSING);
+        collectorRunRepository.save(run);
+        return true;
     }
 
     /** 회차 시작에 먼저 남겨 두면 도중에 서버가 내려가도 끝나지 않은 회차로 보인다 */

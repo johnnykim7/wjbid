@@ -32,6 +32,8 @@ public class SamQuotaLogger {
     public static final String EP_SEARCH = "search";
     public static final String EP_NOTICEDESC = "noticedesc";
     public static final String EP_ATTACHMENT = "attachment";
+    /** CR-203: 관리자가 새 키를 저장할 때 SAM.gov 가 받는지 한 번 해 보는 검색 */
+    public static final String EP_KEY_CHECK = "key-check";
 
     private static final int ERROR_BODY_MAX = 3000;
 

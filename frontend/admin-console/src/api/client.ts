@@ -117,6 +117,24 @@ export const triggerCollection = (daysBack = 30) =>
 export const getCollectionStatus = () =>
   api.get('/admin/collection/status')
 
+// CR-203: SAM 키. 키는 앞 12자만 온다(BIZ-142)
+export interface SamKeyStatus {
+  registered: boolean
+  maskedKey: string | null
+  registeredAt: string | null
+  registeredByName: string | null
+  expiresOn: string | null
+  daysRemaining: number | null
+  alertFromDays: number | null
+  issueUrl: string | null
+}
+
+export const getSamKey = () =>
+  api.get<SamKeyStatus>('/admin/collection/sam-key')
+
+export const replaceSamKey = (apiKey: string) =>
+  api.put<SamKeyStatus>('/admin/collection/sam-key', { apiKey })
+
 // Document Templates
 export const getDocumentTemplates = (includeInactive = false) =>
   api.get('/admin/document-templates', { params: { includeInactive } })

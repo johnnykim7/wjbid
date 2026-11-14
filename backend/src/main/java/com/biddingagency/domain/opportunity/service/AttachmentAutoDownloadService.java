@@ -12,7 +12,7 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.apache.hc.core5.util.Timeout;
-import org.springframework.beans.factory.annotation.Value;
+import com.biddingagency.domain.samkey.service.SamKeyProvider;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,21 +43,23 @@ public class AttachmentAutoDownloadService {
             "^https?://(api\\.)?sam\\.gov/.*/resources/.*/download(\\?.*)?$");
 
     private static final long MAX_FILE_BYTES = 100L * 1024 * 1024; // 100MB
+    /** 첨부 실패 사유. 등록된 SAM 키가 없어 부르지 않았다 (CR-203) */
+    static final String ERROR_SAM_KEY_MISSING = "SAM_KEY_MISSING";
 
     private final OpportunityAttachmentRepository attachmentRepository;
     private final StorageService storageService;
-    private final String samApiKey;
+    private final SamKeyProvider samKeyProvider;
     private final CloseableHttpClient httpClient;
     private final com.biddingagency.integration.samgov.quota.SamQuotaLogger quotaLogger;
 
     public AttachmentAutoDownloadService(
             OpportunityAttachmentRepository attachmentRepository,
             StorageService storageService,
-            @Value("${app.sam-gov.api-key}") String samApiKey,
+            SamKeyProvider samKeyProvider,
             com.biddingagency.integration.samgov.quota.SamQuotaLogger quotaLogger) {
         this.attachmentRepository = attachmentRepository;
         this.storageService = storageService;
-        this.samApiKey = samApiKey;
+        this.samKeyProvider = samKeyProvider;
         this.quotaLogger = quotaLogger;
         RequestConfig requestConfig = RequestConfig.custom()
                 .setConnectionRequestTimeout(Timeout.ofSeconds(5))   // connect
@@ -104,7 +106,15 @@ public class AttachmentAutoDownloadService {
             return false;
         }
 
-        String downloadUrl = appendApiKey(url);
+        // CR-203: 키가 없으면 부르지 않는다. 키를 등록한 뒤 첨부 다시 받기로 받는다
+        String apiKey = samKeyProvider.currentKey().orElse(null);
+        if (apiKey == null) {
+            attachment.markFailed(ERROR_SAM_KEY_MISSING);
+            attachmentRepository.save(attachment);
+            log.warn("[CR-203] SAM 키가 없어 첨부를 받지 않습니다: attachmentId={}", attachmentId);
+            return false;
+        }
+        String downloadUrl = appendApiKey(url, apiKey);
         try {
             HttpGet request = new HttpGet(downloadUrl);
             request.addHeader("Accept", "*/*");
@@ -159,9 +169,9 @@ public class AttachmentAutoDownloadService {
     }
 
     /** url에 api_key 쿼리 파라미터를 안전하게 부착 */
-    private String appendApiKey(String url) {
+    private static String appendApiKey(String url, String apiKey) {
         String sep = url.contains("?") ? "&" : "?";
-        return url + sep + "api_key=" + samApiKey;
+        return url + sep + "api_key=" + java.net.URLEncoder.encode(apiKey, java.nio.charset.StandardCharsets.UTF_8);
     }
 
     /** Content-Disposition 헤더에서 filename 추출, 없으면 기존 파일명 유지 */

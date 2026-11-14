@@ -6,8 +6,10 @@ package com.biddingagency.domain.notification.entity;
 public enum NotificationType {
 
     COLLECTION_COMPLETE("BID_COLLECTION_DONE"),
-    // CR-126: 수집 실패(특히 API 키 만료) 관리자 통보. 전용 템플릿은 후속 운영작업 — 수집 템플릿 재사용.
-    COLLECTION_FAILED("BID_COLLECTION_DONE"),
+    // CR-126: 수집 실패(특히 API 키 만료) 관리자 통보. CR-203 전에는 수집 완료 틀을 빌려 써 값 부족으로 알림 서버가 모두 거부했다
+    COLLECTION_FAILED("BID_COLLECTION_FAILED"),
+    // CR-203: SAM 키 교체 임박 관리자 알림
+    SAM_KEY_EXPIRING("BID_SAM_KEY_EXPIRING"),
     DOCUMENT_GENERATED("BID_DOC_GENERATED"),
     // CR-156 전 알림 이력의 유형. 지금은 남은 날과 상관없이 DEADLINE_ALERT 로 보낸다
     DEADLINE_D7("BID_DEADLINE_ALERT"),

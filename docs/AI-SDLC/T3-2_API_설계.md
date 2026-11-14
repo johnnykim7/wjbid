@@ -71,7 +71,7 @@
 
 **SAM 키 (CR-203)**
 
-GET /admin/collection/sam-key 응답 `data`:
+GET /admin/collection/sam-key 응답 본문(ApiResponse 래퍼 없이 이 관리 화면의 다른 API 와 같은 모양):
 
 ```json
 {
@@ -81,11 +81,12 @@ GET /admin/collection/sam-key 응답 `data`:
   "registeredByName": null,
   "expiresOn": "2027-02-12",
   "daysRemaining": 90,
+  "alertFromDays": 14,
   "issueUrl": "https://sam.gov/profile/details"
 }
 ```
 
-등록이 없으면 `registered` 가 false 이고 issueUrl 밖의 값은 null 이다. `registeredByName` 이 null 이면 서버 설정 파일에서 옮긴 행이다.
+등록이 없으면 `registered` 가 false 이고 alertFromDays, issueUrl 밖의 값은 null 이다. `alertFromDays` 는 SAM_KEY_ALERT_DAYS 의 가장 큰 날로, 화면이 남은 날 표시를 경고 색으로 바꾸는 기준이다. `registeredByName` 이 null 이면 서버 설정 파일에서 옮긴 행이다.
 
 PUT /admin/collection/sam-key 요청 `{ "apiKey": "SAM-..." }`. 앞뒤 공백을 잘라 SAM.gov 검색 한 번으로 확인하고, 받아들여지면 새 행으로 저장한다. 응답은 GET 과 같다. 요청 본문은 서버 기록에 남기지 않는다(BIZ-142).
 
@@ -94,6 +95,8 @@ PUT /admin/collection/sam-key 요청 `{ "apiKey": "SAM-..." }`. 앞뒤 공백을
 | 빈 값 | 400 | SAM_KEY_EMPTY |
 | SAM.gov 가 401, 403 | 400 | SAM_KEY_REJECTED |
 | 연결 실패, 시간 초과, 429, 5xx | 502 | SAM_KEY_UNVERIFIED |
+
+오류 본문은 `{ "error": "<코드>", "message": "<안내 문구>" }` 이다. 확인 호출은 SAM 호출 기록에 key-check 로 남고, 응답 본문 속 키는 지운다.
 
 ---
 

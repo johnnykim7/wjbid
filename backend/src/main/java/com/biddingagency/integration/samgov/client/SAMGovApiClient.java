@@ -1,6 +1,8 @@
 package com.biddingagency.integration.samgov.client;
 
 import com.biddingagency.common.EvidenceLogger;
+import com.biddingagency.domain.samkey.SamKeys;
+import com.biddingagency.domain.samkey.service.SamKeyProvider;
 import com.biddingagency.integration.samgov.dto.SAMOpportunityResponse;
 import com.biddingagency.integration.samgov.quota.SamQuotaLogger;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
@@ -33,21 +36,34 @@ public class SAMGovApiClient {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("MM/dd/yyyy");
 
+    /** 키 확인 검색이 보는 공고 게시 기간(일). 한 건만 받으므로 길이는 결과에 상관없다 */
+    private static final int KEY_CHECK_DAYS = 7;
+
     private final String apiUrl;
-    private final String apiKey;
+    private final SamKeyProvider samKeyProvider;
     private final ObjectMapper objectMapper;
     private final CloseableHttpClient httpClient;
     private final SamQuotaLogger quotaLogger;
+    private final Clock clock;
+    /** 관리자가 저장 단추를 누르고 기다리는 시간이라 수집보다 짧게 둔다 */
+    private final RequestConfig keyCheckConfig;
 
     public SAMGovApiClient(
             @Value("${app.sam-gov.api-url}") String apiUrl,
-            @Value("${app.sam-gov.api-key}") String apiKey,
+            @Value("${app.sam-gov.key-check-timeout-seconds:30}") long keyCheckTimeoutSeconds,
+            SamKeyProvider samKeyProvider,
             ObjectMapper objectMapper,
-            SamQuotaLogger quotaLogger) {
+            SamQuotaLogger quotaLogger,
+            Clock clock) {
         this.apiUrl = apiUrl;
-        this.apiKey = apiKey;
+        this.samKeyProvider = samKeyProvider;
         this.objectMapper = objectMapper;
         this.quotaLogger = quotaLogger;
+        this.clock = clock;
+        this.keyCheckConfig = RequestConfig.custom()
+                .setConnectionRequestTimeout(Timeout.ofSeconds(keyCheckTimeoutSeconds))
+                .setResponseTimeout(Timeout.ofSeconds(keyCheckTimeoutSeconds))
+                .build();
         RequestConfig requestConfig = RequestConfig.custom()
                 .setConnectionRequestTimeout(Timeout.ofSeconds(30))
                 .setResponseTimeout(Timeout.ofSeconds(120))
@@ -71,11 +87,14 @@ public class SAMGovApiClient {
     public SAMOpportunityResponse searchOpportunities(String keyword, LocalDate postedFrom,
                                                       LocalDate postedTo, int limit, int offset,
                                                       String procurementType) {
+        // 키가 없으면 부르지 않는다. 빈 키로 부르면 하루 호출 한도만 쓰고 401 이 온다 (BIZ-143)
+        String apiKey = samKeyProvider.currentKey().orElseThrow(SamKeyMissingException::new);
         try {
-            String url = buildSearchUrl(keyword, postedFrom, postedTo, limit, offset, procurementType);
-            log.info("Calling SAM.gov API: {}", url);
+            String query = buildSearchQuery(keyword, postedFrom, postedTo, limit, offset, procurementType);
+            // 키가 실린 주소는 기록에 남기지 않는다 (BIZ-142)
+            log.info("Calling SAM.gov API: {}?{}", apiUrl, query);
 
-            HttpGet request = new HttpGet(url);
+            HttpGet request = new HttpGet(apiUrl + "?api_key=" + encodeValue(apiKey) + "&" + query);
             request.addHeader("X-Api-Key", apiKey);
             request.addHeader("Accept", "application/json");
 
@@ -136,8 +155,13 @@ public class SAMGovApiClient {
      */
     public String fetchNoticeDescription(String noticeDescUrl) {
         if (noticeDescUrl == null || noticeDescUrl.isBlank()) return null;
+        String apiKey = samKeyProvider.currentKey().orElse(null);
+        if (apiKey == null) {
+            log.warn("[CR-203] SAM 키가 없어 noticedesc 를 받지 않습니다: {}", noticeDescUrl);
+            return null;
+        }
         try {
-            String url = noticeDescUrl + (noticeDescUrl.contains("?") ? "&" : "?") + "api_key=" + apiKey;
+            String url = noticeDescUrl + (noticeDescUrl.contains("?") ? "&" : "?") + "api_key=" + encodeValue(apiKey);
             HttpGet request = new HttpGet(url);
             request.addHeader("Accept", "application/json");
             return httpClient.execute(request, response -> {
@@ -170,12 +194,58 @@ public class SAMGovApiClient {
     }
 
     /**
-     * Build search URL with parameters
+     * CR-203: 새 키로 SAM.gov 검색을 한 건만 해 본다 (BIZ-141). 지금 키와 상관없이 넘긴 키로 부른다.
+     * 이 호출도 SAM.gov 하루 호출 한도를 한 번 쓰므로 계측하되, 수집 실패 판별(search 계측)과 섞이지 않게 따로 센다.
      */
-    private String buildSearchUrl(String keyword, LocalDate postedFrom, LocalDate postedTo,
-                                   int limit, int offset, String procurementType) {
-        StringBuilder url = new StringBuilder(apiUrl);
-        url.append("?api_key=").append(apiKey);
+    public SamKeyCheck checkKey(String candidateKey) {
+        LocalDate today = LocalDate.now(clock);
+        String query = buildSearchQuery(null, today.minusDays(KEY_CHECK_DAYS), today, 1, 0, null);
+        HttpGet request = new HttpGet(apiUrl + "?api_key=" + encodeValue(candidateKey) + "&" + query);
+        request.addHeader("X-Api-Key", candidateKey);
+        request.addHeader("Accept", "application/json");
+        request.setConfig(keyCheckConfig);
+        try {
+            return httpClient.execute(request, response -> {
+                int status = response.getCode();
+                String body = EntityUtils.toString(response.getEntity());
+                SamKeyCheck result = classifyKeyCheck(status, body);
+                quotaLogger.record(SamQuotaLogger.EP_KEY_CHECK, status, response.getHeaders(),
+                        result == SamKeyCheck.ACCEPTED,
+                        result == SamKeyCheck.ACCEPTED ? null : redact(body, candidateKey));
+                log.info("[CR-203] SAM 키 확인: key={}, status={}, result={}", SamKeys.mask(candidateKey), status, result);
+                return result;
+            });
+        } catch (IOException | RuntimeException e) {
+            quotaLogger.record(SamQuotaLogger.EP_KEY_CHECK, null, null, false,
+                    redact(e.getClass().getSimpleName() + ": " + e.getMessage(), candidateKey));
+            log.warn("[CR-203] SAM 키 확인 중 SAM.gov 에 닿지 못했습니다: key={}, {}",
+                    SamKeys.mask(candidateKey), e.getClass().getSimpleName());
+            return SamKeyCheck.UNVERIFIED;
+        }
+    }
+
+    static SamKeyCheck classifyKeyCheck(int status, String body) {
+        if (status == 200) {
+            // 하루 한도를 넘으면 200 에 throttled 본문이 온다. 키가 맞는지는 알 수 없다
+            return body != null && body.contains("throttled") ? SamKeyCheck.UNVERIFIED : SamKeyCheck.ACCEPTED;
+        }
+        if (status == 401 || status == 403) {
+            return SamKeyCheck.REJECTED;
+        }
+        return SamKeyCheck.UNVERIFIED;
+    }
+
+    private static String redact(String text, String key) {
+        if (text == null || key == null || key.isEmpty()) return text;
+        return text.replace(key, SamKeys.mask(key));
+    }
+
+    /**
+     * 검색 조건(api_key 뺀 나머지). 키는 부르는 쪽이 붙이고, 기록에는 이것만 남긴다
+     */
+    private String buildSearchQuery(String keyword, LocalDate postedFrom, LocalDate postedTo,
+                                    int limit, int offset, String procurementType) {
+        StringBuilder url = new StringBuilder();
 
         if (keyword != null && !keyword.isEmpty()) {
             // CR-036: q는 SAM v2 미지원 파라미터 — 무시되어 날짜창 전체 공고가 반환됐다(4880건).
@@ -201,7 +271,7 @@ public class SAMGovApiClient {
         url.append("&limit=").append(Math.min(limit, 1000)); // Max 1000 per request
         url.append("&offset=").append(offset);
 
-        return url.toString();
+        return url.substring(1);
     }
 
     /**

@@ -150,7 +150,9 @@ app:
   # SAM.gov API Configuration
   sam-gov:
     api-url: https://api.sam.gov/opportunities/v2/search
-    api-key: ${SAM_GOV_API_KEY:your-api-key-here}
+    # CR-203: SAM 키는 서버 설정이 아니라 DB(sam_api_keys)에 두고 관리자 콘솔에서 바꾼다
+    # 새 키를 저장할 때 SAM.gov 가 받는지 확인하는 검색의 시간 상한(초)
+    key-check-timeout-seconds: 30
     # CR-135: 로그인 없이 열리는 SAM.gov 공고 원문 주소. {noticeId} 자리에 SAM 공고 ID 가 들어간다
     public-opportunity-url: https://sam.gov/opp/{noticeId}/view
     # Collection Schedule: 4 times daily (06:00, 12:00, 18:00, 23:00 KST)
@@ -253,6 +255,8 @@ app:
 
   # 고객 포털 URL (CR-006: 알림 메일 내 공고 상세 링크 생성)
   customer-portal-url: ${CUSTOMER_PORTAL_URL:http://localhost:3183}
+  # 관리자 콘솔 URL (CR-203: 수집 실패, SAM 키 교체 임박 메일의 키 교체 화면 링크)
+  admin-console-url: ${ADMIN_CONSOLE_URL:http://localhost:3184/admin}
 
   # CR-146: 네이버, 카카오 로그인. 키가 빈 SNS 는 등록하지 않아 단추가 보이지 않는다. 키는 환경변수로만 넣는다
   sns:

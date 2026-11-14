@@ -34,10 +34,6 @@ services:
       SELF_BASE_URL: http://host.docker.internal:8183/api
       APP_CORS_ALLOWED_ORIGINS: https://woojinusbid.com,http://woojinusbid.com
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
-      # SAM.gov 공개 API 키는 90일 만료 → 만료 시 SAM.gov Account Details 에서 재발급받아
-      # 서버 .env 의 SAM_GOV_API_KEY 한 줄만 교체 후 재기동한다.
-      # (2026-08-03 만료된 키를 9일간 방치해 수집이 401 로 중단된 이력 있음)
-      SAM_GOV_API_KEY: ${SAM_GOV_API_KEY:?SAM_GOV_API_KEY required in .env}
       # SAM 스케줄 수집 ON. 쿼터 부담은 organizationName 서버필터(CR-026, 1콜/회)로 해소됨.
       SAM_SCHEDULER_ENABLED: "true"
       AIMBASE_WF_OPP_ANALYSIS: opportunity-analysis

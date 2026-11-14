@@ -4,6 +4,7 @@ import com.biddingagency.domain.collection.entity.CollectorRun;
 import com.biddingagency.domain.collection.repository.CollectorRunRepository;
 import com.biddingagency.domain.event.CollectionFailedEvent;
 import com.biddingagency.domain.event.OpportunitiesCollectedEvent;
+import com.biddingagency.domain.samkey.service.SamKeyProvider;
 import com.biddingagency.integration.samgov.client.OpportunityCollectorService;
 import com.biddingagency.integration.samgov.quota.SamApiCallLog;
 import com.biddingagency.integration.samgov.quota.SamApiCallLogRepository;
@@ -47,6 +48,8 @@ class OpportunityCollectionSchedulerTest {
     private SamApiCallLogRepository samApiCallLogRepository;
     @Mock
     private CollectorRunRepository collectorRunRepository;
+    @Mock
+    private SamKeyProvider samKeyProvider;
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-15T06:00:00Z"), ZoneId.of("Asia/Seoul"));
     private static final UUID RUN_ID = UUID.fromString("00000000-0000-0000-0000-000000000163");
@@ -56,8 +59,9 @@ class OpportunityCollectionSchedulerTest {
     @BeforeEach
     void enableScheduler() {
         scheduler = new OpportunityCollectionScheduler(
-                collectorService, eventPublisher, samApiCallLogRepository, collectorRunRepository, CLOCK);
+                collectorService, eventPublisher, samApiCallLogRepository, collectorRunRepository, samKeyProvider, CLOCK);
         ReflectionTestUtils.setField(scheduler, "schedulerEnabled", true);
+        lenient().when(samKeyProvider.currentKey()).thenReturn(Optional.of("SAM-test"));
         // 저장할 때 ID 가 붙는 것을 흉내 낸다. 시작과 끝에 같은 회차를 두 번 저장한다
         lenient().when(collectorRunRepository.save(any(CollectorRun.class))).thenAnswer(inv -> {
             CollectorRun run = inv.getArgument(0);
@@ -242,5 +246,22 @@ class OpportunityCollectionSchedulerTest {
         CollectorRun run = savedRun();
         assertThat(run.getTriggeredBy()).isEqualTo("MANUAL");
         assertThat(run.getSuccess()).isTrue();
+    }
+
+    // TC-SAMKEY-014
+    @Test
+    @DisplayName("등록키없음_수집_SAM호출안하고실패알림")
+    void 등록키없음_수집_SAM호출안하고실패알림() {
+        given(samKeyProvider.currentKey()).willReturn(Optional.empty());
+
+        scheduler.collectOpportunities();
+
+        then(collectorService).shouldHaveNoInteractions();
+        ArgumentCaptor<CollectorRun> run = ArgumentCaptor.forClass(CollectorRun.class);
+        then(collectorRunRepository).should(times(2)).save(run.capture());
+        assertThat(run.getValue().getSuccess()).isFalse();
+        CollectionFailedEvent event = captureFailedEvent();
+        assertThat(event.isAuthFailure()).isTrue();
+        assertThat(event.isKeyMissing()).isTrue();
     }
 }

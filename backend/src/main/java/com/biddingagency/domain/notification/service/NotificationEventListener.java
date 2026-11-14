@@ -56,6 +56,12 @@ public class NotificationEventListener {
     @Value("${app.customer-portal-url:http://localhost:3183}")
     private String customerPortalUrl;
 
+    /** 관리자 콘솔 SAM.gov 수집 화면. 수집 실패와 SAM 키 교체 임박 메일의 링크가 여기로 온다 (CR-203) */
+    static final String COLLECTION_PATH = "/collection";
+
+    @Value("${app.admin-console-url:http://localhost:3184/admin}")
+    private String adminConsoleUrl;
+
     /** 회원 표시명: 담당자명 우선, 없으면 회사명, 그것도 없으면 이메일. */
     private String displayName(Member m) {
         if (m.getContactPerson() != null && !m.getContactPerson().isBlank()) return m.getContactPerson();
@@ -99,32 +105,39 @@ public class NotificationEventListener {
     @Async
     @EventListener
     public void onCollectionFailed(CollectionFailedEvent event) {
-        String reason = event.isAuthFailure()
-                ? "SAM.gov API 인증 실패(HTTP " + event.getLastStatus() + ") — API 키가 만료된 것으로 보입니다."
-                : "SAM.gov 수집 중 오류가 발생했습니다. (오류 " + event.getErrorCount() + "건)";
+        boolean keyProblem = event.isAuthFailure() || event.isKeyMissing();
+        String reason;
+        if (event.isKeyMissing()) {
+            reason = "등록된 SAM 키가 없어 SAM.gov 를 부르지 않았습니다.";
+        } else if (event.isAuthFailure()) {
+            reason = "SAM.gov 가 SAM 키를 받지 않았습니다(HTTP " + event.getLastStatus() + "). 키가 만료된 것으로 보입니다.";
+        } else {
+            reason = "SAM.gov 수집 중 오류가 났습니다(오류 " + event.getErrorCount() + "건).";
+        }
 
-        String actionGuide = event.isAuthFailure()
-                ? "SAM.gov > Account Details > Public API Keys 에서 키를 재발급받은 뒤, 운영 서버의 "
-                  + ".env 파일에서 SAM_GOV_API_KEY 를 교체하고 컨테이너를 재기동하세요. (키는 90일 만료)"
-                : "서버 로그의 [SAM-QUOTA] 항목과 sam_api_call_log 테이블을 확인하세요.";
+        // CR-203: 키는 관리자 콘솔에서 바꾼다. 서버 설정 파일을 고치고 서버를 다시 띄우던 안내는 없앴다
+        String actionGuide = keyProblem
+                ? "관리자 콘솔 SAM.gov 수집 화면에서 키 교체를 눌러 SAM.gov 에서 새 키를 받아 붙여 넣으세요. 서버를 다시 띄울 필요는 없습니다."
+                : "서버 기록의 [SAM-QUOTA] 항목과 SAM 호출 계측(sam_api_call_log)을 확인하세요.";
 
-        String subject = event.isAuthFailure()
-                ? "[Bidding Agency] ⚠️ 공고 수집 실패 (API 키 확인 필요)"
-                : "[Bidding Agency] ⚠️ 공고 수집 오류";
+        String subject = keyProblem
+                ? "SAM.gov 공고 수집 실패 (SAM 키 확인 필요)"
+                : "SAM.gov 공고 수집 오류";
 
-        Map<String, Object> vars = Map.of(
+        Map<String, Object> vars = MailHtmlValues.escape(Map.of(
                 "keyword", String.valueOf(event.getKeyword()),
                 "errorCount", String.valueOf(event.getErrorCount()),
                 "lastStatus", event.getLastStatus() == null ? "-" : String.valueOf(event.getLastStatus()),
                 "reason", reason,
-                "actionGuide", actionGuide);
+                "actionGuide", actionGuide,
+                "renewUrl", adminConsoleUrl + COLLECTION_PATH));
 
         // 하루 1통. 시각은 KST 기준(전역 규칙: 타임존 명시) — 관리자가 보는 날짜와 일치시킨다.
         String today = LocalDate.now(KST).format(DATE_FMT);
         String idempotencyKey = "COLLECTION_FAIL_" + event.getKeyword() + "_" + today;
 
-        log.warn("CR-126 수집 실패 알림 발송: authFailure={} lastStatus={} errors={}",
-                event.isAuthFailure(), event.getLastStatus(), event.getErrorCount());
+        log.warn("CR-126 수집 실패 알림 발송: authFailure={} keyMissing={} lastStatus={} errors={}",
+                event.isAuthFailure(), event.isKeyMissing(), event.getLastStatus(), event.getErrorCount());
 
         for (Member admin : memberRepository.findByRole(Member.Role.ADMIN)) {
             notificationService.sendNotification(

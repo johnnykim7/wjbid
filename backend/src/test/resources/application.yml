@@ -23,7 +23,6 @@ app:
     refresh-expiration: 604800000
   sam-gov:
     api-url: https://api.sam.gov/opportunities/v2/search
-    api-key: test-key
     collection-cron: "-"
   s3:
     endpoint: http://localhost:9000

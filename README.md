@@ -125,7 +125,6 @@ cp .env.example .env
 ```
 
 **필수 설정**:
-- `SAM_GOV_API_KEY`: SAM.gov API 키 ([신청 방법](https://sam.gov/content/api))
 - `OPENAI_API_KEY`: OpenAI API 키
 - `JWT_SECRET`: 256비트 이상의 안전한 시크릿
 
@@ -456,7 +455,7 @@ npm run build
 
 1. https://sam.gov/content/api 방문
 2. 계정 생성 및 API 키 요청
-3. `.env` 파일에 `SAM_GOV_API_KEY` 설정
+3. 관리자 콘솔 「SAM.gov 수집」 의 키 교체에 붙여 넣는다. 키는 DB(sam_api_keys)에 두며 서버 설정 파일에는 두지 않는다(CR-203)
 
 ### OpenAI API Key 발급
 

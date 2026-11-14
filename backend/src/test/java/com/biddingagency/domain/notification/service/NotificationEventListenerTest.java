@@ -140,7 +140,7 @@ class NotificationEventListenerTest {
         then(notificationService).should().sendNotification(
                 eq(NotificationType.COLLECTION_FAILED),
                 eq("admin@test.com"), any(),
-                contains("API 키 확인 필요"),
+                contains("SAM 키 확인 필요"),
                 any(),
                 any(), eq("CollectorRun"),
                 contains("COLLECTION_FAIL_411TH CSB_")
@@ -148,10 +148,11 @@ class NotificationEventListenerTest {
     }
 
     @Test
-    @DisplayName("수집중_401발생_키만료문구포함됨")
+    @DisplayName("수집중_401발생_키교체안내와링크포함됨")
     @SuppressWarnings("unchecked")
-    void onCollectionFailed_401_재발급절차_문구포함() {
+    void onCollectionFailed_401_키교체안내와링크포함() {
         // given
+        org.springframework.test.util.ReflectionTestUtils.setField(listener, "adminConsoleUrl", "https://admin.test/admin");
         given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(createAdmin()));
         CollectionFailedEvent event = new CollectionFailedEvent("411TH CSB", 4, 401, "body", true);
 
@@ -167,9 +168,44 @@ class NotificationEventListenerTest {
         Map<String, Object> vars = varsCaptor.getValue();
         assertThat((String) vars.get("reason")).contains("만료");
         assertThat((String) vars.get("actionGuide"))
-                .contains("SAM_GOV_API_KEY")
-                .contains(".env");
+                .contains("키 교체")
+                .doesNotContain(".env");
+        assertThat(vars.get("renewUrl")).isEqualTo("https://admin.test/admin/collection");
         assertThat(vars.get("lastStatus")).isEqualTo("401");
+    }
+
+    // TC-SAMKEY-023
+    @Test
+    @DisplayName("수집실패알림_전용틀사용")
+    @SuppressWarnings("unchecked")
+    void 수집실패알림_전용틀사용() {
+        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(createAdmin()));
+
+        listener.onCollectionFailed(new CollectionFailedEvent("411TH CSB", 2, 500, "body", false));
+
+        ArgumentCaptor<NotificationType> type = ArgumentCaptor.forClass(NotificationType.class);
+        ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+        then(notificationService).should().sendNotification(
+                type.capture(), anyString(), any(), anyString(), vars.capture(), any(), anyString(), anyString());
+        assertThat(type.getValue().getTemplateCode()).isEqualTo("BID_COLLECTION_FAILED");
+        assertThat(vars.getValue()).containsKeys("keyword", "errorCount", "lastStatus", "reason", "actionGuide", "renewUrl");
+    }
+
+    // TC-SAMKEY-014 (알림 문구)
+    @Test
+    @DisplayName("등록키없음_수집실패알림_키교체안내")
+    @SuppressWarnings("unchecked")
+    void 등록키없음_수집실패알림_키교체안내() {
+        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(createAdmin()));
+
+        listener.onCollectionFailed(CollectionFailedEvent.keyMissing("411TH CSB"));
+
+        ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+        then(notificationService).should().sendNotification(
+                any(), anyString(), any(), anyString(), vars.capture(), any(), anyString(), anyString());
+        assertThat((String) vars.getValue().get("reason")).contains("등록된 SAM 키가 없어");
+        assertThat((String) vars.getValue().get("actionGuide")).contains("키 교체");
+        assertThat(vars.getValue().get("lastStatus")).isEqualTo("-");
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.biddingagency.domain.opportunity.entity.AttachmentDownloadStatus;
 import com.biddingagency.domain.opportunity.entity.Opportunity;
 import com.biddingagency.domain.opportunity.entity.OpportunityAttachment;
 import com.biddingagency.domain.opportunity.repository.OpportunityAttachmentRepository;
+import com.biddingagency.domain.samkey.service.SamKeyProvider;
 import com.biddingagency.integration.samgov.quota.SamQuotaLogger;
 import com.biddingagency.integration.storage.StorageService;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
@@ -43,14 +44,17 @@ class AttachmentAutoDownloadServiceTest {
     private SamQuotaLogger quotaLogger;
     @Mock
     private CloseableHttpClient httpClient;
+    @Mock
+    private SamKeyProvider samKeyProvider;
 
     // TC-PIEE-020
     @Test
     @DisplayName("SAM자동받기_내용해시남김")
     @SuppressWarnings("unchecked")
     void SAM자동받기_내용해시남김() throws Exception {
+        given(samKeyProvider.currentKey()).willReturn(Optional.of("test-key"));
         AttachmentAutoDownloadService service = new AttachmentAutoDownloadService(
-                attachmentRepository, storageService, "test-key", quotaLogger);
+                attachmentRepository, storageService, samKeyProvider, quotaLogger);
         ReflectionTestUtils.setField(service, "httpClient", httpClient);
         Opportunity opp = Opportunity.builder().noticeId("N-1").title("t").active(true)
                 .firstSeenAt(LocalDateTime.now()).lastModifiedAt(LocalDateTime.now()).build();
@@ -72,5 +76,51 @@ class AttachmentAutoDownloadServiceTest {
         service.tryAutoFetch(attachmentId);
 
         assertThat(attachment.getContentSha256()).isEqualTo(AttachmentFiles.sha256(body));
+    }
+
+    // TC-SAMKEY-015
+    @Test
+    @DisplayName("첨부받기_지금키사용")
+    @SuppressWarnings("unchecked")
+    void 첨부받기_지금키사용() throws Exception {
+        given(samKeyProvider.currentKey()).willReturn(Optional.of("SAM-bbbbbbbb-new"));
+        AttachmentAutoDownloadService service = new AttachmentAutoDownloadService(
+                attachmentRepository, storageService, samKeyProvider, quotaLogger);
+        ReflectionTestUtils.setField(service, "httpClient", httpClient);
+        UUID attachmentId = givenPendingAttachment();
+        org.mockito.ArgumentCaptor<ClassicHttpRequest> request = org.mockito.ArgumentCaptor.forClass(ClassicHttpRequest.class);
+        given(httpClient.execute(request.capture(), any(HttpClientResponseHandler.class))).willReturn(false);
+
+        service.tryAutoFetch(attachmentId);
+
+        assertThat(request.getValue().getRequestUri()).contains("api_key=SAM-bbbbbbbb-new");
+    }
+
+    // TC-SAMKEY-014 (첨부 경로)
+    @Test
+    @DisplayName("등록키없음_첨부받기_SAM호출안함")
+    void 등록키없음_첨부받기_SAM호출안함() throws Exception {
+        given(samKeyProvider.currentKey()).willReturn(Optional.empty());
+        AttachmentAutoDownloadService service = new AttachmentAutoDownloadService(
+                attachmentRepository, storageService, samKeyProvider, quotaLogger);
+        ReflectionTestUtils.setField(service, "httpClient", httpClient);
+        UUID attachmentId = givenPendingAttachment();
+
+        boolean fetched = service.tryAutoFetch(attachmentId);
+
+        assertThat(fetched).isFalse();
+        org.mockito.BDDMockito.then(httpClient).shouldHaveNoInteractions();
+    }
+
+    private UUID givenPendingAttachment() {
+        Opportunity opp = Opportunity.builder().noticeId("N-2").title("t").active(true)
+                .firstSeenAt(LocalDateTime.now()).lastModifiedAt(LocalDateTime.now()).build();
+        ReflectionTestUtils.setField(opp, "id", UUID.randomUUID());
+        OpportunityAttachment attachment = OpportunityAttachment.builder().opportunity(opp).fileName("download")
+                .sourceUrl("https://sam.gov/api/prod/opps/v3/opportunities/resources/files/abc/download")
+                .downloadStatus(AttachmentDownloadStatus.PENDING).build();
+        UUID attachmentId = UUID.randomUUID();
+        given(attachmentRepository.findById(attachmentId)).willReturn(Optional.of(attachment));
+        return attachmentId;
     }
 }

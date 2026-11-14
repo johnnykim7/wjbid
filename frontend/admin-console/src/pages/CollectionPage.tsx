@@ -20,6 +20,7 @@ import {
 } from '@therecommerce-develop/ds-ui'
 import { runAwardBackfill, triggerCollection, type AwardBackfillResult } from '../api/client'
 import DateField from '../components/DateField'
+import SamKeyCard from '../components/SamKeyCard'
 
 const BACKFILL_TEXT = {
   title: '지난 낙찰 공지 다시 받기',
@@ -93,6 +94,9 @@ export default function CollectionPage() {
 
   return (
     <div className="space-y-4">
+      {/* CR-203: 키가 만료되면 수집이 멈추므로 맨 위에 둔다 */}
+      <SamKeyCard />
+
       {/* 수집 트리거 카드 */}
       <Card className="max-w-lg">
         <CardHeader className="py-3">

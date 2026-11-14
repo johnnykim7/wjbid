@@ -1803,4 +1803,5 @@
 - **다른 저장소**: bp-notification 에 틀 BID_SAM_KEY_EXPIRING, BID_COLLECTION_FAILED 등록을 요청한다. 요청서 [CR-203_알림서버_메일틀_요청.md](CR-203_알림서버_메일틀_요청.md), 그 레포 창이 자기 CR 로 처리한다. 원본 [templates/mail/BID_SAM_KEY_EXPIRING.json](../templates/mail/BID_SAM_KEY_EXPIRING.json), [templates/mail/BID_COLLECTION_FAILED.json](../templates/mail/BID_COLLECTION_FAILED.json). 상용 배포는 그 틀이 들어간 뒤
 - **규모**: 중(새 표 하나, 관리자 API 둘, 관리자 화면 영역 하나와 창, 스케줄러 하나, 알림 틀 둘)
 - **알아 둘 것**: 키는 암호화하지 않는다(T3-1 sam_api_keys). 옮기기는 배포 때 상용과 테스트 서버 DB 에 지금 키 한 행(상용 registered_at 2026-11-14 08:35)을 넣고 서버 설정 파일과 compose 의 SAM_GOV_API_KEY 를 지운다. 상용 DB 쓰기라 배포 승인 때 함께 묻는다. 메일 링크에 쓸 관리자 콘솔 주소 설정이 없어 app.admin-console-url(상용 https://woojinusbid.com/admin)을 새로 둔다. 안내 그림 3장은 사용자가 캡처하고 이름, 전화, 메일은 가린다. SAM_KEY_ISSUE_URL 초기값은 사용자 캡처 때의 주소로 확인한다
-- **상태**: 설계중(11/14)
+- **구현 (11/14)**: SAM.gov 를 부르는 세 곳(수집, 공고 본문, 첨부 받기)이 부를 때마다 DB 의 지금 키를 읽는다. 키가 없으면 SAM.gov 를 부르지 않고 수집 회차를 SAM_KEY_MISSING 실패로 남기며(스케줄 회차만 알림), 첨부는 SAM_KEY_MISSING 사유로 실패 처리한다. 저장 전 확인은 최근 7일 검색 1건이고 SAM 호출 기록에 key-check 로 남는다. 서버 기록에는 앞 12자만 남긴다. 로컬 확인: 관리자 GET 200, 고객 403, 빈 값 400, 틀린 키 400(SAM.gov 401), 실제 키 저장 200(만료 예정일 2027-02-12), 키 없을 때 수동 수집이 SAM.gov 를 부르지 않음, 서버 기록에 키 전체 0줄. 단위시험 1017개 통과
+- **상태**: 구현 끝, 상용 배포 대기(알림 서버 틀 2개 등록과 안내 그림 3장 뒤, 11/14)
