@@ -460,7 +460,13 @@ public class ProposalReviewService {
         }
         Map<UUID, ProposalSection> sections = sectionsById(tree);
         Map<UUID, BidDocument> sectionDocument = new HashMap<>();
-        tree.forEach(d -> d.sections().forEach(s -> sectionDocument.put(s.getId(), d.document())));
+        Map<UUID, Integer> sectionOrder = new HashMap<>();
+        for (DocumentSections d : tree) {
+            for (ProposalSection s : d.sections()) {
+                sectionDocument.put(s.getId(), d.document());
+                sectionOrder.put(s.getId(), sectionOrder.size());
+            }
+        }
         List<ProposalReviewFinding> findings = new ArrayList<>(findingRepository.findByReviewIdOrderByOrderNoAsc(review.getId()));
         findings.sort(Comparator.comparing((ProposalReviewFinding f) -> !f.isCritical())
                 .thenComparing(ProposalReviewFinding::getOrderNo));
@@ -483,7 +489,7 @@ public class ProposalReviewService {
                 locations.add(new Location(document == null ? null : document.getDocumentType().name(),
                         document == null ? null : document.getId(), sectionId,
                         section == null ? null : section.getSubfactorLabel(),
-                        section == null ? null : section.getTitle(),
+                        section == null ? null : section.getTitle(), sectionOrder.get(sectionId),
                         UUID.fromString(String.valueOf(loc.get("blockId"))), String.valueOf(loc.get("quote"))));
             }
             views.add(new Finding(f.getId(), views.size() + 1, f.getFindingType(), f.isCritical(), locations,

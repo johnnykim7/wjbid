@@ -32,8 +32,9 @@ public final class ProposalReviewDto {
                           String declineReason, Person decidedBy, LocalDateTime decidedAt) {
     }
 
+    /** sectionOrder 는 그 건 문서 순서, 절 순서로 센 절의 차례다. 반영이 절을 다시 쓰는 차례와 같다(BIZ-146) */
     public record Location(String documentType, UUID documentId, UUID sectionId, String sectionLabel,
-                           String sectionTitle, UUID blockId, String quote) {
+                           String sectionTitle, Integer sectionOrder, UUID blockId, String quote) {
     }
 
     public record Rejection(UUID findingId, String reason) {

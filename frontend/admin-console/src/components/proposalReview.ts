@@ -33,6 +33,7 @@ export interface FindingLocation {
   sectionId: string
   sectionLabel: string | null
   sectionTitle: string | null
+  sectionOrder: number | null
   blockId: string
   quote: string
 }
@@ -117,6 +118,7 @@ export interface RewriteTarget {
   sectionId: string
   sectionLabel: string | null
   sectionTitle: string | null
+  sectionOrder: number | null
 }
 
 /** 반영 확인 창에 보일 다시 쓸 절. 한 절에 지적이 여럿이어도 한 번만 다시 쓴다 */
@@ -130,11 +132,14 @@ export function rewriteTargets(findings: ReviewFinding[]): RewriteTarget[] {
           sectionId: loc.sectionId,
           sectionLabel: loc.sectionLabel,
           sectionTitle: loc.sectionTitle,
+          sectionOrder: loc.sectionOrder,
         })
       }
     }
   }
-  return [...seen.values()]
+  // 서버가 다시 쓰는 차례(문서 순서, 절 순서)대로 보인다. 차례를 모르는 절은 뒤에 둔다
+  const order = (t: RewriteTarget) => t.sectionOrder ?? Number.MAX_SAFE_INTEGER
+  return [...seen.values()].sort((a, b) => order(a) - order(b))
 }
 
 export function selectable(finding: ReviewFinding): boolean {

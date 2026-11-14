@@ -520,6 +520,23 @@ class ProposalReviewServiceTest {
     }
 
     @Test
+    @DisplayName("TC-DOC-545 지적자리_절차례_문서순서절순서")
+    void 지적자리_절차례_문서순서절순서() {
+        ProposalSection approach = section(technicalSections, "Technical Approach", SectionStatus.DRAFTED);
+        ProposalSection staffing = section(technicalSections, "Staffing Plan", SectionStatus.DRAFTED);
+        ProposalSection contract = section(pastSections, "Contract One", SectionStatus.DRAFTED);
+        finishedWith(List.of(
+                finding("PROOF", false, contract, block(contract, "Grounds maintenance contract."), "Grounds"),
+                finding("PROOF", false, staffing, block(staffing, "Two foremen lead the crews."), "Two foremen"),
+                finding("PROOF", false, approach, block(approach, "We deliver within 30 days."), "We deliver")));
+
+        Overview overview = service.overview(bid.getId());
+
+        assertThat(overview.findings().stream().map(f -> f.locations().get(0).sectionOrder()).toList())
+                .containsExactly(2, 1, 0);
+    }
+
+    @Test
     @DisplayName("TC-DOC-526 지남_자리절바뀜_지남")
     void 지남_자리절바뀜_지남() {
         ProposalSection a = section(technicalSections, "Technical Approach", SectionStatus.DRAFTED);
