@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.47 | 최종 수정: 2026-11-14 | 관련 CR: CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.48 | 최종 수정: 2026-11-14 | 관련 CR: CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1219,7 +1219,7 @@ app.aimbase:
 | 메서드 | 경로 | 설명 |
 |--------|------|------|
 | POST | `/admin/bid-requests/{id}/review` | 리뷰 회차를 시작한다. 본문 없음. 시작 조건(BIZ-147)이 안 맞으면 409 와 사유 코드 `REVIEW_NOT_IN_REVIEW`(관리자 검토가 아님), `REVIEW_NO_SECTION`, `REVIEW_SECTION_DRAFTING`(작성 중이거나 아직 쓰지 않은 절), `REVIEW_RUNNING`. 응답은 GET 과 같다 |
-| GET | `/admin/bid-requests/{id}/review` | 지금 회차. 응답 `review`(reviewId, status, evaluationMethod, startedBy, startedAt, finishedAt, failureReason, findingCount, 회차가 없으면 null), `startable`, `notStartableReason`, `summary`(critical, open, applied, declined, stale. critical 은 상태와 상관없이 치명 지적 수, stale 은 처리 전 지적 가운데 지남 수), `findings[]`(findingId, rank, type, critical, locations[](documentType, documentId, sectionId, sectionLabel, sectionTitle, blockId, quote), problem, fixDirection, basis, status, stale, declineReason, decidedBy, decidedAt). 순위는 치명이 먼저다 |
+| GET | `/admin/bid-requests/{id}/review` | 지금 회차. 응답 `review`(reviewId, status, evaluationMethod, startedBy, startedAt, finishedAt, failureReason, findingCount, 회차가 없으면 null), `startable`, `notStartableReason`, `summary`(critical, open, applied, declined, stale. critical 은 상태와 상관없이 치명 지적 수, stale 은 처리 전 지적 가운데 지남 수), `findings[]`(findingId, rank, type, critical, locations[](documentType, documentId, sectionId, sectionLabel, sectionTitle, sectionOrder, blockId, quote), problem, fixDirection, basis, status, stale, declineReason, decidedBy, decidedAt). 순위는 치명이 먼저다. sectionOrder 는 그 건 문서 순서, 절 순서로 센 절의 차례이고 반영이 절을 다시 쓰는 차례와 같다. 반영 확인 창이 이 차례로 늘어놓는다 |
 | POST | `/admin/bid-requests/{id}/review/apply` | 지적을 반영한다. 본문 `{"findingIds": [...]}` 하나 이상. 거부 조건(BIZ-146)에 하나라도 걸리면 아무것도 바꾸지 않고 409 와 `rejected[{findingId, reason}]`(reason `STALE`, `NOT_OPEN`, `SECTION_LOCKED`, `SECTION_DRAFTING`, `REVIEW_RUNNING`, `NOT_IN_REVIEW`). 받으면 202 와 다시 쓸 절 목록 `sections[{documentType, sectionId, title}]`. 다시 쓰기와 다시 묶기는 뒤에서 차례로 돈다 |
 | POST | `/admin/bid-requests/{id}/review/findings/{findingId}/decline` | 받지 않음. 본문 `{"reason"}` 필수(빠지면 400). 처리 전이 아니면 409 |
 
