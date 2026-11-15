@@ -1869,3 +1869,261 @@ test('IT-10-134 파일을 만들지 못하면 그 파일 줄에 만들지 못했
     `${fake.said()}. 판정 머리 막는 이유에 "만들지 못한 파일 1" 이 있는지`,
     `${blockerItems().join(', ') || '막는 이유 없음'} / 가로챈 요청 ${fake.hits()}회`)
 })
+
+// CR-173 4회차 문서 PDF 와 Word 파일(BIZ-153), 쪽수 제한 검사(BIZ-148).
+// 문서 서식은 관리자 API 에 나오지 않는다. 서식이 있어야 하는 재료는 공고 분석이 쪽수 제한과 서식 지시를 찾은 건으로 고른다
+interface DocFull { id: string; documentType: string; status: string; currentVersionNo: number; latestVersion?: { contentJson?: unknown } | null }
+interface DocNode { type: string; attrs?: Record<string, unknown> }
+interface PageHit { code: string; documentType: string | null; pageCount?: number; pageLimit?: number }
+
+const docOf = (id: string) => apiGet<DocFull>(`/bid-documents/${id}`)
+
+function contentNodes(doc: DocFull | null): DocNode[] {
+  let c: unknown = doc?.latestVersion?.contentJson
+  if (typeof c === 'string') {
+    try {
+      c = JSON.parse(c)
+    } catch {
+      c = null
+    }
+  }
+  const out: DocNode[] = []
+  const walk = (n: unknown) => {
+    if (!n || typeof n !== 'object') return
+    const node = n as { type?: string; attrs?: Record<string, unknown>; content?: unknown[] }
+    if (node.type) out.push({ type: node.type, attrs: node.attrs })
+    for (const k of node.content ?? []) walk(k)
+  }
+  walk(c)
+  return out
+}
+const hasNode = (doc: DocFull | null, ...types: string[]) => contentNodes(doc).some((n) => types.includes(n.type))
+
+async function formatNoticed(bidId: string): Promise<boolean> {
+  const a = await apiGet<{ analysis?: { report?: unknown } | null }>(`/admin/bid-requests/${bidId}/bid-analysis`)
+  let rep = a?.analysis?.report
+  if (typeof rep === 'string') {
+    try {
+      rep = JSON.parse(rep)
+    } catch {
+      rep = null
+    }
+  }
+  const sub = (rep as { overview?: { submission?: Record<string, { value?: string | null } | null> } } | null)?.overview?.submission
+  return !!sub?.pageLimit?.value?.trim() && !!sub?.format?.value?.trim()
+}
+
+interface Saved { names: string[]; status: number | null; head: string }
+
+/**
+ * 문서 편집 머리의 [PDF]·[Word] 를 눌러 받은 파일. 화면은 받은 내용으로 파일 주소를 만들어 내려받기 고리를 누른다.
+ * jsdom 에는 파일 주소 만들기와 내려받기가 없어 고리에 적힌 파일 이름을 남기고, 서버 응답의 상태와 첫 글자를 함께 남긴다
+ */
+async function saveBy(name: 'PDF' | 'Word', limitMs = 5 * 60_000): Promise<Saved> {
+  const names: string[] = []
+  let status: number | null = null
+  let head = ''
+  const keep = { fetch: globalThis.fetch, create: URL.createObjectURL, revoke: URL.revokeObjectURL, click: HTMLAnchorElement.prototype.click }
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const res = await keep.fetch(input, init)
+    const url = input instanceof Request ? input.url : String(input)
+    if (/\/export\/(pdf|docx)(\?|$)/.test(url)) {
+      const bytes = await res.clone().arrayBuffer()
+      status = res.status
+      head = String.fromCharCode(...new Uint8Array(bytes).slice(0, 4))
+      // Node fetch 가 주는 Blob 은 jsdom 의 Blob 이 아니어서 화면의 instanceof Blob 이 브라우저와 달리 거짓이 된다.
+      // 브라우저처럼 화면 쪽 Blob 으로 돌려준다
+      const type = res.headers.get('content-type') ?? ''
+      Object.defineProperty(res, 'blob', { value: async () => new Blob([bytes], { type }) })
+    }
+    return res
+  }) as typeof fetch
+  let n = 0
+  URL.createObjectURL = () => `blob:vtest/${++n}`
+  URL.revokeObjectURL = () => {}
+  HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+    if (this.download) names.push(this.download)
+  }
+  try {
+    const button = buttonNamed(name)
+    if (button) {
+      await user.click(button)
+      const until = Date.now() + limitMs
+      await wait(300)
+      while (buttonNamed(name)?.disabled && Date.now() < until) await wait(1_000)
+      await settled()
+    }
+  } finally {
+    globalThis.fetch = keep.fetch
+    URL.createObjectURL = keep.create
+    URL.revokeObjectURL = keep.revoke
+    HTMLAnchorElement.prototype.click = keep.click
+  }
+  return { names, status, head }
+}
+
+const savedLine = (s: Saved) => `받은 파일 ${s.names.join(', ') || '없음'} / 서버 응답 ${s.status ?? '없음'} 첫 글자 ${JSON.stringify(s.head)}`
+const errorLines = () => Array.from(document.querySelectorAll('.whitespace-pre-line'))
+  .flatMap((e) => (e.textContent ?? '').split('\n')).map((l) => l.trim()).filter(Boolean)
+
+async function techDocWithEvidence(bids: BidRow[], noticed: boolean): Promise<DocFull | null> {
+  for (const b of bids) {
+    if (noticed && !(await formatNoticed(b.id))) continue
+    for (const d of (await docsOf(b.id)).filter((x) => x.documentType === 'TECHNICAL_PROPOSAL')) {
+      const full = await docOf(d.id)
+      if (hasNode(full, 'evidencePages')) return full
+    }
+  }
+  return null
+}
+
+test('IT-10-028 문서를 PDF 로 내려받으면 기본 문서 서식의 Letter 용지에 표와 쪽 번호가 살아 있다', async () => {
+  const ID = 'IT-10-028'
+  // 문서 서식이 비었는지는 관리자 API 로 보이지 않는다. 내려받아지는지는 서식과 무관하고 Letter 기본값은 합동에서 본다
+  let pick: DocFull | null = null
+  for (const b of await qaBids()) {
+    for (const d of await docsOf(b.id)) {
+      const full = await docOf(d.id)
+      if (full?.status === 'DRAFT' && hasNode(full, 'heading') && hasNode(full, 'bulletList', 'orderedList') && hasNode(full, 'table')) {
+        pick = full
+        break
+      }
+    }
+    if (pick) break
+  }
+  if (!pick) {
+    noMaterial(ID, 1, '제목, 목록, 표가 든 시험 고객 건의 DRAFT 문서가 없다')
+    return
+  }
+  await openScreen(`/documents/${pick.id}/edit`)
+  const got = await saveBy('PDF')
+  judge(ID, 1, got.names.length === 1 && got.names[0].endsWith('.pdf') && got.status === 200 && got.head === '%PDF' ? 'pass' : 'fail',
+    '[PDF] 를 누르면 확장자가 pdf 인 파일 하나가 내려받아지는지', savedLine(got))
+}, 10 * 60_000)
+
+test('IT-10-141 [Word] 로 받은 파일은 PDF 와 같은 판의 글을 같은 서식으로 담고 붙임 자리에 파일 이름과 쪽 한 줄이 있다', async () => {
+  const ID = 'IT-10-141'
+  const pick = await techDocWithEvidence(await qaBids(), true)
+  if (!pick) {
+    for (const n of [1, 2]) noMaterial(ID, n, '공고 분석에 쪽수 제한과 서식 지시가 있고 기술 문서에 증빙 붙임이 든 시험 고객 건이 없다')
+    return
+  }
+  await openScreen(`/documents/${pick.id}/edit`)
+  const pdf = buttonNamed('PDF')
+  const word = buttonNamed('Word')
+  const order = Array.from(pdf?.parentElement?.children ?? []).map((e) => text(e)).join(' | ')
+  judge(ID, 1, !!pdf && !!word && pdf.nextElementSibling === word ? 'pass' : 'fail',
+    '[PDF] 단추 바로 오른쪽에 [Word] 단추가 있는지', `머리 단추 차례 ${order || '단추 없음'}`)
+  const want = `${pick.documentType.toLowerCase()}_v${pick.currentVersionNo}.docx`
+  const got = await saveBy('Word')
+  judge(ID, 2, got.names.length === 1 && got.names[0] === want && got.status === 200 && got.head.startsWith('PK') ? 'pass' : 'fail',
+    `[Word] 를 누르면 이름이 "${want}" 인 파일 하나가 내려받아지는지`, savedLine(got))
+}, 10 * 60_000)
+
+test('IT-10-142 붙일 서류 파일이 없으면 Word 파일도 받아지지 않고 편집 화면에 빠진 서류와 쪽이 줄마다 보인다', async () => {
+  const ID = 'IT-10-142'
+  // 저장소에서 서류 파일을 치우는 일은 상용에서 하지 않는다. 증빙 붙임이 든 기술 문서의 Word 요청 하나만 서버가 그 실패에서 주는 응답으로 흉내 낸다
+  const pick = await techDocWithEvidence(await qaBids(), false)
+  const ev = contentNodes(pick).find((n) => n.type === 'evidencePages')?.attrs
+  if (!pick || !ev?.fileName) {
+    for (const n of [1, 2, 3]) noMaterial(ID, n, '증빙 붙임이 든 시험 고객 건의 기술 문서가 없다')
+    return
+  }
+  const message = '붙일 고객 서류의 파일이나 쪽을 찾지 못했습니다'
+  const line = `${ev.fileName} ${ev.pageFrom}~${ev.pageTo}쪽: 서류 파일을 찾지 못했습니다`
+  fake.fail('GET', new RegExp(`/bid-documents/${pick.id}/export/docx(\\?|$)`), 409,
+    { error: 'EVIDENCE_PAGES_UNAVAILABLE', message, attachments: [line] },
+    '붙임의 서류 파일이 저장소에 없으면 문서를 그리기 전에 DocumentExportException 을 던지고 409 로 error EVIDENCE_PAGES_UNAVAILABLE, '
+    + 'message, 붙임마다 "<파일 이름> <시작>~<끝>쪽: 서류 파일을 찾지 못했습니다" 를 attachments 로 준다'
+    + '(DocumentExportSource load, DocumentPagesService unavailable, DocumentExportExceptionHandler)')
+  await openScreen(`/documents/${pick.id}/edit`)
+  const got = await saveBy('Word')
+  const lines = errorLines()
+  judge(ID, 1, got.names.length === 0 && fake.hits() > 0 ? 'pass' : 'fail',
+    `${fake.said()}. [Word] 를 눌러도 파일이 받아지지 않는지`, `${savedLine(got)} / 가로챈 요청 ${fake.hits()}회`)
+  judge(ID, 2, lines[0] === message ? 'pass' : 'fail',
+    `${fake.said()}. 오류 상자 첫 줄이 "${message}" 인지`, `오류 상자 ${lines.join(' // ') || '없음'}`)
+  judge(ID, 3, lines[1] === line ? 'pass' : 'fail',
+    `${fake.said()}. 같은 상자 다음 줄이 "${line}" 인지`, `오류 상자 ${lines.join(' // ') || '없음'}`)
+}, 10 * 60_000)
+
+test('IT-10-144 쪽수 제한을 넘은 문서 PDF 는 최종 파일 검사에서 쪽수 제한을 넘은 파일로 걸리고 센 쪽수와 제한이 보이며 제출 가능이 아니다', async () => {
+  const ID = 'IT-10-144'
+  // 쪽수 제한보다 긴 문서를 상용 시험 건에 만들지 않는다. 최종 파일 검사가 있는 관리자 검토 건의 실제 제출 검사 응답을 받아
+  // 쪽수가 넘었을 때 서버가 쓰는 칸만 바꿔 돌려준다
+  let pick: { id: string; check: SubCheck } | undefined
+  for (const b of await qaBids('REVIEW')) {
+    const check = await checkOf(b.id)
+    if (check?.finalCheck?.files.some((x) => x.fileKind === 'DOCUMENT_PDF' && x.documentType === 'TECHNICAL_PROPOSAL')) {
+      pick = { id: b.id, check }
+      break
+    }
+  }
+  if (!pick) {
+    for (const n of [1, 2]) noMaterial(ID, n, '최종 파일 검사에 기술 문서 PDF 줄이 있는 관리자 검토 시험 고객 건이 없다')
+    return
+  }
+  const pageLimit = 25
+  const pageCount = 27
+  const fc = pick.check.finalCheck!
+  const hit: PageHit = { code: 'FINAL_PAGE_LIMIT', documentType: 'TECHNICAL_PROPOSAL', pageCount, pageLimit }
+  const body = {
+    ...pick.check,
+    submittable: false,
+    blockers: [...pick.check.blockers.filter((b) => !['FINAL_STALE', 'FINAL_FAILED', 'FINAL_PAGE_LIMIT'].includes(b.code)),
+      { code: 'FINAL_PAGE_LIMIT', count: 1 }],
+    finalCheck: {
+      ...fc,
+      stale: false,
+      files: fc.files.map((x) => x.fileKind === 'DOCUMENT_PDF' && x.documentType === 'TECHNICAL_PROPOSAL'
+        ? { ...x, counts: { ...x.counts, FINAL_PAGE_LIMIT: 1 }, hits: [...((x as { hits?: unknown[] }).hits ?? []), hit] } : x),
+    },
+  }
+  fake.fail('GET', new RegExp(`/admin/bid-requests/${pick.id}/submission-check(\\?|$)`), 200, body,
+    '문서 PDF 의 센 쪽수(전체에서 빼는 것에 적힌 표지와 붙임 쪽을 뺀 수)가 쪽수 제한보다 크면 그 파일 counts 에 FINAL_PAGE_LIMIT 1 과 '
+    + 'code, documentType, pageCount, pageLimit 만 든 걸린 자리를 남기고 막는 이유에 FINAL_PAGE_LIMIT 을 실어 submittable 이 false 다'
+    + '(FinalFileCheckService countPages, pageHit, blockers / SubmissionCheckService check)')
+  await openScreen(`/bid-requests/${pick.id}`)
+  judge(ID, 1, blockerNames().includes('쪽수 제한을 넘은 파일') ? 'pass' : 'fail',
+    `${fake.said()}. 판정 머리 막는 이유에 "쪽수 제한을 넘은 파일" 이 있는지`, `${blockerItems().join(', ') || '막는 이유 없음'} / 가로챈 요청 ${fake.hits()}회`)
+  const row = finalRows().find((r) => r.name === `${docTypeLabel('TECHNICAL_PROPOSAL')} PDF`)
+  const open = row ? within(row.el).queryByRole('button', { name: '펼치기' }) : null
+  if (open) await click(open)
+  const place = `${pageCount}쪽 / 제한 ${pageLimit}쪽`
+  const lines = Array.from(row?.el.querySelectorAll('ul li') ?? []).map((li) => text(li))
+  judge(ID, 2, lines.some((l) => l.includes('쪽수 제한을 넘은 파일') && l.includes(place)) ? 'pass' : 'fail',
+    `${fake.said()}. 기술 문서 PDF 줄을 펼치면 "쪽수 제한을 넘은 파일" 과 "${place}" 가 있는지`,
+    `${row ? (open ? lines.join(' // ') || '펼친 줄 없음' : '펼치기 단추 없음') : '기술 문서 PDF 줄 없음'}`)
+})
+
+test('IT-10-145 쪽수 제한 안의 문서는 쪽수 제한으로 걸리지 않고 빼는 것에 적힌 표지와 붙임 쪽은 세지 않는다', async () => {
+  const ID = 'IT-10-145'
+  // 문서 PDF 쪽 수가 쪽수 제한 이하라는 앞조건은 IT-10-140 합동에서 사람이 센 건으로 맞춘다. 화면 시험은 공고에 쪽수 제한이 있는 건을 고른다
+  const busy = await untilIdle()
+  let pick: string | undefined
+  for (const b of busy ? [] : await qaBids('REVIEW')) {
+    if (!(await checkOf(b.id))) continue
+    if (!(await docsOf(b.id)).some((d) => d.documentType === 'TECHNICAL_PROPOSAL')) continue
+    if (await formatNoticed(b.id)) {
+      pick = b.id
+      break
+    }
+  }
+  if (!pick) {
+    noMaterial(ID, 1, busy || '공고 분석에 쪽수 제한과 서식 지시가 있고 기술 문서가 있는 관리자 검토 시험 고객 건이 없다')
+    return
+  }
+  await openScreen(`/bid-requests/${pick}`)
+  const run = finalButton()
+  if (run) await user.click(run)
+  await wait(150)
+  await untilFinalDone()
+  const fc = (await checkOf(pick))?.finalCheck
+  const tech = fc?.files.find((x) => x.fileKind === 'DOCUMENT_PDF' && x.documentType === 'TECHNICAL_PROPOSAL')
+  const hits = ((tech as { hits?: PageHit[] } | undefined)?.hits ?? []).filter((h) => h.code === 'FINAL_PAGE_LIMIT')
+  const names = blockerNames()
+  judge(ID, 1, !!run && !!tech && !fc?.stale && !names.includes('쪽수 제한을 넘은 파일') ? 'pass' : 'fail',
+    '[최종 파일 검사] 를 누르고 끝난 뒤 판정 머리 막는 이유에 "쪽수 제한을 넘은 파일" 이 없는지',
+    `${run ? '' : '최종 파일 검사 단추 없음 / '}막는 이유 ${blockerItems().join(', ') || '없음'} / 기술 문서 PDF ${tech ? '있음' : '없음'}`
+    + `${hits.length ? ` / 서버 쪽수 ${hits.map((h) => `${h.pageCount}/${h.pageLimit}`).join(', ')}` : ''}`)
+}, 30 * 60_000)

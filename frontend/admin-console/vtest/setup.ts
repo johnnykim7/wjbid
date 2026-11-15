@@ -61,5 +61,15 @@ window.matchMedia ??= ((query: string) => ({
   dispatchEvent: () => false,
 })) as never
 
+// jsdom 의 Blob 에는 text() 가 없다. 화면은 파일로 받은 오류 응답의 글을 이것으로 읽는다(utils/files blobErrorMessage)
+Blob.prototype.text ??= function (this: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(this)
+  })
+}
+
 window.scrollTo = () => {}
 HTMLElement.prototype.scrollIntoView = () => {}

@@ -1119,6 +1119,71 @@ class ProposalMcpToolTest {
                 .containsExactly("[]", "LETTER", 11, 9, 25, "[\"TITLE_PAGE\",\"CLIENT_ATTACHMENTS\"]");
     }
 
+    private static final String GRID_FACTS = "[{\"key\":\"서식 규격\","
+            + "\"value\":\"Times New Roman 12pt, Letter (8.5x11), 1 inch margins\"}]";
+
+    private JsonNode saveWithFormat(String factsJson, Object submissionFormat) throws Exception {
+        givenMatrix(req1, req2);
+        Notice notice = Notice.builder().opportunity(f.opportunity).generationStatus(NoticeGenerationStatus.COMPLETED)
+                .extractedFactsJsonRaw(factsJson).build();
+        lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
+        lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
+                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(notice));
+        givenSavedStructure(f.section("Quality", List.of("REQ-001")));
+        Map<String, Object> args = twoSectionArgs(null);
+        args.put("submissionFormat", submissionFormat);
+        return objectMapper.readTree(tool.saveProposalStructure(args));
+    }
+
+    @Test
+    @DisplayName("IT-10-139 1 사실글에없는크기_formatErrors한줄")
+    void 사실글에없는크기_formatErrors한줄() throws Exception {
+        JsonNode errors = saveWithFormat(GRID_FACTS,
+                Map.of("bodyFontPt", 11, "sources", Map.of("bodyFontPt", "서식 규격"))).get("formatErrors");
+
+        assertThat(List.<Object>of(errors.size(), errors.get(0).get("field").asText(), errors.get(0).get("value").asInt(),
+                errors.get(0).get("reason").asText())).containsExactly(1, "bodyFontPt", 11, "NOT_IN_FACT");
+    }
+
+    @Test
+    @DisplayName("IT-10-139 2 서식값버려도_장하나절둘저장")
+    @SuppressWarnings("unchecked")
+    void 서식값버려도_장하나절둘저장() throws Exception {
+        saveWithFormat(GRID_FACTS, Map.of("bodyFontPt", 11, "sources", Map.of("bodyFontPt", "서식 규격")));
+
+        ArgumentCaptor<List<ProposalService.ChapterInput>> chapters = ArgumentCaptor.forClass(List.class);
+        then(proposalService).should().saveStructure(eq(f.document.getId()), chapters.capture());
+        assertThat(List.of(chapters.getValue().size(), chapters.getValue().get(0).sections().size()))
+                .containsExactly(1, 2);
+    }
+
+    @Test
+    @DisplayName("IT-10-139 3 범위밖크기_OUT_OF_RANGE_저장안함")
+    void 범위밖크기_OUT_OF_RANGE_저장안함() throws Exception {
+        JsonNode result = saveWithFormat("[{\"key\":\"서식 규격\","
+                        + "\"value\":\"Times New Roman 6pt, Letter (8.5x11), 1 inch margins\"}]",
+                Map.of("bodyFontPt", 6, "sources", Map.of("bodyFontPt", "서식 규격")));
+
+        assertThat(List.<Object>of(result.get("formatErrors").get(0).get("reason").asText(),
+                result.get("submissionFormat").get("bodyFontPt").isNull(),
+                f.document.getSubmissionFormatJson().get("bodyFontPt") == null))
+                .containsExactly("OUT_OF_RANGE", true, true);
+    }
+
+    @Test
+    @DisplayName("IT-10-139 4 서식JSON글_오류없이값저장")
+    void 서식JSON글_오류없이값저장() throws Exception {
+        JsonNode result = saveWithFormat(GRID_FACTS, "{\"pageSize\":\"LETTER\",\"bodyFont\":\"TIMES_NEW_ROMAN\","
+                + "\"bodyFontPt\":12,\"sources\":{\"pageSize\":\"서식 규격\",\"bodyFont\":\"서식 규격\","
+                + "\"bodyFontPt\":\"서식 규격\"}}");
+
+        JsonNode saved = result.get("submissionFormat");
+        assertThat(List.<Object>of(result.get("formatErrors").toString(), saved.get("pageSize").asText(),
+                saved.get("bodyFont").asText(), saved.get("bodyFontPt").asInt(),
+                String.valueOf(f.document.getSubmissionFormatJson().get("bodyFont"))))
+                .containsExactly("[]", "LETTER", "TIMES_NEW_ROMAN", 12, "TIMES_NEW_ROMAN");
+    }
+
     @Test
     @DisplayName("TC-DOC-558 설계입력_공고사실실림")
     void 설계입력_공고사실실림() throws Exception {

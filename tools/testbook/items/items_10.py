@@ -554,6 +554,72 @@ P174 = {
 }
 
 
+# CR-173 4회차 문서 서식. 목차 설계가 4회차 판으로 돈 건(기술 문서 서식 칸이 채워진 건) 중 공고 사실에 쪽수와 글자 크기 지시가 있는
+# 건을 고른다. 서식 값이 들어갔는지는 판정할 것이라 고르는 조건에 넣지 않는다. 공고는 목차 설계가 읽는 것과 같은 마지막 공개 공고다
+def latest_notice(bid):
+    return (f"(SELECT n9.id FROM notices n9 JOIN bid_requests b9 ON b9.opportunity_id = n9.opportunity_id WHERE b9.id = {bid} "
+            f"AND n9.visibility = 'VISIBLE' ORDER BY n9.analyzed_at DESC LIMIT 1)")
+
+
+def notice_facts_match(bid, pattern):
+    return f"(SELECT n8.extracted_facts_json FROM notices n8 WHERE n8.id = {latest_notice(bid)}) REGEXP '{pattern}'"
+
+
+FMT_BID = (f"SELECT {uuid_of('br.id')} AS id, HEX(br.id) AS hex, HEX({latest_notice('br.id')}) AS nhex FROM bid_requests br {QA174} "
+           f"AND EXISTS (SELECT 1 FROM bid_documents d8 WHERE d8.bid_request_id = br.id "
+           f"AND d8.document_type = 'TECHNICAL_PROPOSAL' AND d8.submission_format_json IS NOT NULL) "
+           f"AND {notice_facts_match('br.id', '[0-9]+ ?(쪽|페이지|[Pp]ages?)')} "
+           f"AND {notice_facts_match('br.id', '[0-9]+ ?([Pp][Tt]|포인트|[Pp]oints?)')} ORDER BY br.created_at DESC LIMIT 1")
+FACT_ROWS = "JSON_TABLE(n.extracted_facts_json, '$[*]' COLUMNS (k VARCHAR(500) PATH '$.key', v LONGTEXT PATH '$.value')) jt"
+TECH_LIMIT_IN_FACT = ("SELECT JSON_VALUE(d.submission_format_json, '$.pageLimit') AS pl, "
+                      f"(SELECT COUNT(*) FROM notices n, {FACT_ROWS} WHERE n.id = UNHEX('{{val:0:nhex}}') "
+                      "AND jt.k = JSON_VALUE(d.submission_format_json, '$.sources.pageLimit') "
+                      "AND jt.v REGEXP CONCAT('(^|[^0-9])', JSON_VALUE(d.submission_format_json, '$.pageLimit'), '([^0-9]|$)')) AS hit "
+                      "FROM bid_documents d WHERE d.bid_request_id = UNHEX('{val:0:hex}') AND d.document_type = 'TECHNICAL_PROPOSAL'")
+FMT_DOCS = ("SELECT d.document_type AS t, d.submission_format_json AS f FROM bid_documents d "
+            "WHERE d.bid_request_id = UNHEX('{val:0:hex}') AND d.submission_format_json IS NOT NULL")
+FACT_KEYS = f"SELECT jt.k FROM notices n, {FACT_ROWS} WHERE n.id = UNHEX('{{val:0:nhex}}')"
+# 쪽수 제한이 있는 기술 문서를 둔 검토 건의 마지막 검사. 지난 검사(문서 판이나 서식이 바뀐 뒤)는 다시 검사할 것이라 재료가 아니다.
+# 문서 PDF 쪽 수는 DB 에 남지 않아 쪽 수가 제한 이하라는 앞조건은 IT-10-140 합동에서 사람이 센 건으로 맞춘다
+LIMITED_CHECKED_BID = (f"SELECT {uuid_of('br.id')} AS id, HEX(br.id) AS hex FROM bid_requests br {QA174} AND br.state = 'REVIEW' "
+                       f"AND EXISTS (SELECT 1 FROM bid_documents d8 WHERE d8.bid_request_id = br.id "
+                       f"AND d8.document_type = 'TECHNICAL_PROPOSAL' AND JSON_VALUE(d8.submission_format_json, '$.pageLimit') IS NOT NULL) "
+                       f"AND EXISTS (SELECT 1 FROM final_file_checks fc WHERE fc.bid_request_id = br.id) ORDER BY br.created_at DESC LIMIT 1")
+LAST_CHECK_RESULT = ("SELECT fc.status AS st, fc.result_json AS rj FROM final_file_checks fc "
+                     "WHERE fc.bid_request_id = UNHEX('{val:0:hex}') ORDER BY fc.checked_at DESC LIMIT 1")
+TECH_PDF_FILES = ("[f for f in loads(r[2][0]['rj'])['files'] "
+                  "if f.get('fileKind') == 'DOCUMENT_PDF' and f.get('documentType') == 'TECHNICAL_PROPOSAL']")
+# 회원 자기 건의 문서도 받지 못해야 한다. 남의 건이 아니라 자기 건이라야 권한 거절이 소유 검사에 가려지지 않는다
+MEMBER_DOC = (f"SELECT {uuid_of('d.id')} AS id FROM bid_documents d JOIN bid_requests br ON br.id = d.bid_request_id {QA_BIDS} "
+              f"ORDER BY d.created_at DESC LIMIT 1")
+
+P1734 = {
+    'IT-10-138': {
+        1: dict(steps=[('sql', FMT_BID), ('sql', TECH_LIMIT_IN_FACT)],
+                check="r[1][0]['pl'] is not None and int(r[1][0]['hit']) > 0"),
+        2: dict(steps=[('sql', FMT_BID), ('sql', FMT_DOCS)],
+                need='len(r[1]) > 0',
+                check="all(k in (loads(x['f']).get('sources') or {}) for x in r[1] "
+                      "for k, v in loads(x['f']).items() if k != 'sources' and v is not None and v != [])"),
+        3: dict(steps=[('sql', FMT_BID), ('sql', FMT_DOCS), ('sql', FACT_KEYS)],
+                need="len(r[1]) > 0 and any(loads(x['f']).get('sources') for x in r[1])",
+                check="all(s in [y['k'] for y in r[2]] for x in r[1] for s in (loads(x['f']).get('sources') or {}).values())"),
+    },
+    'IT-10-143': {
+        1: dict(steps=[('sql', MEMBER_DOC), ('api', USER, 'GET', '/api/bid-documents/{val:0:id}/export/docx')],
+                check="r[1]['status'] == 403 and not str(r[1]['body']).startswith('PK')"),
+        2: dict(steps=[('sql', MEMBER_DOC), ('api', USER, 'GET', '/api/bid-documents/{val:0:id}/export/pdf')],
+                check="r[1]['status'] == 403 and not str(r[1]['body']).startswith('%PDF')"),
+    },
+    'IT-10-145': {
+        2: dict(steps=[('sql', LIMITED_CHECKED_BID), ('api', ADMIN, 'GET', CHECK_API), ('sql', LAST_CHECK_RESULT)],
+                need="r[1]['status'] == 200 and r[1]['body'].get('finalCheck') is not None "
+                     "and not r[1]['body']['finalCheck']['stale'] and r[2][0]['st'] == 'DONE'",
+                check=f"len({TECH_PDF_FILES}) > 0 and all('FINAL_PAGE_LIMIT' not in (f.get('counts') or {{}}) for f in {TECH_PDF_FILES})"),
+    },
+}
+
+
 ITEMS = [
 
 dict(id='IT-10-001', flow='제안서 자동 작성', kind='정상', title='공고 유형에 맞는 성공 제안서가 있는 입찰 건의 제안서를 AI 가 작성한다',
@@ -2445,7 +2511,7 @@ dict(id='IT-10-138', flow='문서 서식', kind='정상', title='공고에 서�
             '2. 1단계 모든 문서에서 값이 있는 칸마다 sources 에 같은 칸 이름의 근거 사실 이름이 있다\n'
             '3. 2단계 1단계 sources 의 사실 이름이 모두 그 공고의 공고 사실 이름에 있다',
      judge=['서버', '서버', '서버'],
-     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='', pri='High'),
+     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='', pri='High', probe=P1734['IT-10-138']),
 
 dict(id='IT-10-139', flow='문서 서식', kind='예외', title='공고 사실에 없는 서식 값이나 허용 범위 밖 값은 그 값만 버리고 이유를 알리며 목차는 저장된다',
      pre='단위시험 환경, 공고 사실 "서식 규격" 글이 "Times New Roman 12pt, Letter (8.5x11), 1 inch margins" 인 입찰 건',
@@ -2507,7 +2573,7 @@ dict(id='IT-10-143', flow='Word 파일', kind='예외', title='회원 토큰으�
      expect='1. 1단계 응답이 403 이고 파일이 오지 않는다\n'
             '2. 2단계 응답이 403 이고 파일이 오지 않는다',
      judge=['서버', '서버'],
-     req=['BID-EDIT-003'], fc=['BID-EDIT-003'], screen='', pri='High'),
+     req=['BID-EDIT-003'], fc=['BID-EDIT-003'], screen='', pri='High', probe=P1734['IT-10-143']),
 
 dict(id='IT-10-144', flow='최종 파일 검사', kind='예외', title='쪽수 제한을 넘은 문서 PDF 는 최종 파일 검사에서 쪽수 제한을 넘은 파일로 걸리고 센 쪽수와 제한이 보이며 제출 가능이 아니다',
      pre='로컬 환경, 관리자 계정, 관리자 검토 상태의 입찰 건 1건(기술 문서 서식의 쪽수 제한이 그 문서 PDF 의 센 쪽수보다 작음)',
@@ -2530,6 +2596,6 @@ dict(id='IT-10-145', flow='최종 파일 검사', kind='정상', title='쪽수 �
             '2. 2단계 기술 문서 PDF 파일의 counts 에 FINAL_PAGE_LIMIT 이 없다\n'
             '3. 3단계 전체 쪽 수가 쪽수 제한을 넘어도 FINAL_PAGE_LIMIT 이 없다',
      judge=['가상', '서버', '단위'],
-     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium'),
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium', probe=P1734['IT-10-145']),
 
 ]

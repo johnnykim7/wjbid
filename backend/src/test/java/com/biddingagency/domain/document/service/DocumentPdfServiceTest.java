@@ -299,6 +299,51 @@ class DocumentPdfServiceTest {
                 .isEqualTo(12f);
     }
 
+    private float sizeOf(String word) throws IOException {
+        return chunks(service.export(documentId).content(), 1).stream().filter(c -> c.text().contains(word))
+                .findFirst().orElseThrow().size();
+    }
+
+    @Test
+    @DisplayName("IT-10-139 5 버린본문크기_PDF기본12pt")
+    void 버린본문크기_PDF기본12pt() throws IOException {
+        Map<String, Object> stored = new java.util.HashMap<>(Map.of("pageSize", "LETTER"));
+        stored.put("bodyFontPt", null);
+        givenVersion(stored, doc(paragraph("Body text after the size was dropped.")));
+
+        assertThat(sizeOf("Body")).isEqualTo(12f);
+    }
+
+    @Test
+    @DisplayName("IT-10-140 3 서식여백_PDF본문왼쪽여백")
+    void 서식여백_PDF본문왼쪽여백() throws IOException {
+        givenVersion(Map.of("pageSize", "LETTER", "marginsInch", margins(0.75)),
+                doc(heading(1, "1. Technical Approach"), paragraph("Body text starts at the left margin.")));
+
+        float left = (float) chunks(service.export(documentId).content(), 1).stream().filter(c -> !c.text().isBlank())
+                .mapToDouble(Chunk::x).min().orElseThrow();
+        assertThat(Math.round(left)).isEqualTo(54);
+    }
+
+    @Test
+    @DisplayName("IT-10-140 4 서식본문크기_PDF본문글자")
+    void 서식본문크기_PDF본문글자() throws IOException {
+        givenVersion(Map.of("bodyFont", "CALIBRI", "bodyFontPt", 11), doc(paragraph("Body text in the format size.")));
+
+        assertThat(sizeOf("Body")).isEqualTo(11f);
+    }
+
+    @Test
+    @DisplayName("IT-10-140 5 표글자_본문2pt작은크기와최소중큰쪽")
+    void 표글자_본문2pt작은크기와최소중큰쪽() throws IOException {
+        givenVersion(Map.of("bodyFontPt", 12, "tableFontMinPt", 9), doc(cellTable()));
+        float smallerStep = sizeOf("Kim");
+        givenVersion(Map.of("bodyFontPt", 11, "tableFontMinPt", 10), doc(cellTable()));
+        float largerMin = sizeOf("Kim");
+
+        assertThat(List.of(smallerStep, largerMin)).containsExactly(10f, 10f);
+    }
+
     @Test
     @DisplayName("TC-DOC-570 PDF_붙임원본쪽이음")
     void PDF_붙임원본쪽이음() throws IOException {

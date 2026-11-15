@@ -439,6 +439,43 @@ class FinalFileCheckServiceTest {
     }
 
     @Test
+    @DisplayName("IT-10-132 5 검사뒤다시기획으로쪽수제한바뀜_FINAL_STALE")
+    void 검사뒤다시기획으로쪽수제한바뀜_FINAL_STALE() {
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 25));
+        service.run(bid.getId(), adminId);
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 20));
+
+        assertThat(FinalFileCheckService.blockers(service.latest(bid.getId())))
+                .containsKey(FinalFileCheckService.FINAL_STALE);
+    }
+
+    @Test
+    @DisplayName("IT-10-144 3 쪽수초과_센쪽수는표지와붙임뺀수")
+    void 쪽수초과_센쪽수는표지와붙임뺀수() {
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 2,
+                SubmissionFormatService.PAGE_LIMIT_EXCLUDES, List.of("TITLE_PAGE", "CLIENT_ATTACHMENTS")));
+        pageCount = new PageCount(6, 1, 2);
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(hits(view, FinalFileCheckService.DOCUMENT_PDF).get(0))
+                .containsEntry("code", FinalFileCheckService.FINAL_PAGE_LIMIT).containsEntry("pageCount", 3);
+    }
+
+    @Test
+    @DisplayName("IT-10-145 3 전체쪽은넘어도_표지와붙임빼면제한안_안걸림")
+    void 전체쪽은넘어도_표지와붙임빼면제한안_안걸림() {
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 3,
+                SubmissionFormatService.PAGE_LIMIT_EXCLUDES, List.of("TITLE_PAGE", "CLIENT_ATTACHMENTS")));
+        pageCount = new PageCount(6, 1, 2);
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF))
+                .doesNotContainKey(FinalFileCheckService.FINAL_PAGE_LIMIT);
+    }
+
+    @Test
     @DisplayName("TC-COMP-062 제출검사_지문같고걸림없음_FINAL없음")
     void 제출검사_지문같고걸림없음_FINAL없음() throws IOException {
         givenPrice("Grounds maintenance", "1000.00");

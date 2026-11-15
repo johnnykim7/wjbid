@@ -369,6 +369,45 @@ class SubmissionCheckServiceTest {
         assertThat(check.submittable()).isFalse();
     }
 
+    private com.biddingagency.domain.review.dto.FinalFileCheckDto.View checkView(boolean stale,
+                                                                                 Map<String, Long> counts) {
+        Map<String, Object> technicalPdf = new HashMap<>();
+        technicalPdf.put("fileKind", "DOCUMENT_PDF");
+        technicalPdf.put("documentType", "TECHNICAL_PROPOSAL");
+        technicalPdf.put("counts", counts);
+        technicalPdf.put("hits", List.of());
+        return new com.biddingagency.domain.review.dto.FinalFileCheckDto.View(UUID.randomUUID(),
+                com.biddingagency.domain.review.entity.FinalCheckStatus.DONE, null, ANALYZED_AT, stale, null,
+                List.of(technicalPdf));
+    }
+
+    @Test
+    @DisplayName("IT-10-132 5 제출검사_서식바뀐검사지남_FINAL_STALE_제출불가")
+    void 제출검사_서식바뀐검사지남_FINAL_STALE_제출불가() {
+        givenAllClear();
+        given(finalFileCheckService.latest(bidRequestId)).willReturn(checkView(true, Map.of()));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(List.of(check.submittable(), check.blockers().stream().anyMatch(b ->
+                b.code().equals(com.biddingagency.domain.review.service.FinalFileCheckService.FINAL_STALE))))
+                .containsExactly(false, true);
+    }
+
+    @Test
+    @DisplayName("IT-10-144 4 제출검사_쪽수제한넘은파일_FINAL_PAGE_LIMIT_제출불가")
+    void 제출검사_쪽수제한넘은파일_FINAL_PAGE_LIMIT_제출불가() {
+        givenAllClear();
+        given(finalFileCheckService.latest(bidRequestId)).willReturn(checkView(false,
+                Map.of(com.biddingagency.domain.review.service.FinalFileCheckService.FINAL_PAGE_LIMIT, 1L)));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(List.of(check.submittable(), check.blockers().stream().anyMatch(b ->
+                b.code().equals(com.biddingagency.domain.review.service.FinalFileCheckService.FINAL_PAGE_LIMIT))))
+                .containsExactly(false, true);
+    }
+
     @Test
     @DisplayName("IT-10-134 3 제출검사_파일만들지못한검사_제출불가")
     void 제출검사_파일만들지못한검사_제출불가() {
