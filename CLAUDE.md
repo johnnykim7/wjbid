@@ -53,7 +53,7 @@ cd frontend/admin-console && npm install && npm run dev     # 관리자 콘솔 (
 - **인증**: `X-API-Key` 머리글. 값은 서버 .env 의 `AIMBASE_API_KEY` 에만 있다(CR-197)
 - **MCP 전송**: HTTP POST (`/mcp`) + SSE (`/mcp/sse` + `/mcp/message`)
 - **핵심 흐름**: FSM 상태 전이 → AIWorkflowService → LLMPlatformClient → Aimbase 워크플로우 → Aimbase가 MCP 콜백으로 데이터 저장
-- **문서 출력(Word/PDF)**: Aimbase에서 처리. 이 플랫폼은 검수용 PDF export만 보유
+- **문서 출력(Word/PDF)**: 이 앱 BE 가 문서 서식대로 그린다(iText PDF, POI Word, CR-173 4회차). Aimbase 의 문서 그리기 도구는 부르지 않는다
 - **RAG**: MVP 미사용. 향후 Aimbase Knowledge Source로 확장 가능
 
 ### 프론트엔드 (customer-portal + admin-console)
