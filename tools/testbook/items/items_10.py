@@ -827,12 +827,16 @@ dict(id='IT-10-027', flow='문서 잠금', kind='예외', title='관리자가 �
      judge=['서버', '서버'],
      req=['BID-EDIT-002'], fc=['BID-EDIT-002'], screen='', pri='High'),
 
-dict(id='IT-10-028', flow='PDF 내보내기', kind='정상', title='문서를 PDF 로 내려받는다',
-     pre='관리자 계정, 제목과 목록이 들어 있는 DRAFT 문서 1건',
+dict(id='IT-10-028', flow='PDF 내보내기', kind='정상', title='문서를 PDF 로 내려받으면 기본 문서 서식의 Letter 용지에 표와 쪽 번호가 살아 있다',
+     pre='관리자 계정, 제목, 목록, 표가 들어 있는 DRAFT 문서 1건(문서 서식이 비어 있음)',
      steps='1. 관리자 화면 입찰 상세 관리에서 그 문서의 문서 편집으로 들어간다\n2. [PDF] 를 누른다\n3. 내려받은 파일을 연다',
      expect='1. 확장자가 pdf 인 파일 하나가 내려받아진다\n'
-            '2. PDF 에 에디터의 현재 본문과 같은 글이 제목, 목록 서식대로 들어 있다',
-     judge=['가상', '합동'],
+            '2. PDF 에 에디터의 현재 본문과 같은 글이 제목, 목록 서식대로 들어 있다\n'
+            '3. PDF 의 모든 쪽이 Letter(8.5 x 11인치) 크기다\n'
+            '4. 에디터의 표가 PDF 에서 같은 줄 수와 칸 수의 테두리 있는 표로 나온다\n'
+            '5. PDF 표의 머리 줄이 회색 바탕에 굵은 글자다\n'
+            '6. 쪽마다 바닥 가운데에 "Page N of M" 이 있고 M 이 PDF 의 전체 쪽 수다',
+     judge=['가상', '합동', '합동', '합동', '합동', '합동'],
      req=['BID-EDIT-003'], fc=['BID-EDIT-003'], screen='관리자 /bid-requests/{id}/documents/{docId}', pri='Medium'),
 
 dict(id='IT-10-029', flow='문서 버전', kind='정상', title='버전 이력과 이전 버전 본문을 본다',
@@ -2358,17 +2362,19 @@ dict(id='IT-10-131', flow='최종 파일 검사', kind='정상', title='최종 �
      judge=['가상', '가상', '가상', '가상', '가상', '가상', '서버', '합동'],
      req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-131']),
 
-dict(id='IT-10-132', flow='최종 파일 검사', kind='예외', title='검사 뒤 문서 판이 바뀌면 다시 검사해야 한다고 보이고 제출 가능이 아니며 다시 돌리면 사라진다',
+dict(id='IT-10-132', flow='최종 파일 검사', kind='예외', title='검사 뒤 문서 판이나 문서 서식이 바뀌면 다시 검사해야 한다고 보이고 제출 가능이 아니며 다시 돌리면 사라진다',
      pre='관리자 계정, IT-10-131 의 검사가 끝난 건',
      steps='1. 관리자 /documents/{문서 id}/edit 에서 본문 문단 하나 끝에 글을 더하고 [저장] 을 누른다\n'
            '2. 관리자 /bid-requests/{id} 를 새로고침한다\n'
            '3. GET /admin/bid-requests/{id}/submission-check 를 부른다\n'
-           '4. [최종 파일 검사] 를 다시 누르고 끝날 때까지 기다린다',
+           '4. [최종 파일 검사] 를 다시 누르고 끝날 때까지 기다린다\n'
+           '5. 목차 설계를 다시 돌려 기술 문서 서식의 쪽수 제한이 바뀐 뒤 GET /admin/bid-requests/{id}/submission-check 를 부른다',
      expect='1. 2단계 마지막 검사 시각 옆에 "다시 검사해야 합니다" 가 보인다\n'
             '2. 2단계 판정 머리 막는 이유에 "최종 파일 검사를 다시 할 것" 이 있다\n'
             '3. 3단계 submittable 이 false 이고 blockers 에 FINAL_STALE 이 있다\n'
-            '4. 4단계 "다시 검사해야 합니다" 가 보이지 않는다',
-     judge=['가상', '가상', '서버', '가상'],
+            '4. 4단계 "다시 검사해야 합니다" 가 보이지 않는다\n'
+            '5. 5단계 submittable 이 false 이고 blockers 에 FINAL_STALE 이 있다',
+     judge=['가상', '가상', '서버', '가상', '단위'],
      req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-132']),
 
 dict(id='IT-10-133', flow='최종 파일 검사', kind='예외', title='관리자 검토나 확정이 아닌 건은 최종 파일 검사가 막히고 기록이 남지 않는다',
@@ -2428,5 +2434,102 @@ dict(id='IT-10-137', flow='절 다시 쓰기', kind='정상', title='절 검증 
             '2. 3단계 본문에 1단계 문장이 그대로 남아 있지 않다',
      judge=['서버', '합동'],
      req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='Medium', probe=P174['IT-10-137']),
+
+# CR-173 4회차 문서 서식(BIZ-152), 서식대로 그리기와 Word 파일(BIZ-153), 쪽수 제한 검사(BIZ-148). 서식 값을 고르는 일은
+# 목차 설계 AI 가 하고 PDF 의 쪽 크기, 글꼴, 여백은 조회 실행기가 읽지 못해 사람이 보는 것은 합동, 수치는 단위로 본다
+dict(id='IT-10-138', flow='문서 서식', kind='정상', title='공고에 서식 지시가 있으면 목차 설계가 문서마다 서식 값을 근거 사실 이름과 함께 남긴다',
+     pre='관리자 계정, 공고 사실에 쪽수 제한과 글자 크기 지시가 있는 공고의 시험 고객 입찰 건 1건, 목차 설계가 끝나 확정 대기이거나 그 뒤 단계',
+     steps='1. 그 건의 문서마다 bid_documents.submission_format_json 을 조회한다\n'
+           '2. 그 공고의 notices.extracted_facts_json 에서 1단계 sources 의 사실 이름을 찾는다',
+     expect='1. 1단계 기술 문서의 pageLimit 이 비어 있지 않고 그 숫자가 sources.pageLimit 이름의 공고 사실 글에 있다\n'
+            '2. 1단계 모든 문서에서 값이 있는 칸마다 sources 에 같은 칸 이름의 근거 사실 이름이 있다\n'
+            '3. 2단계 1단계 sources 의 사실 이름이 모두 그 공고의 공고 사실 이름에 있다',
+     judge=['서버', '서버', '서버'],
+     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='', pri='High'),
+
+dict(id='IT-10-139', flow='문서 서식', kind='예외', title='공고 사실에 없는 서식 값이나 허용 범위 밖 값은 그 값만 버리고 이유를 알리며 목차는 저장된다',
+     pre='단위시험 환경, 공고 사실 "서식 규격" 글이 "Times New Roman 12pt, Letter (8.5x11), 1 inch margins" 인 입찰 건',
+     steps='1. 목차 저장 도구에 장 하나 절 둘과 bodyFontPt 11, sources.bodyFontPt "서식 규격" 을 실어 부른다\n'
+           '2. 사실 글을 "6pt" 로 바꾼 건에 목차 저장 도구를 bodyFontPt 6, sources.bodyFontPt "서식 규격" 으로 부른다\n'
+           '3. 목차 저장 도구에 submissionFormat 을 객체가 아닌 JSON 글로 실어 부른다\n'
+           '4. 1단계 문서를 PDF 로 그린다',
+     expect='1. 1단계 응답 formatErrors 에 칸 bodyFontPt, 값 11, 이유 NOT_IN_FACT 한 줄이 있다\n'
+            '2. 1단계 장 하나 절 둘이 저장된다\n'
+            '3. 2단계 응답 formatErrors 의 이유가 OUT_OF_RANGE 이고 저장된 bodyFontPt 가 비어 있다\n'
+            '4. 3단계 응답 formatErrors 가 비어 있고 JSON 글의 값이 저장된다\n'
+            '5. 4단계 PDF 본문 글자 크기가 기본값 12pt 다',
+     judge=['단위', '단위', '단위', '단위', '단위'],
+     req=['BID-DOC-001'], fc=['BID-DOC-001', 'BID-EDIT-003'], screen='', pri='Medium'),
+
+dict(id='IT-10-140', flow='문서 서식', kind='정상', title='문서 서식이 있는 문서의 PDF 는 그 서식의 용지, 여백, 글꼴, 글자 크기로 나온다',
+     pre='관리자 계정, IT-10-138 의 건(기술 문서 서식에 용지, 여백, 본문 글꼴, 본문 크기, 표 글자 최소 크기가 있음)',
+     steps='1. 기술 문서의 서식 값을 적어 둔다\n'
+           '2. 관리자 /documents/{기술 문서 id}/edit 에서 [PDF] 를 눌러 받은 파일을 연다\n'
+           '3. PDF 보기 프로그램의 문서 속성에서 쪽 크기와 글꼴 목록을 본다',
+     expect='1. 3단계 쪽 크기가 1단계 용지 크기(LETTER 면 8.5 x 11인치, A4 면 210 x 297mm)다\n'
+            '2. 3단계 글꼴 목록에 1단계 글꼴과 글자 폭이 같은 글꼴(Calibri 면 Carlito, Arial 이면 Liberation Sans, Times New Roman 이면 Liberation Serif)이 있다\n'
+            '3. 2단계 PDF 의 본문 왼쪽 여백이 1단계 왼쪽 여백 값이다\n'
+            '4. 2단계 PDF 의 본문 글자 크기가 1단계 본문 크기다\n'
+            '5. 2단계 PDF 의 표 글자 크기가 본문 크기보다 2pt 작은 크기와 1단계 표 글자 최소 크기 가운데 큰 쪽이다',
+     judge=['합동', '합동', '단위', '단위', '단위'],
+     req=['BID-EDIT-003'], fc=['BID-EDIT-003'], screen='관리자 /documents/{id}/edit', pri='High'),
+
+dict(id='IT-10-141', flow='Word 파일', kind='정상', title='[Word] 로 받은 파일은 PDF 와 같은 판의 글을 같은 서식으로 담고 붙임 자리에 파일 이름과 쪽 한 줄이 있다',
+     pre='관리자 계정, IT-10-138 의 기술 문서(문서 서식이 있고 증빙 붙임이 든 절 하나 이상)',
+     steps='1. 관리자 /documents/{기술 문서 id}/edit 를 연다\n'
+           '2. [Word] 를 누른다\n'
+           '3. 받은 파일을 Word 로 연다\n'
+           '4. 같은 화면에서 [PDF] 를 눌러 받은 파일을 연다',
+     expect='1. 1단계 [PDF] 단추 바로 오른쪽에 [Word] 단추가 있다\n'
+            '2. 2단계 이름이 "<문서 종류>_v<판 번호>.docx" 인 파일 하나가 내려받아진다\n'
+            '3. 3단계 Word 의 용지 크기가 그 문서 서식의 용지다\n'
+            '4. 3단계 Word 의 네 여백이 그 문서 서식의 여백 값이다\n'
+            '5. 3단계 본문 글자의 글꼴 상자가 그 문서 서식의 글꼴 이름과 본문 크기(예: Calibri, 11)다\n'
+            '6. 3단계 에디터의 표가 Word 에서 칸을 눌러 글을 고칠 수 있는 표로 들어 있다\n'
+            '7. 3단계 붙임 자리마다 "Attachment: <파일 이름> (page n)" 이나 "(pages n-m)" 한 줄이 있고 고객 서류의 원본 쪽 그림은 없다\n'
+            '8. 3단계 Word 의 장 제목과 절 제목이 4단계 PDF 의 장 제목, 절 제목과 같은 차례로 같다',
+     judge=['가상', '가상', '합동', '합동', '합동', '합동', '합동', '합동'],
+     req=['BID-EDIT-003'], fc=['BID-EDIT-003'], screen='관리자 /documents/{id}/edit', pri='High'),
+
+dict(id='IT-10-142', flow='Word 파일', kind='예외', title='붙일 서류 파일이 없으면 Word 파일도 받아지지 않고 편집 화면에 빠진 서류와 쪽이 줄마다 보인다',
+     pre='로컬 환경, 관리자 계정, IT-10-119 의 기술 문서(붙임 PDF 고객 서류 파일을 저장소에서 치움)',
+     steps='1. 관리자 /documents/{문서 id}/edit 에서 [Word] 를 누른다',
+     expect='1. 파일이 받아지지 않는다\n'
+            '2. 편집 화면 오류 상자 첫 줄이 "붙일 고객 서류의 파일이나 쪽을 찾지 못했습니다" 이다\n'
+            '3. 같은 상자 다음 줄이 "<PDF 파일 이름> 2~3쪽: 서류 파일을 찾지 못했습니다" 이다',
+     judge=['가상', '가상', '가상'],
+     req=['BID-EDIT-003'], fc=['BID-EDIT-003'], screen='관리자 /documents/{id}/edit', pri='Medium'),
+
+dict(id='IT-10-143', flow='Word 파일', kind='예외', title='회원 토큰으로는 문서 Word 파일과 PDF 를 받을 수 없다',
+     pre='회원 계정 로그인 토큰, 시험 고객 입찰 건의 문서 1건',
+     steps='1. 회원 토큰으로 GET /api/bid-documents/{id}/export/docx 를 부른다\n'
+           '2. 회원 토큰으로 GET /api/bid-documents/{id}/export/pdf 를 부른다',
+     expect='1. 1단계 응답이 403 이고 파일이 오지 않는다\n'
+            '2. 2단계 응답이 403 이고 파일이 오지 않는다',
+     judge=['서버', '서버'],
+     req=['BID-EDIT-003'], fc=['BID-EDIT-003'], screen='', pri='High'),
+
+dict(id='IT-10-144', flow='최종 파일 검사', kind='예외', title='쪽수 제한을 넘은 문서 PDF 는 최종 파일 검사에서 쪽수 제한을 넘은 파일로 걸리고 센 쪽수와 제한이 보이며 제출 가능이 아니다',
+     pre='로컬 환경, 관리자 계정, 관리자 검토 상태의 입찰 건 1건(기술 문서 서식의 쪽수 제한이 그 문서 PDF 의 센 쪽수보다 작음)',
+     steps='1. 관리자 /bid-requests/{id} 의 제출 검사 영역에서 [최종 파일 검사] 를 누르고 끝날 때까지 기다린다\n'
+           '2. 기술 문서 PDF 줄의 [펼치기] 를 누른다\n'
+           '3. GET /admin/bid-requests/{id}/submission-check 를 부른다',
+     expect='1. 1단계 판정 머리 막는 이유에 "쪽수 제한을 넘은 파일" 이 있다\n'
+            '2. 2단계 펼친 줄에 "쪽수 제한을 넘은 파일" 과 "<센 쪽수>쪽 / 제한 <쪽수 제한>쪽" 이 있다\n'
+            '3. 2단계 센 쪽수가 PDF 전체 쪽 수에서 문서 서식의 쪽수에서 빼는 것(서버가 그린 표지, 고객 서류 붙임)에 적힌 쪽을 뺀 수다\n'
+            '4. 3단계 submittable 이 false 이고 blockers 에 FINAL_PAGE_LIMIT 이 있다',
+     judge=['가상', '가상', '단위', '단위'],
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High'),
+
+dict(id='IT-10-145', flow='최종 파일 검사', kind='정상', title='쪽수 제한 안의 문서는 쪽수 제한으로 걸리지 않고 빼는 것에 적힌 표지와 붙임 쪽은 세지 않는다',
+     pre='관리자 계정, IT-10-138 의 건이 관리자 검토 상태(기술 문서 서식에 쪽수 제한이 있고 기술 문서 PDF 쪽 수가 그 제한 이하)',
+     steps='1. 관리자 /bid-requests/{id} 에서 [최종 파일 검사] 를 누르고 끝날 때까지 기다린다\n'
+           '2. 그 건의 마지막 final_file_checks 줄의 result_json 을 조회한다\n'
+           '3. 표지 1쪽, 본문이 쪽수 제한과 같은 쪽 수, 붙임 2쪽이고 빼는 것에 표지와 붙임이 적힌 문서로 최종 파일 검사를 돌린다',
+     expect='1. 1단계 판정 머리 막는 이유에 "쪽수 제한을 넘은 파일" 이 없다\n'
+            '2. 2단계 기술 문서 PDF 파일의 counts 에 FINAL_PAGE_LIMIT 이 없다\n'
+            '3. 3단계 전체 쪽 수가 쪽수 제한을 넘어도 FINAL_PAGE_LIMIT 이 없다',
+     judge=['가상', '서버', '단위'],
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium'),
 
 ]
