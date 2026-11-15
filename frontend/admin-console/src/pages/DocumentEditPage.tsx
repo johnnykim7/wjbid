@@ -6,6 +6,7 @@ import StarterKit from '@tiptap/starter-kit'
 import Underline from '@tiptap/extension-underline'
 import TextAlign from '@tiptap/extension-text-align'
 import Placeholder from '@tiptap/extension-placeholder'
+import { TableKit } from '@tiptap/extension-table'
 import { EvidencePages } from '../components/evidencePagesNode'
 import {
   Bold,
@@ -122,6 +123,8 @@ export default function DocumentEditPage() {
       Underline,
       TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Placeholder.configure({ placeholder: 'Start writing...' }),
+      // 문서 작성이 만든 판에는 표가 들어 있다. 편집기가 표를 모르면 내용 전체를 오류 없이 빈 문서로 바꾸고 저장 때 빈 판이 생긴다
+      TableKit,
       EvidencePages,
     ],
     editorProps: {
