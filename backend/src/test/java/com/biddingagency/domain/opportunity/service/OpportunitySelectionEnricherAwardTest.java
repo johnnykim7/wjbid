@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,7 @@ class OpportunitySelectionEnricherAwardTest {
     @Mock private NaicsTopLevelKoMapper naicsMapper;
     @Mock private SAMGovApiClient samGovApiClient;
     @Mock private OpportunityTranslationService translationService;
+    @Mock private SamCollectionPolicy collectionPolicy;
 
     @InjectMocks
     private OpportunitySelectionEnricher enricher;
@@ -64,6 +66,20 @@ class OpportunitySelectionEnricherAwardTest {
         assertThat(o).extracting(Opportunity::getAwardeeName, Opportunity::getAwardeeUei,
                         Opportunity::getAwardAmountUsd, Opportunity::getAwardAmount)
                 .containsExactly("ABC CO", "U1", new BigDecimal("443466.20"), "$443,466.20");
+    }
+
+    @Test
+    @DisplayName("TC-OPP-049 낙찰업체_자리표시값_업체이름비우고원본보존")
+    void 낙찰업체_자리표시값_업체이름비우고원본보존() {
+        Opportunity o = stored(null, null, null, null);
+        given(collectionPolicy.awardeePlaceholderNames()).willReturn(List.of("See Description"));
+        Map<String, Object> award = Map.of("awardee", Map.of("name", "See Description"), "amount", "26200000.00");
+
+        enricher.applyAward(o.getId(), award);
+
+        assertThat(o).extracting(Opportunity::getAwardeeName, Opportunity::getAwardAmountUsd)
+                .containsExactly(null, new BigDecimal("26200000.00"));
+        assertThat(o.getRawJson()).containsEntry("award", award);
     }
 
     @Test

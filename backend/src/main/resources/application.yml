@@ -160,23 +160,6 @@ app:
     # 스케줄 수집 on/off (SAM 일일 쿼터 보호). 환경변수 SAM_SCHEDULER_ENABLED로 제어. 수동 트리거는 영향 없음.
     scheduler:
       enabled: ${SAM_SCHEDULER_ENABLED:true}
-    keywords:
-      main:
-        - "411th csb"
-      korea:
-        - "korea"
-      usfk-locations:
-        - "Camp Casey"
-        - "Osan AB"
-        - "Osan Air Base"
-        - "Kunsan AB"
-        - "Kunsan Air Base"
-        - "Camp Humphreys"
-        - "Humphreys"
-        - "Camp Henry"
-        - "USAG Daegu"
-        - "Camp Walker"
-        - "Camp Carroll"
 
   # Aimbase Configuration (CR-002: LLM Platform → Aimbase 전환)
   # 서버 이전: 14.63.25.49 → 59.8.160.12 (2026-05-28)

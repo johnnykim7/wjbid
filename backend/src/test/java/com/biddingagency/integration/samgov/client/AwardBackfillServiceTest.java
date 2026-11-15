@@ -1,6 +1,7 @@
 package com.biddingagency.integration.samgov.client;
 
 import com.biddingagency.domain.opportunity.service.OpportunityService.UpsertResult;
+import com.biddingagency.domain.opportunity.service.SamCollectionPolicy;
 import com.biddingagency.integration.samgov.client.AwardBackfillService.BackfillResult;
 import com.biddingagency.integration.samgov.client.OpportunityCollectorService.IngestOutcome;
 import com.biddingagency.integration.samgov.dto.SAMOpportunityResponse;
@@ -41,6 +42,7 @@ class AwardBackfillServiceTest {
 
     @Mock private SAMGovApiClient samGovApiClient;
     @Mock private OpportunityCollectorService collectorService;
+    @Mock private SamCollectionPolicy collectionPolicy;
 
     @InjectMocks
     private AwardBackfillService service;

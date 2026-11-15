@@ -2,6 +2,7 @@ package com.biddingagency.integration.samgov.client;
 
 import com.biddingagency.domain.opportunity.service.AwardInfo;
 import com.biddingagency.domain.opportunity.service.OpportunityService;
+import com.biddingagency.domain.opportunity.service.SamCollectionPolicy;
 import com.biddingagency.integration.samgov.dto.SAMOpportunityResponse;
 import com.biddingagency.integration.samgov.scheduler.OpportunityCollectionScheduler;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -27,11 +29,10 @@ public class AwardBackfillService {
 
     /** SAM 검색의 공고 유형 값 중 낙찰 공지 */
     private static final String PTYPE_AWARD = "a";
-    /** SAM 검색 한 번의 최대 건수 */
-    private static final int PAGE_LIMIT = 1000;
 
     private final SAMGovApiClient samGovApiClient;
     private final OpportunityCollectorService collectorService;
+    private final SamCollectionPolicy collectionPolicy;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     public BackfillResult backfill(LocalDate postedFrom, LocalDate postedTo) {
@@ -53,37 +54,33 @@ public class AwardBackfillService {
     }
 
     private void fetchKeyword(String keyword, LocalDate postedFrom, LocalDate postedTo, Counter c) {
-        int offset = 0;
-        while (true) {
-            SAMOpportunityResponse response;
+        List<String> placeholderNames = collectionPolicy.awardeePlaceholderNames();
+        try {
+            c.samCalls += SamPaging.forEachPage(samGovApiClient, keyword, postedFrom, postedTo, PTYPE_AWARD,
+                    page -> ingestPage(page, keyword, placeholderNames, c));
+        } catch (RuntimeException e) {
+            log.warn("[CR-136] SAM 검색 실패 keyword={}: {}", keyword, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "SAM 검색 실패: " + e.getMessage());
+        }
+    }
+
+    private void ingestPage(List<SAMOpportunityResponse.OpportunityData> page, String keyword,
+                            List<String> placeholderNames, Counter c) {
+        for (SAMOpportunityResponse.OpportunityData data : page) {
+            if (!AwardInfo.isAwardNotice(data.getType())) continue; // ptype 이 무시돼도 낙찰 공지만 다룬다
+            if (!collectorService.organizationMatches(data, keyword)) continue;
+            c.fetched++;
+            if (AwardInfo.from(data.getAward(), placeholderNames).awardeeName() == null) c.withoutAwardee++;
             try {
-                c.samCalls++;
-                response = samGovApiClient.searchOpportunities(keyword, postedFrom, postedTo, PAGE_LIMIT, offset, PTYPE_AWARD);
-            } catch (RuntimeException e) {
-                log.warn("[CR-136] SAM 검색 실패 keyword={}, offset={}: {}", keyword, offset, e.getMessage());
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "SAM 검색 실패: " + e.getMessage());
-            }
-            var page = response.getOpportunitiesData();
-            if (page == null || page.isEmpty()) return;
-            for (SAMOpportunityResponse.OpportunityData data : page) {
-                if (!AwardInfo.isAwardNotice(data.getType())) continue; // ptype 이 무시돼도 낙찰 공지만 다룬다
-                if (!collectorService.organizationMatches(data, keyword)) continue;
-                c.fetched++;
-                if (AwardInfo.from(data.getAward()).awardeeName() == null) c.withoutAwardee++;
-                try {
-                    OpportunityCollectorService.IngestOutcome outcome = collectorService.ingest(data);
-                    if (outcome.result() == OpportunityService.UpsertResult.NEW) {
-                        c.created++;
-                    } else if (outcome.awardChanged()) {
-                        c.filled++;
-                    }
-                } catch (Exception e) {
-                    log.error("[CR-136] 낙찰 공지 넣기 실패 noticeId={}", data.getNoticeId(), e);
+                OpportunityCollectorService.IngestOutcome outcome = collectorService.ingest(data);
+                if (outcome.result() == OpportunityService.UpsertResult.NEW) {
+                    c.created++;
+                } else if (outcome.awardChanged()) {
+                    c.filled++;
                 }
+            } catch (Exception e) {
+                log.error("[CR-136] 낙찰 공지 넣기 실패 noticeId={}", data.getNoticeId(), e);
             }
-            int total = response.getTotalRecords() != null ? response.getTotalRecords() : 0;
-            offset += page.size();
-            if (page.size() < PAGE_LIMIT || offset >= total) return;
         }
     }
 

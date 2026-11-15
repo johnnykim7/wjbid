@@ -4,6 +4,7 @@ import com.biddingagency.domain.opportunity.entity.Opportunity;
 import com.biddingagency.domain.opportunity.service.IndustryClassifier;
 import com.biddingagency.domain.opportunity.service.OpportunityService;
 import com.biddingagency.domain.opportunity.service.OpportunityTranslationService;
+import com.biddingagency.domain.opportunity.service.SamCollectionPolicy;
 import com.biddingagency.domain.rfp.entity.IndustryType;
 import com.biddingagency.integration.samgov.dto.SAMOpportunityResponse;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Opportunity Collector Service
@@ -43,6 +45,7 @@ public class OpportunityCollectorService {
     private final IndustryClassifier industryClassifier;
     private final OpportunityTranslationService translationService;
     private final com.biddingagency.domain.opportunity.service.OpportunitySelectionEnricher selectionEnricher;
+    private final SamCollectionPolicy collectionPolicy;
 
     /**
      * Determine start date for incremental sync:
@@ -77,72 +80,70 @@ public class OpportunityCollectorService {
         LocalDate postedFrom = determineStartDate(fallbackDaysBack);
         LocalDate postedTo = LocalDate.now();
 
-        int created = 0;
-        int targetCreated = 0;
-        int changed = 0;
-        int unchanged = 0;
-        int duplicate = 0;
-        int errors = 0;
-        int offset = 0;
-        int limit = 1000;
-
+        Tally tally = new Tally();
         try {
-            boolean hasMore = true;
-
-            while (hasMore) {
-                SAMOpportunityResponse response = samGovApiClient.searchOpportunities(
-                        keyword, postedFrom, postedTo, limit, offset);
-
-                if (response.getOpportunitiesData() == null ||
-                        response.getOpportunitiesData().isEmpty()) {
-                    hasMore = false;
-                    break;
-                }
-
-                for (SAMOpportunityResponse.OpportunityData data : response.getOpportunitiesData()) {
-                    try {
-                        // CR-026: SAM phrase 검색을 우회해 들어온 무관 공고 차단.
-                        // 키워드 토큰 전부가 organization_name(fullParentPathName)에 포함되지 않으면 skip.
-                        if (!organizationMatches(data, keyword)) {
-                            continue;
-                        }
-                        IngestOutcome result = ingest(data);
-                        switch (result.result()) {
-                            case NEW -> {
-                                created++;
-                                // CR-015: IndustryClassifier 매칭(시설관리 타깃) 신규만 별도 집계.
-                                // q=korea 전문검색이 끌어오는 무관 부품조달(미분류)은 메일 카운트에서 제외.
-                                if (result.industryType() != null) {
-                                    targetCreated++;
-                                }
-                            }
-                            case CHANGED -> changed++;   // CR-009: 기존이지만 contentHash 변경
-                            case UNCHANGED -> unchanged++; // CR-009: 변동 없음
-                            case DUPLICATE -> duplicate++; // CR-042: 동일 content_hash 재게시 차단
-                        }
-                    } catch (Exception e) {
-                        log.error("Error processing opportunity: {}", data.getNoticeId(), e);
-                        errors++;
-                    }
-                }
-
-                // Check if there are more records
-                if (response.getOpportunitiesData().size() < limit) {
-                    hasMore = false;
-                } else {
-                    offset += limit;
-                }
-            }
-
+            // CR-026: SAM 이 발주처 조건을 넘어 보낸 무관 공고는 발주처 낱말로 한 번 더 거른다
+            SamPaging.forEachPage(samGovApiClient, keyword, postedFrom, postedTo, null,
+                    page -> ingestAll(page, data -> organizationMatches(data, keyword), tally));
         } catch (Exception e) {
             log.error("Error during collection for keyword: {}", keyword, e);
-            errors++;
+            tally.errors++;
         }
 
-        log.info("Collection completed for keyword '{}': {} new ({} target), {} changed, {} unchanged, {} duplicate, {} errors",
-                keyword, created, targetCreated, changed, unchanged, duplicate, errors);
+        CollectionResult result = tally.result();
+        log.info("Collection completed for keyword '{}': {}", keyword, result);
+        return result;
+    }
 
-        return new CollectionResult(created, targetCreated, changed, unchanged, duplicate, errors);
+    /**
+     * 한국 수행 찾기 (BIZ-150). SAM 검색은 나라로 거르지 못해 게시일 창의 공고 전부를 쪽마다 받고,
+     * 수행 장소가 한국인 것만(BIZ-149) 411TH CSB 공고와 같은 경로로 넣는다.
+     * 한 쪽이라도 받지 못하면 오류로 세고 멈춘다. 그 앞 쪽에서 거른 공고는 이미 넣은 뒤다.
+     */
+    public CollectionResult collectKoreaPerformed(LocalDate postedFrom, LocalDate postedTo) {
+        log.info("Starting Korea place-of-performance scan: postedFrom={}, postedTo={}", postedFrom, postedTo);
+        KoreaPlaceMatcher matcher = KoreaPlaceMatcher.of(collectionPolicy.koreaPlaceTerms());
+
+        Tally tally = new Tally();
+        try {
+            int calls = SamPaging.forEachPage(samGovApiClient, null, postedFrom, postedTo, null,
+                    page -> ingestAll(page, data -> matcher.matches(data.getPlaceOfPerformance()), tally));
+            log.info("Korea scan SAM calls: {}", calls);
+        } catch (Exception e) {
+            log.error("Error during Korea place-of-performance scan {} ~ {}", postedFrom, postedTo, e);
+            tally.errors++;
+        }
+
+        CollectionResult result = tally.result();
+        log.info("Korea scan completed: {}", result);
+        return result;
+    }
+
+    private void ingestAll(List<SAMOpportunityResponse.OpportunityData> page,
+                           Predicate<SAMOpportunityResponse.OpportunityData> target, Tally tally) {
+        for (SAMOpportunityResponse.OpportunityData data : page) {
+            try {
+                if (!target.test(data)) {
+                    continue;
+                }
+                IngestOutcome result = ingest(data);
+                switch (result.result()) {
+                    case NEW -> {
+                        tally.created++;
+                        // CR-015: 메일의 신규 건수는 시설관리로 분류된 공고만 센다
+                        if (result.industryType() != null) {
+                            tally.targetCreated++;
+                        }
+                    }
+                    case CHANGED -> tally.changed++;
+                    case UNCHANGED -> tally.unchanged++;
+                    case DUPLICATE -> tally.duplicate++; // CR-042: 동일 content_hash 재게시 차단
+                }
+            } catch (Exception e) {
+                log.error("Error processing opportunity: {}", data.getNoticeId(), e);
+                tally.errors++;
+            }
+        }
     }
 
     /**
@@ -340,6 +341,19 @@ public class OpportunityCollectorService {
      * duplicate = 동일 content_hash 재게시 차단(CR-042).
      */
     public record CollectionResult(int collected, int targetNew, int changed, int unchanged, int duplicate, int errors) {
+    }
+
+    private static final class Tally {
+        int created;
+        int targetCreated;
+        int changed;
+        int unchanged;
+        int duplicate;
+        int errors;
+
+        CollectionResult result() {
+            return new CollectionResult(created, targetCreated, changed, unchanged, duplicate, errors);
+        }
     }
 
     /** ingest 결과: upsert 결과, 분류된 사업유형(미분류 시 null), 낙찰 정보로 저장값이 바뀌었는지(CR-136). */

@@ -48,6 +48,7 @@ public class OpportunitySelectionEnricher {
     private final NaicsTopLevelKoMapper naicsMapper;
     private final SAMGovApiClient samGovApiClient;
     private final OpportunityTranslationService translationService;
+    private final SamCollectionPolicy collectionPolicy;
 
     /**
      * 수집 동기 단계 — 코드 매핑·단순 추출만 한 트랜잭션에 반영.
@@ -77,7 +78,7 @@ public class OpportunitySelectionEnricher {
         if (award == null) return false;
         Opportunity opp = opportunityRepository.findById(opportunityId).orElse(null);
         if (opp == null) return false;
-        AwardInfo info = AwardInfo.from(award);
+        AwardInfo info = AwardInfo.from(award, collectionPolicy.awardeePlaceholderNames());
         return opp.applyAward(info.awardeeName(), info.awardeeUei(), info.amountUsd(),
                 info.amountUsd() != null ? String.format("$%,.2f", info.amountUsd()) : null, award);
     }

@@ -32,6 +32,7 @@ class OpportunitySelectionEnricherPlaceTest {
     @Mock private NaicsTopLevelKoMapper naicsMapper;
     @Mock private SAMGovApiClient samGovApiClient;
     @Mock private OpportunityTranslationService translationService;
+    @Mock private SamCollectionPolicy collectionPolicy;
 
     @InjectMocks
     private OpportunitySelectionEnricher enricher;

@@ -4,6 +4,7 @@ import com.biddingagency.domain.collection.entity.CollectorRun;
 import com.biddingagency.domain.collection.repository.CollectorRunRepository;
 import com.biddingagency.domain.event.CollectionFailedEvent;
 import com.biddingagency.domain.event.OpportunitiesCollectedEvent;
+import com.biddingagency.domain.opportunity.service.SamCollectionPolicy;
 import com.biddingagency.domain.samkey.service.SamKeyProvider;
 import com.biddingagency.integration.samgov.client.OpportunityCollectorService;
 import com.biddingagency.integration.samgov.quota.SamApiCallLogRepository;
@@ -19,6 +20,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Opportunity Collection Scheduler
@@ -36,6 +38,7 @@ public class OpportunityCollectionScheduler {
     private final SamApiCallLogRepository samApiCallLogRepository;
     private final CollectorRunRepository collectorRunRepository;
     private final SamKeyProvider samKeyProvider;
+    private final SamCollectionPolicy collectionPolicy;
     private final Clock clock;
 
     private static final String TRIGGER_SCHEDULED = "SCHEDULED";
@@ -51,6 +54,13 @@ public class OpportunityCollectionScheduler {
     // SAM의 fullParentPathName은 '411TH CSB' 대문자가 정본. phrase 검색 + organization 후필터 양쪽에 동일 토큰 사용.
     public static final List<String> MAIN_KEYWORDS = List.of("411TH CSB");
 
+    /** 수집 회차 검색어에 적는 한국 수행 찾기 이름 (BID-OPP-013). 다음 회차의 창을 이 이름으로 찾는다 */
+    public static final String KOREA_SCAN_KEYWORD = "KOR";
+
+    /** 수집 회차와 실패 알림에 적는 검색어. "411TH CSB,KOR" */
+    static final String RUN_KEYWORD =
+            String.join(",", Stream.concat(MAIN_KEYWORDS.stream(), Stream.of(KOREA_SCAN_KEYWORD)).toList());
+
     /**
      * Scheduled collection - runs at 06:00, 12:00, 18:00, 23:00 KST
      * Cron: "0 0 6,12,18,23 * * *"
@@ -64,48 +74,54 @@ public class OpportunityCollectionScheduler {
         log.info("====== Starting scheduled opportunity collection at {} ======",
                 LocalDateTime.now());
         if (failIfKeyMissing(TRIGGER_SCHEDULED)) {
-            eventPublisher.publishEvent(CollectionFailedEvent.keyMissing(String.join(",", MAIN_KEYWORDS)));
+            eventPublisher.publishEvent(CollectionFailedEvent.keyMissing(RUN_KEYWORD));
             return;
         }
 
-        int totalCollected = 0;
-        int totalTargetNew = 0;
-        int totalChanged = 0;
-        int totalUnchanged = 0;
-        int totalDuplicate = 0;
-        int totalErrors = 0;
-
-        // Collect last 30 days
+        // 411TH CSB 는 DB 가 비었을 때만 30일 전부터 받는다
         int daysBack = 30;
         CollectorRun run = startRun(TRIGGER_SCHEDULED);
+        Totals t = collectAll(daysBack);
 
-        // MAIN Keywords (411TH CSB - primary target)
-        log.info("Collecting MAIN keywords...");
-        for (String keyword : MAIN_KEYWORDS) {
-            OpportunityCollectorService.CollectionResult result =
-                    collectorService.collectByKeyword(keyword, daysBack);
-            totalCollected += result.collected();
-            totalTargetNew += result.targetNew();
-            totalChanged += result.changed();
-            totalUnchanged += result.unchanged();
-            totalDuplicate += result.duplicate();
-            totalErrors += result.errors();
-        }
-
-        // CR-009: totalFetched = 신규 + 변경 + 무변경, updatedCount = 실제 변경(CHANGED)만
-        int totalFetched = totalCollected + totalChanged + totalUnchanged;
         log.info("====== Collection completed: {} new ({} target), {} changed, {} unchanged, {} duplicate(CR-042), {} errors ======",
-                totalCollected, totalTargetNew, totalChanged, totalUnchanged, totalDuplicate, totalErrors);
-        finishRun(run, totalFetched, totalCollected, totalChanged, totalErrors);
+                t.collected, t.targetNew, t.changed, t.unchanged, t.duplicate, t.errors);
+        finishRun(run, t.fetched(), t.collected, t.changed, t.errors);
 
         // 수집 완료 메일의 멱등키가 회차 ID 로 만들어진다. 비어 있으면 모든 회차가 첫 회차와 같은 키가 되어 막힌다
         eventPublisher.publishEvent(new OpportunitiesCollectedEvent(
-                run.getId(), totalCollected, totalTargetNew, totalChanged, totalFetched));
+                run.getId(), t.collected, t.targetNew, t.changed, t.fetched()));
 
         // CR-126: 실패는 성공 이벤트와 분리해 발행한다.
         // OpportunitiesCollected의 소비자는 타깃 신규 0건이면 발송을 스킵하므로(CR-015),
         // 인증 실패로 0건인 상황이 정상 0건에 묻힌다. 2026-08-03 키 만료 9일 방치 사건의 원인.
-        publishFailureIfAny(totalErrors);
+        publishFailureIfAny(t.errors);
+    }
+
+    /**
+     * 411TH CSB 수집과 한국 수행 찾기(BID-OPP-013)를 차례로 돌고 둘의 집계를 더한다.
+     * 같은 공고가 둘 다에 걸리면 두 번째는 변동 없음으로 센다.
+     */
+    private Totals collectAll(int daysBack) {
+        Totals t = new Totals();
+        for (String keyword : MAIN_KEYWORDS) {
+            t.add(collectorService.collectByKeyword(keyword, daysBack));
+        }
+        LocalDate today = LocalDate.now(clock);
+        t.add(collectorService.collectKoreaPerformed(koreaScanFrom(today), today));
+        return t;
+    }
+
+    /**
+     * 한국 수행 찾기 창의 시작 (BIZ-150). 한국 수행 찾기까지 끝난 마지막 회차의 시작 날짜 하루 전이다.
+     * SAM 게시일은 미국 날짜라 하루를 겹친다. 그런 회차가 없거나 최대 일수(POL-045)보다 오래됐으면 최대 일수 전이다.
+     */
+    LocalDate koreaScanFrom(LocalDate today) {
+        LocalDate earliest = today.minusDays(collectionPolicy.koreaScanMaxDays());
+        return collectorRunRepository
+                .findFirstByKeywordContainingAndSuccessTrueOrderByStartedAtDesc(KOREA_SCAN_KEYWORD)
+                .map(r -> r.getStartedAt().toLocalDate().minusDays(1))
+                .filter(from -> !from.isBefore(earliest))
+                .orElse(earliest);
     }
 
     /**
@@ -139,7 +155,7 @@ public class OpportunityCollectionScheduler {
                 totalErrors, lastStatus, authFailure);
 
         eventPublisher.publishEvent(new CollectionFailedEvent(
-                String.join(",", MAIN_KEYWORDS), totalErrors, lastStatus, lastErrorBody, authFailure));
+                RUN_KEYWORD, totalErrors, lastStatus, lastErrorBody, authFailure));
     }
 
     /**
@@ -151,26 +167,12 @@ public class OpportunityCollectionScheduler {
             return;
         }
 
-        int totalCollected = 0;
-        int totalChanged = 0;
-        int totalUnchanged = 0;
-        int totalDuplicate = 0;
-        int totalErrors = 0;
         CollectorRun run = startRun(TRIGGER_MANUAL);
-
-        for (String keyword : MAIN_KEYWORDS) {
-            OpportunityCollectorService.CollectionResult result =
-                    collectorService.collectByKeyword(keyword, daysBack);
-            totalCollected += result.collected();
-            totalChanged += result.changed();
-            totalUnchanged += result.unchanged();
-            totalDuplicate += result.duplicate();
-            totalErrors += result.errors();
-        }
+        Totals t = collectAll(daysBack);
 
         log.info("Manual collection completed: {} new, {} changed, {} unchanged, {} duplicate(CR-042), {} errors",
-                totalCollected, totalChanged, totalUnchanged, totalDuplicate, totalErrors);
-        finishRun(run, totalCollected + totalChanged + totalUnchanged, totalCollected, totalChanged, totalErrors);
+                t.collected, t.changed, t.unchanged, t.duplicate, t.errors);
+        finishRun(run, t.fetched(), t.collected, t.changed, t.errors);
     }
 
     /**
@@ -191,7 +193,7 @@ public class OpportunityCollectionScheduler {
     /** 회차 시작에 먼저 남겨 두면 도중에 서버가 내려가도 끝나지 않은 회차로 보인다 */
     private CollectorRun startRun(String triggeredBy) {
         return collectorRunRepository.save(
-                CollectorRun.start(String.join(",", MAIN_KEYWORDS), triggeredBy, LocalDateTime.now(clock)));
+                CollectorRun.start(RUN_KEYWORD, triggeredBy, LocalDateTime.now(clock)));
     }
 
     private void finishRun(CollectorRun run, int totalFetched, int newCount, int updatedCount, int errors) {
@@ -202,5 +204,28 @@ public class OpportunityCollectionScheduler {
             run.fail(completedAt, totalFetched, newCount, updatedCount, "errors=" + errors);
         }
         collectorRunRepository.save(run);
+    }
+
+    private static final class Totals {
+        int collected;
+        int targetNew;
+        int changed;
+        int unchanged;
+        int duplicate;
+        int errors;
+
+        void add(OpportunityCollectorService.CollectionResult r) {
+            collected += r.collected();
+            targetNew += r.targetNew();
+            changed += r.changed();
+            unchanged += r.unchanged();
+            duplicate += r.duplicate();
+            errors += r.errors();
+        }
+
+        /** CR-009: 받은 건수는 신규 + 변경 + 무변경 */
+        int fetched() {
+            return collected + changed + unchanged;
+        }
     }
 }

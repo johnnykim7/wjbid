@@ -368,7 +368,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 - **(CR-174)** 절 하나 다시 쓰기(반영, 관리자 "이 절만 다시")는 작성과 검증 뒤 그 문서를 다시 묶어 신규 판을 저장한다. 반영으로 한 문서의 절 여럿이면 마지막 절 뒤 한 번이다. 묶기마다 DocumentGenerated 를 발행한다
 - **(CR-174)** 최종 파일 검사는 문서 PDF 를 내려받기와 같은 코드로 만들고 관리자 가격 표 엑셀을 만든 뒤 그 파일의 글로 센다. 결과와 입력 지문을 final_file_checks 에 저장하고, 제출 검사는 지금 지문과 다르면 FINAL_STALE 하나만 낸다(BIZ-148). 관리자 가격 표 엑셀 머리글은 영문이다
 - **(CR-174)** Aimbase 소스는 고치지 않는다. 워크플로우 정의 `docs/workflows/proposal-review.steps.json` 을 신규로 올리고 proposal-write-section 지시에 fixNotes 처리를 더한다. MCP 도구가 셋 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
-- **(CR-205)** 수집은 411TH CSB 검색(organizationName)에 더해 한국 수행 찾기를 돈다. 한국 수행 찾기는 organizationName 없이 게시일 창의 SAM 공고 전부를 쪽 번호(offset 0, 1, 2)로 받아 수행 장소 나라 코드 KOR, 또는 나라 코드가 없을 때 거리 주소나 도시 이름의 한국 지명(POL-045 KOREA_PLACE_TERMS)으로 거른다(BIZ-149, BIZ-150). 나라 코드가 다른 나라면 뺀다. 기지 찾을 낱말은 쓰지 않는다. 창은 keyword 에 KOR 가 든 마지막 끝난 회차 started_at 날짜 하루 전부터 오늘, 최대 KOREA_SCAN_MAX_DAYS. 411TH CSB 검색과 낙찰 채우기의 다음 쪽도 쪽 번호로 부른다. 낙찰 업체 이름이 AWARDEE_PLACEHOLDER_NAMES 와 같으면 비운다(BIZ-151). application.yml 의 sam-gov.keywords.korea, usfk-locations 는 지운다
+- **(CR-205)** 수집은 411TH CSB 검색(organizationName)에 더해 한국 수행 찾기를 돈다. 한국 수행 찾기는 organizationName 없이 게시일 창의 SAM 공고 전부를 쪽 번호(offset 0, 1, 2)로 받아 수행 장소 나라 코드 KOR, 또는 나라 코드가 없을 때 거리 주소나 도시 이름의 한국 지명(POL-045 KOREA_PLACE_TERMS)으로 거른다(BIZ-149, BIZ-150). 나라 코드가 다른 나라면 뺀다. 기지 찾을 낱말은 쓰지 않는다. 창은 keyword 에 KOR 가 든 마지막 끝난 회차 started_at 날짜 하루 전부터 오늘, 최대 KOREA_SCAN_MAX_DAYS. 411TH CSB 검색과 낙찰 채우기의 다음 쪽도 쪽 번호로 부른다. 낙찰 업체 이름이 AWARDEE_PLACEHOLDER_NAMES 와 같으면 비운다(BIZ-151). application.yml 의 sam-gov.keywords(main, korea, usfk-locations)는 지운다
 
 **핵심 검증:** 템플릿 등록 → **사전 분석 캐시 확인** → Aimbase Workflow 실행 (3파이프라인 입력) → 문서 생성 → DB 저장 → 관리자 이메일
 

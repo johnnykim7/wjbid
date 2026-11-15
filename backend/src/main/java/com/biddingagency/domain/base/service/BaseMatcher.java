@@ -32,7 +32,7 @@ public final class BaseMatcher {
         return new BaseMatcher(entries);
     }
 
-    static Pattern wordPattern(String term) {
+    public static Pattern wordPattern(String term) {
         return Pattern.compile("(?<![A-Za-z0-9])" + Pattern.quote(term) + "(?![A-Za-z0-9])",
                 Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }

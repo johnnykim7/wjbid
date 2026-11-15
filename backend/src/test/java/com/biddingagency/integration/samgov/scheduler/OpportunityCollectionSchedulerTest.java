@@ -4,6 +4,7 @@ import com.biddingagency.domain.collection.entity.CollectorRun;
 import com.biddingagency.domain.collection.repository.CollectorRunRepository;
 import com.biddingagency.domain.event.CollectionFailedEvent;
 import com.biddingagency.domain.event.OpportunitiesCollectedEvent;
+import com.biddingagency.domain.opportunity.service.SamCollectionPolicy;
 import com.biddingagency.domain.samkey.service.SamKeyProvider;
 import com.biddingagency.integration.samgov.client.OpportunityCollectorService;
 import com.biddingagency.integration.samgov.quota.SamApiCallLog;
@@ -50,6 +51,8 @@ class OpportunityCollectionSchedulerTest {
     private CollectorRunRepository collectorRunRepository;
     @Mock
     private SamKeyProvider samKeyProvider;
+    @Mock
+    private SamCollectionPolicy collectionPolicy;
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-10-15T06:00:00Z"), ZoneId.of("Asia/Seoul"));
     private static final UUID RUN_ID = UUID.fromString("00000000-0000-0000-0000-000000000163");
@@ -59,9 +62,13 @@ class OpportunityCollectionSchedulerTest {
     @BeforeEach
     void enableScheduler() {
         scheduler = new OpportunityCollectionScheduler(
-                collectorService, eventPublisher, samApiCallLogRepository, collectorRunRepository, samKeyProvider, CLOCK);
+                collectorService, eventPublisher, samApiCallLogRepository, collectorRunRepository, samKeyProvider,
+                collectionPolicy, CLOCK);
         ReflectionTestUtils.setField(scheduler, "schedulerEnabled", true);
         lenient().when(samKeyProvider.currentKey()).thenReturn(Optional.of("SAM-test"));
+        lenient().when(collectionPolicy.koreaScanMaxDays()).thenReturn(30);
+        lenient().when(collectorService.collectKoreaPerformed(any(LocalDate.class), any(LocalDate.class)))
+                .thenReturn(new OpportunityCollectorService.CollectionResult(0, 0, 0, 0, 0, 0));
         // 저장할 때 ID 가 붙는 것을 흉내 낸다. 시작과 끝에 같은 회차를 두 번 저장한다
         lenient().when(collectorRunRepository.save(any(CollectorRun.class))).thenAnswer(inv -> {
             CollectorRun run = inv.getArgument(0);
@@ -263,5 +270,74 @@ class OpportunityCollectionSchedulerTest {
         CollectionFailedEvent event = captureFailedEvent();
         assertThat(event.isAuthFailure()).isTrue();
         assertThat(event.isKeyMissing()).isTrue();
+    }
+
+    private static CollectorRun koreaRun(LocalDateTime startedAt) {
+        CollectorRun run = CollectorRun.start("411TH CSB,KOR", "SCHEDULED", startedAt);
+        run.complete(startedAt.plusMinutes(5), 0, 0, 0);
+        return run;
+    }
+
+    // TC-OPP-042
+    @Test
+    @DisplayName("한국수행찾기_창_마지막KOR회차시작하루전부터")
+    void 한국수행찾기_창_마지막KOR회차시작하루전부터() {
+        given(collectorRunRepository.findFirstByKeywordContainingAndSuccessTrueOrderByStartedAtDesc("KOR"))
+                .willReturn(Optional.of(koreaRun(LocalDateTime.of(2026, 11, 20, 12, 0))));
+
+        assertThat(scheduler.koreaScanFrom(LocalDate.of(2026, 11, 20))).isEqualTo(LocalDate.of(2026, 11, 19));
+    }
+
+    // TC-OPP-043
+    @Test
+    @DisplayName("한국수행찾기_KOR회차없음_최대일수창")
+    void 한국수행찾기_KOR회차없음_최대일수창() {
+        given(collectorRunRepository.findFirstByKeywordContainingAndSuccessTrueOrderByStartedAtDesc("KOR"))
+                .willReturn(Optional.empty());
+
+        assertThat(scheduler.koreaScanFrom(LocalDate.of(2026, 11, 20))).isEqualTo(LocalDate.of(2026, 10, 21));
+    }
+
+    // TC-OPP-044
+    @Test
+    @DisplayName("한국수행찾기_마지막회차가오래전_최대일수로자름")
+    void 한국수행찾기_마지막회차가오래전_최대일수로자름() {
+        given(collectorRunRepository.findFirstByKeywordContainingAndSuccessTrueOrderByStartedAtDesc("KOR"))
+                .willReturn(Optional.of(koreaRun(LocalDateTime.of(2026, 9, 1, 6, 0))));
+
+        assertThat(scheduler.koreaScanFrom(LocalDate.of(2026, 11, 20))).isEqualTo(LocalDate.of(2026, 10, 21));
+    }
+
+    // TC-OPP-045 (회차와 알림)
+    @Test
+    @DisplayName("한국수행찾기_쪽실패_회차오류와실패알림")
+    void 한국수행찾기_쪽실패_회차오류와실패알림() {
+        givenCollectionResult(1, 1, 0);
+        given(collectorService.collectKoreaPerformed(any(LocalDate.class), any(LocalDate.class)))
+                .willReturn(new OpportunityCollectorService.CollectionResult(2, 0, 0, 0, 0, 1));
+        givenTodaySearchLog(429, "You have exceeded your quota");
+
+        scheduler.collectOpportunities();
+
+        CollectorRun run = savedRun();
+        assertThat(run.getSuccess()).isFalse();
+        assertThat(run.getNewCount()).isEqualTo(3);
+        CollectionFailedEvent event = captureFailedEvent();
+        assertThat(event.getErrorCount()).isEqualTo(1);
+        assertThat(event.getKeyword()).isEqualTo("411TH CSB,KOR");
+    }
+
+    // TC-OPP-047
+    @Test
+    @DisplayName("수집회차_검색어_411TH와KOR")
+    void 수집회차_검색어_411TH와KOR() {
+        givenCollectionResult(0, 0, 0);
+        givenTodaySearchLog(200, null);
+
+        scheduler.collectOpportunities();
+
+        assertThat(savedRun().getKeyword()).isEqualTo("411TH CSB,KOR");
+        then(collectorService).should()
+                .collectKoreaPerformed(LocalDate.of(2026, 9, 15), LocalDate.of(2026, 10, 15));
     }
 }
