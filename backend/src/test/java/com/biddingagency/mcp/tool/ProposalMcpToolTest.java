@@ -67,6 +67,7 @@ import static org.mockito.Mockito.never;
  * TC-COMP-013 ~ TC-COMP-020: 제안서 도구가 컴플라이언스 매트릭스를 쓴다 (CR-159, BIZ-076, BIZ-077)
  * TC-DOC-288, 289, TC-COMP-028, 029: 평가받지 않는 문서는 평가 항목과 대응 REQ ID 를 받지 않는다 (CR-178, BIZ-095)
  * TC-DOC-298 ~ 301, TC-COMP-032, 033: 문서마다 자기 평가 항목과 그 항목의 줄만 받는다 (CR-180, BIZ-096)
+ * TC-DOC-554, 557, 558: 목차 저장의 문서 서식과 설계 입력의 공고 사실 (CR-173 4회차, BIZ-152)
  */
 @ExtendWith(MockitoExtension.class)
 class ProposalMcpToolTest {
@@ -90,6 +91,7 @@ class ProposalMcpToolTest {
     @Mock private FormFillService formFillService;
     @Mock private com.biddingagency.domain.reading.service.DocumentPagesService documentPagesService;
     @Mock private com.biddingagency.domain.proposal.repository.ProposalBlockRepository blockRepository;
+    @Mock private com.biddingagency.domain.setting.service.SystemSettingService systemSettingService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ComplianceFixture f = new ComplianceFixture();
@@ -107,7 +109,11 @@ class ProposalMcpToolTest {
                 referenceSampleService, verificationLogService, complianceService, compositionService, documentReadingService,
                 bidAnalysisService, submissionCheckService, winStrategyService, planningService, formSourceService,
                 formFillService, new EvidenceAttachService(documentReadingService, documentPagesService, blockRepository),
-                objectMapper);
+                new com.biddingagency.domain.document.format.SubmissionFormatService(systemSettingService), objectMapper);
+        lenient().doAnswer(inv -> {
+            f.document.replaceSubmissionFormat(inv.getArgument(1));
+            return null;
+        }).when(bidDocumentService).replaceSubmissionFormat(eq(f.document.getId()), any());
         lenient().when(bidAnalysisService.decisionConditions(any())).thenReturn(
                 new com.biddingagency.domain.analysis.service.BidAnalysisService.DecisionConditions(null, List.of()));
         req1 = f.shallPlatform("REQ-001", ComplianceFixture.QC);
@@ -338,10 +344,15 @@ class ProposalMcpToolTest {
     }
 
     private JsonNode designInput(BidDocument document) throws Exception {
+        return designInput(document, null);
+    }
+
+    private JsonNode designInput(BidDocument document, String factsJson) throws Exception {
         Notice notice = Notice.builder().opportunity(f.opportunity)
                 .generationStatus(NoticeGenerationStatus.COMPLETED)
                 .factorTreeJsonRaw("{\"factors\":[{\"label\":\"1\",\"title\":\"Technical\"}]}")
                 .priceItemsJsonRaw("{\"items\":[]}")
+                .extractedFactsJsonRaw(factsJson)
                 .build();
         given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
         given(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
@@ -1024,5 +1035,67 @@ class ProposalMcpToolTest {
                 .get("fixNotes");
 
         assertThat(objectMapper.convertValue(fixNotes, Map.class)).isEqualTo(section.getFixNotesJson());
+    }
+
+    private static final String FORMAT_FACTS = "[{\"key\":\"제출서류-서식\","
+            + "\"value\":\"Times New Roman 12pt, Letter (8.5x11), 1 inch margins\","
+            + "\"sourceFile\":\"rfp.pdf\",\"sourceQuote\":\"Times New Roman 12pt, Letter (8.5x11), 1 inch margins\",\"page\":3}]";
+
+    private void givenFormatNotice() {
+        Notice notice = Notice.builder().opportunity(f.opportunity).generationStatus(NoticeGenerationStatus.COMPLETED)
+                .extractedFactsJsonRaw(FORMAT_FACTS).build();
+        lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
+        lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
+                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(notice));
+    }
+
+    private Map<String, Object> twoSectionArgs(Map<String, Object> submissionFormat) {
+        Map<String, Object> args = new HashMap<>(Map.of("documentId", f.document.getId().toString(),
+                "chapters", List.of(Map.of("factorLabel", "1", "factorTitle", "Technical", "sections", List.of(
+                        Map.of("title", "Quality", "requirementRefs", List.of("REQ-001")),
+                        Map.of("title", "Plan", "requirementRefs", List.of("REQ-002")))))));
+        if (submissionFormat != null) {
+            args.put("submissionFormat", submissionFormat);
+        }
+        return args;
+    }
+
+    @Test
+    @DisplayName("TC-DOC-554 서식검사_값하나버려도목차저장")
+    @SuppressWarnings("unchecked")
+    void 서식검사_값하나버려도목차저장() throws Exception {
+        givenMatrix(req1, req2);
+        givenFormatNotice();
+        givenSavedStructure(f.section("Quality", List.of("REQ-001")));
+
+        JsonNode result = objectMapper.readTree(tool.saveProposalStructure(twoSectionArgs(Map.of(
+                "bodyFontPt", 11, "sources", Map.of("bodyFontPt", "제출서류-서식")))));
+
+        ArgumentCaptor<List<ProposalService.ChapterInput>> chapters = ArgumentCaptor.forClass(List.class);
+        then(proposalService).should().saveStructure(eq(f.document.getId()), chapters.capture());
+        assertThat(List.<Object>of(chapters.getValue().size(), chapters.getValue().get(0).sections().size(),
+                result.get("formatErrors").size(), result.get("submissionFormat").get("bodyFontPt").isNull()))
+                .containsExactly(1, 2, 1, true);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-557 다시기획_서식덮어씀")
+    void 다시기획_서식덮어씀() {
+        givenMatrix(req1, req2);
+        givenFormatNotice();
+        givenSavedStructure(f.section("Quality", List.of("REQ-001")));
+        f.document.replaceSubmissionFormat(Map.of("pageLimit", 20));
+
+        tool.saveProposalStructure(twoSectionArgs(null));
+
+        assertThat(f.document.getSubmissionFormatJson()).containsEntry("pageLimit", null);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-558 설계입력_공고사실실림")
+    void 설계입력_공고사실실림() throws Exception {
+        JsonNode input = designInput(f.document, FACTS);
+
+        assertThat(input.get("noticeFacts").toString()).isEqualTo(objectMapper.readTree(FACTS).toString());
     }
 }

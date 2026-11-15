@@ -63,6 +63,9 @@ export interface FinalCheckHit {
   sectionTitle: string | null
   quote: string | null
   cell: string | null
+  /** FINAL_PAGE_LIMIT 일 때만. 센 쪽수와 문서 서식의 쪽수 제한 (CR-173 4회차) */
+  pageCount?: number
+  pageLimit?: number
 }
 
 export interface FinalCheckFile {
@@ -163,6 +166,7 @@ const BLOCKER_LABEL: Record<string, string> = {
   FINAL_BEHIND: '절 본문과 다른 문서 버전',
   FINAL_FAILED: '만들지 못한 파일',
   FINAL_STALE: '최종 파일 검사를 다시 할 것',
+  FINAL_PAGE_LIMIT: '쪽수 제한을 넘은 파일',
 }
 
 export function finalFileLabel(file: Pick<FinalCheckFile, 'fileKind' | 'documentType'>): string {
@@ -171,6 +175,7 @@ export function finalFileLabel(file: Pick<FinalCheckFile, 'fileKind' | 'document
 }
 
 export function finalHitPlace(hit: FinalCheckHit): string {
+  if (hit.pageCount != null && hit.pageLimit != null) return `${hit.pageCount}쪽 / 제한 ${hit.pageLimit}쪽`
   if (hit.cell) return `${hit.cell} 칸`
   return hit.sectionTitle ?? ''
 }

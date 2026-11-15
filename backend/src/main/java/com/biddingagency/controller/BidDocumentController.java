@@ -34,6 +34,7 @@ public class BidDocumentController {
     private final BidDocumentService bidDocumentService;
     private final DocumentVersionService documentVersionService;
     private final DocumentPdfService documentPdfService;
+    private final com.biddingagency.domain.document.service.DocumentDocxService documentDocxService;
 
     @GetMapping
     @Operation(summary = "입찰 요청별 문서 목록")
@@ -107,7 +108,7 @@ public class BidDocumentController {
     }
 
     @GetMapping("/{id}/export/pdf")
-    @Operation(summary = "PDF 내보내기", description = "붙임 노드 자리에 고객 서류의 쪽을 원본 그대로 잇는다. 붙일 파일이나 쪽이 없으면 409 (CR-173 2회차)")
+    @Operation(summary = "PDF 내보내기", description = "문서 서식대로 그리고 붙임 노드 자리에 고객 서류의 쪽을 원본 그대로 잇는다. 붙일 파일이나 쪽이 없으면 409 (CR-173 2회차, 4회차)")
     public ResponseEntity<byte[]> exportPdf(@PathVariable UUID id) {
         DocumentPdfService.Exported pdf = documentPdfService.export(id);
         return ResponseEntity.ok()
@@ -115,5 +116,17 @@ public class BidDocumentController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .contentLength(pdf.content().length)
                 .body(pdf.content());
+    }
+
+    @GetMapping("/{id}/export/docx")
+    @Operation(summary = "Word 파일 다운로드", description = "PDF 와 같은 버전, 같은 문서 서식으로 그린 고쳐 쓰기용 Word 파일. 붙임 자리에는 파일 이름과 쪽 범위를 한 줄로 적는다. 붙일 파일이나 쪽이 없으면 409 (CR-173 4회차)")
+    public ResponseEntity<byte[]> exportDocx(@PathVariable UUID id) {
+        com.biddingagency.domain.document.service.DocumentDocxService.Exported docx = documentDocxService.export(id);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + docx.fileName() + "\"")
+                .contentType(MediaType.parseMediaType(
+                        com.biddingagency.domain.document.service.DocumentDocxService.CONTENT_TYPE))
+                .contentLength(docx.content().length)
+                .body(docx.content());
     }
 }

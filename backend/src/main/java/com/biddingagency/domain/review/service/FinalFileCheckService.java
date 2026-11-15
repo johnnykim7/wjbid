@@ -12,6 +12,8 @@ import com.biddingagency.domain.document.DocumentExportException;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
 import com.biddingagency.domain.document.entity.DocumentType;
+import com.biddingagency.domain.document.format.EffectiveFormat;
+import com.biddingagency.domain.document.format.SubmissionFormatService;
 import com.biddingagency.domain.document.repository.BidDocumentVersionRepository;
 import com.biddingagency.domain.document.service.BidDocumentService;
 import com.biddingagency.domain.document.service.DocumentPdfService;
@@ -68,11 +70,13 @@ public class FinalFileCheckService {
     public static final String FINAL_EMPTY = "FINAL_EMPTY";
     public static final String FINAL_ATTACHMENT = "FINAL_ATTACHMENT";
     public static final String FINAL_BEHIND = "FINAL_BEHIND";
+    /** 쪽수 제한을 넘은 파일 (CR-173 4회차) */
+    public static final String FINAL_PAGE_LIMIT = "FINAL_PAGE_LIMIT";
     public static final String FINAL_FAILED = "FINAL_FAILED";
     public static final String FINAL_STALE = "FINAL_STALE";
     /** 결과 칸 순서. 화면이 이 순서로 보인다 */
     public static final List<String> HIT_CODES = List.of(FINAL_PLACEHOLDER, FINAL_MARKER, FINAL_EMPTY,
-            FINAL_ATTACHMENT, FINAL_BEHIND);
+            FINAL_ATTACHMENT, FINAL_BEHIND, FINAL_PAGE_LIMIT);
     static final String DOCUMENT_PDF = "DOCUMENT_PDF";
     static final String PRICE_XLSX = "PRICE_XLSX";
     static final Pattern PLACEHOLDER = Pattern.compile("\\[Client data required:[^\\]]*\\]");
@@ -88,6 +92,7 @@ public class FinalFileCheckService {
     private final DocumentCompositionService documentCompositionService;
     private final BidPriceService bidPriceService;
     private final BidAnalysisService analysisService;
+    private final SubmissionFormatService submissionFormatService;
     private final ObjectMapper hashMapper;
     private final Clock clock;
 
@@ -101,8 +106,10 @@ public class FinalFileCheckService {
                                  DocumentCompositionService documentCompositionService,
                                  BidPriceService bidPriceService,
                                  BidAnalysisService analysisService,
+                                 SubmissionFormatService submissionFormatService,
                                  ObjectMapper objectMapper,
                                  Clock clock) {
+        this.submissionFormatService = submissionFormatService;
         this.checkRepository = checkRepository;
         this.bidRequestRepository = bidRequestRepository;
         this.bidDocumentService = bidDocumentService;
@@ -118,9 +125,12 @@ public class FinalFileCheckService {
         this.clock = clock;
     }
 
-    /** 입찰 건 문서 하나의 지금 입력: 마지막 판(없으면 null)과 지금 절 본문으로 묶은 글 */
+    /**
+     * 입찰 건 문서 하나의 지금 입력: 마지막 판(없으면 null)과 지금 절 본문으로 묶은 글.
+     * CR-173 4회차: 그릴 문서 서식(문서가 없으면 null)도 입력이다. 다시 기획으로 쪽수 제한이 바뀌면 다시 검사해야 한다
+     */
     private record DocumentInput(DocumentType type, BidDocument document, BidDocumentVersion latest,
-                                 Map<String, Object> built) {
+                                 Map<String, Object> built, EffectiveFormat format) {
     }
 
     /** BIZ-148: 관리자 검토나 확정일 때만 돌린다. 파일을 만들다 실패해도 결과를 남긴다 */
@@ -205,7 +215,9 @@ public class FinalFileCheckService {
         }
         String fileName = null;
         try {
-            fileName = documentPdfService.export(input.document().getId()).fileName();
+            DocumentPdfService.Exported pdf = documentPdfService.export(input.document().getId());
+            fileName = pdf.fileName();
+            countPages(tally, pdf);
         } catch (DocumentExportException e) {
             e.getAttachments().forEach(a -> tally.hit(FINAL_ATTACHMENT, null, a, null));
         } catch (RuntimeException e) {
@@ -263,6 +275,21 @@ public class FinalFileCheckService {
         return tally.toMap("price_table.xlsx");
     }
 
+    /**
+     * BIZ-148 (CR-173 4회차): 쪽수 제한이 있으면 문서 PDF 의 쪽 수에서 빼는 것(표지, 고객 서류 붙임 쪽)을 뺀 값을 맞댄다.
+     * 쪽수 제한이 없으면 세지 않는다
+     */
+    private static void countPages(Tally tally, DocumentPdfService.Exported pdf) {
+        Integer limit = pdf.format() == null ? null : pdf.format().pageLimit();
+        if (limit == null || pdf.pages() == null) {
+            return;
+        }
+        int counted = pdf.pages().counted(pdf.format());
+        if (counted > limit) {
+            tally.pageHit(counted, limit);
+        }
+    }
+
     /** 자리표시는 내부 표기로 다시 세지 않도록 지운 글에서 내부 표기를 센다 */
     private static void countText(Tally tally, String text, String sectionTitle, String cell) {
         Matcher m = PLACEHOLDER.matcher(text);
@@ -299,6 +326,17 @@ public class FinalFileCheckService {
             hits.add(hit);
         }
 
+        /** 쪽수 제한을 넘은 파일. 걸린 자리는 절 제목과 인용 대신 센 쪽수와 제한이다 */
+        void pageHit(int pageCount, int pageLimit) {
+            counts.merge(FINAL_PAGE_LIMIT, 1L, Long::sum);
+            Map<String, Object> hit = new LinkedHashMap<>();
+            hit.put("code", FINAL_PAGE_LIMIT);
+            hit.put("documentType", documentType == null ? null : documentType.name());
+            hit.put("pageCount", pageCount);
+            hit.put("pageLimit", pageLimit);
+            hits.add(hit);
+        }
+
         void fail(String message) {
             failureReason = truncate(message == null ? "" : message);
         }
@@ -322,18 +360,20 @@ public class FinalFileCheckService {
             BidDocumentVersion latest = document == null ? null
                     : versionRepository.findLatestVersion(document.getId()).orElse(null);
             Map<String, Object> built = document == null ? null : assembleService.buildDocument(document.getId());
-            inputs.add(new DocumentInput(type, document, latest, built));
+            EffectiveFormat format = document == null ? null : submissionFormatService.effective(document);
+            inputs.add(new DocumentInput(type, document, latest, built, format));
         }
         return inputs;
     }
 
-    /** BIZ-148: 문서마다 종류, 마지막 판 번호, 지금 절 본문으로 묶은 글과 가격 표 줄(CLIN, 연차, 수량, 단가) */
+    /** BIZ-148: 문서마다 종류, 마지막 판 번호, 지금 절 본문으로 묶은 글, 그릴 문서 서식과 가격 표 줄(CLIN, 연차, 수량, 단가) */
     private String inputHash(List<DocumentInput> inputs, PriceTable price) {
         StringBuilder sb = new StringBuilder();
         for (DocumentInput input : inputs) {
             sb.append(input.type().name()).append('\u0001')
                     .append(input.latest() == null ? "" : input.latest().getVersionNo()).append('\u0001')
-                    .append(input.built() == null ? "" : json(input.built())).append('\u0002');
+                    .append(input.built() == null ? "" : json(input.built())).append('\u0001')
+                    .append(input.format() == null ? "" : input.format().fingerprint()).append('\u0002');
         }
         for (Period period : price.periods()) {
             for (Line line : period.lines()) {

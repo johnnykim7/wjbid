@@ -86,4 +86,12 @@ public class BidDocumentService {
 
         log.info("Locked {} documents", documents.size());
     }
+
+    /** 목차 저장 때 검사를 지난 문서 서식을 둔다. 다시 기획하면 덮어쓴다 (CR-173 4회차, BIZ-152) */
+    @Transactional
+    public void replaceSubmissionFormat(UUID documentId, java.util.Map<String, Object> format) {
+        BidDocument document = findById(documentId);
+        document.replaceSubmissionFormat(format);
+        documentRepository.save(document);
+    }
 }

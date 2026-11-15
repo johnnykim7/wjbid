@@ -184,6 +184,10 @@ export const unlockDocument = (id: string) =>
 export const exportDocumentPdf = (id: string) =>
   api.get(`/bid-documents/${id}/export/pdf`, { responseType: 'blob' })
 
+// CR-173 4회차: 고쳐 쓰기용 Word 파일
+export const exportDocumentDocx = (id: string) =>
+  api.get(`/bid-documents/${id}/export/docx`, { responseType: 'blob' })
+
 // CR-173 2회차: 증빙 블록의 붙임 쪽만 담은 PDF
 export const getEvidencePages = (blockId: string, index: number) =>
   api.get<Blob>(`/admin/proposal-blocks/${blockId}/attachments/${index}/pages`, { responseType: 'blob' })

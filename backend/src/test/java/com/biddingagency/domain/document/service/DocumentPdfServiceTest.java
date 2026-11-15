@@ -2,14 +2,28 @@ package com.biddingagency.domain.document.service;
 
 import com.biddingagency.TestHelper;
 import com.biddingagency.TestPdfs;
+import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.document.DocumentExportException;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
 import com.biddingagency.domain.document.entity.DocumentType;
+import com.biddingagency.domain.document.format.SubmissionFormatService;
+import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.opportunity.entity.Opportunity;
 import com.biddingagency.domain.reading.service.DocumentPagesService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.domain.reading.service.DocumentReadingService.StoredFile;
+import com.biddingagency.domain.setting.service.SystemSettingService;
 import com.biddingagency.integration.storage.StorageService;
+import com.itextpdf.kernel.geom.Rectangle;
+import com.itextpdf.kernel.geom.Vector;
+import com.itextpdf.kernel.pdf.PdfDocument;
+import com.itextpdf.kernel.pdf.PdfReader;
+import com.itextpdf.kernel.pdf.canvas.parser.EventType;
+import com.itextpdf.kernel.pdf.canvas.parser.PdfCanvasProcessor;
+import com.itextpdf.kernel.pdf.canvas.parser.data.IEventData;
+import com.itextpdf.kernel.pdf.canvas.parser.data.TextRenderInfo;
+import com.itextpdf.kernel.pdf.canvas.parser.listener.IEventListener;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,24 +31,45 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
+import static com.biddingagency.domain.document.render.TipTapJson.doc;
+import static com.biddingagency.domain.document.render.TipTapJson.evidencePages;
+import static com.biddingagency.domain.document.render.TipTapJson.heading;
+import static com.biddingagency.domain.document.render.TipTapJson.paragraph;
+import static com.biddingagency.domain.document.render.TipTapJson.table;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.BDDMockito.given;
 
-/** TC-DOC-480 ~ 482: 문서 PDF 의 붙임 자리에 고객 서류 원본 쪽 (CR-173 2회차, BIZ-137) */
+/**
+ * TC-DOC-480 ~ 482, 502: 문서 PDF 의 붙임 자리에 고객 서류 원본 쪽 (CR-173 2회차, BIZ-137)
+ * TC-DOC-559, 560, 561, 564 ~ 570, 576 ~ 580: 문서 서식대로 그린 문서 PDF (CR-173 4회차, BIZ-153)
+ */
 @ExtendWith(MockitoExtension.class)
 class DocumentPdfServiceTest {
+
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    private static final Clock CLOCK = Clock.fixed(LocalDate.of(2026, 11, 15).atStartOfDay(ZONE).toInstant(), ZONE);
 
     @Mock private BidDocumentService bidDocumentService;
     @Mock private DocumentVersionService documentVersionService;
     @Mock private DocumentReadingService readingService;
     @Mock private StorageService storageService;
+    @Mock private SystemSettingService systemSettingService;
 
     private DocumentPdfService service;
     private final UUID documentId = UUID.randomUUID();
@@ -42,31 +77,85 @@ class DocumentPdfServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new DocumentPdfService(bidDocumentService, documentVersionService,
-                new DocumentPagesService(readingService, storageService, 20));
+        DocumentPagesService pages = new DocumentPagesService(readingService, storageService, 20);
+        service = new DocumentPdfService(new DocumentExportSource(bidDocumentService, documentVersionService, pages,
+                new SubmissionFormatService(systemSettingService), CLOCK), pages);
     }
 
     private void givenContent(String fileName, int from, int to) {
-        BidDocument doc = TestHelper.withId(BidDocument.builder().documentType(DocumentType.TECHNICAL_PROPOSAL).build(),
-                documentId);
-        BidDocumentVersion version = BidDocumentVersion.builder().document(doc).versionNo(2).contentJson(Map.of(
-                "type", "doc", "content", List.of(
-                        Map.of("type", "paragraph", "content", List.of(Map.of("type", "text", "text", "Intro"))),
-                        Map.of("type", "evidencePages", "attrs", Map.of("reqId", "REQ-1",
-                                "clientDocumentId", clientDocumentId.toString(), "fileName", fileName,
-                                "pageFrom", from, "pageTo", to)))))
-                .build();
+        givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, fileName, from, to)));
+    }
+
+    /** 문서 서식과 버전 내용 */
+    private BidDocument givenVersion(Map<String, Object> format, Map<String, Object> content) {
+        Opportunity opportunity = Opportunity.builder().solicitationNumber("W91QVN-26-R-0001")
+                .title("Grounds Maintenance Services").build();
+        BidRequest bid = TestHelper.withId(BidRequest.builder().opportunity(opportunity)
+                .member(Member.builder().companyName("Sample Contractor LLC").build()).build());
+        BidDocument doc = TestHelper.withId(BidDocument.builder().bidRequest(bid)
+                .documentType(DocumentType.TECHNICAL_PROPOSAL).build(), documentId);
+        doc.replaceSubmissionFormat(format);
+        BidDocumentVersion version = BidDocumentVersion.builder().document(doc).versionNo(2).contentJson(content).build();
         given(bidDocumentService.findById(documentId)).willReturn(doc);
         given(documentVersionService.getLatestVersion(documentId)).willReturn(version);
+        return doc;
+    }
+
+    private void givenClientPdf(String... pageTexts) {
+        given(readingService.storedFile(clientDocumentId))
+                .willReturn(Optional.of(new StoredFile("reg.pdf", "application/pdf", "bid/reg.pdf")));
+        given(storageService.load("bid/reg.pdf")).willReturn(TestPdfs.pages(pageTexts));
+    }
+
+    private static Map<String, Object> margins(double inch) {
+        return Map.of("top", inch, "bottom", inch, "left", inch, "right", inch);
+    }
+
+    /** 쪽 위 글 조각과 그 시작 x, 바탕선 y, 글자 크기, 글꼴 이름 */
+    private record Chunk(String text, float x, float y, float size, String font) {
+    }
+
+    private static List<Chunk> chunks(byte[] pdfBytes, int pageNo) throws IOException {
+        List<Chunk> out = new ArrayList<>();
+        try (PdfDocument pdf = new PdfDocument(new PdfReader(new ByteArrayInputStream(pdfBytes)))) {
+            new PdfCanvasProcessor(new IEventListener() {
+                @Override
+                public void eventOccurred(IEventData data, EventType type) {
+                    if (type != EventType.RENDER_TEXT) return;
+                    TextRenderInfo info = (TextRenderInfo) data;
+                    Vector start = info.getBaseline().getStartPoint();
+                    out.add(new Chunk(info.getText(), start.get(Vector.I1), start.get(Vector.I2), info.getFontSize(), info.getFont().getFontProgram().getFontNames().getFontName()));
+                }
+
+                @Override
+                public Set<EventType> getSupportedEvents() {
+                    return Set.of(EventType.RENDER_TEXT);
+                }
+            }).processPageContent(pdf.getPage(pageNo));
+        }
+        return out;
+    }
+
+    private static List<float[]> pageSizes(byte[] pdfBytes) throws IOException {
+        List<float[]> sizes = new ArrayList<>();
+        try (PdfDocument pdf = new PdfDocument(new PdfReader(new ByteArrayInputStream(pdfBytes)))) {
+            for (int p = 1; p <= pdf.getNumberOfPages(); p++) {
+                Rectangle size = pdf.getPage(p).getPageSize();
+                sizes.add(new float[]{Math.round(size.getWidth()), Math.round(size.getHeight())});
+            }
+        }
+        return sizes;
+    }
+
+    private static Map<String, Object> cellTable() {
+        return table(List.of("Role", "Name"), List.of("PM", "Kim"), List.of("QC", "Lee"));
     }
 
     @Test
     @DisplayName("TC-DOC-480 PDF_붙임자리원본쪽")
     void PDF_붙임자리원본쪽() throws IOException {
         givenContent("reg.pdf", 2, 3);
-        given(readingService.storedFile(clientDocumentId))
-                .willReturn(Optional.of(new StoredFile("reg.pdf", "application/pdf", "bid/reg.pdf")));
-        given(storageService.load("bid/reg.pdf")).willReturn(TestPdfs.pages("first", "second", "third"));
+        givenClientPdf("first", "second", "third");
 
         List<String> pages = TestPdfs.texts(service.export(documentId).content());
 
@@ -100,17 +189,195 @@ class DocumentPdfServiceTest {
     @Test
     @DisplayName("TC-DOC-502 PDF_괄호한글_그려짐")
     void PDF_괄호한글_그려짐() throws IOException {
-        BidDocument doc = TestHelper.withId(BidDocument.builder().documentType(DocumentType.TECHNICAL_PROPOSAL).build(),
-                documentId);
-        BidDocumentVersion version = BidDocumentVersion.builder().document(doc).versionNo(1).contentJson(Map.of(
-                "type", "doc", "content", List.of(Map.of("type", "paragraph", "content",
-                        List.of(Map.of("type", "text", "text", "Construction Business Registration (건설업 등록증)"))))))
-                .build();
-        given(bidDocumentService.findById(documentId)).willReturn(doc);
-        given(documentVersionService.getLatestVersion(documentId)).willReturn(version);
+        givenVersion(Map.of(), doc(paragraph("Construction Business Registration (건설업 등록증)")));
 
         List<String> pages = TestPdfs.texts(service.export(documentId).content());
 
         assertThat(pages.get(0)).contains("Construction Business Registration (건설업 등록증)");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-559 PDF_Letter용지")
+    void PDF_Letter용지() throws IOException {
+        givenVersion(Map.of("pageSize", "LETTER"), doc(heading(1, "1. Technical Approach"), paragraph("Body")));
+
+        List<float[]> sizes = pageSizes(service.export(documentId).content());
+
+        assertThat(sizes).allSatisfy(size -> assertThat(size).containsExactly(612f, 792f));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-560 PDF_A4용지와여백")
+    void PDF_A4용지와여백() throws IOException {
+        givenVersion(Map.of("pageSize", "A4", "marginsInch", margins(0.75)),
+                doc(heading(1, "1. Technical Approach"), paragraph("Body text starts at the left margin.")));
+
+        byte[] pdf = service.export(documentId).content();
+
+        float left = (float) chunks(pdf, 1).stream().filter(c -> !c.text().isBlank())
+                .mapToDouble(Chunk::x).min().orElseThrow();
+        assertThat(List.of(pageSizes(pdf).get(0)[0], pageSizes(pdf).get(0)[1], (float) Math.round(left)))
+                .containsExactly(595f, 842f, 54f);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-561 PDF_표칸글")
+    void PDF_표칸글() throws IOException {
+        givenVersion(Map.of(), doc(cellTable()));
+
+        String text = TestPdfs.texts(service.export(documentId).content()).get(0);
+
+        assertThat(text).contains("Role", "Name", "PM", "Kim", "QC", "Lee");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-564 PDF_쪽번호PageNofM")
+    void PDF_쪽번호PageNofM() throws IOException {
+        givenVersion(Map.of(), doc(IntStream.range(0, 80)
+                .mapToObj(i -> paragraph("Paragraph " + i + " of the technical approach."))
+                .toArray(Map[]::new)));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+
+        assertThat(pages).satisfiesExactly(
+                p -> assertThat(p).endsWith("Page 1 of 3"),
+                p -> assertThat(p).endsWith("Page 2 of 3"),
+                p -> assertThat(p).endsWith("Page 3 of 3"));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-565 PDF_표지요구있음_첫쪽표지")
+    void PDF_표지요구있음_첫쪽표지() throws IOException {
+        givenVersion(Map.of("titlePageRequired", true), doc(heading(1, "1. Technical Approach"), paragraph("Body")));
+
+        String first = TestPdfs.texts(service.export(documentId).content()).get(0);
+
+        assertThat(first).contains("Technical Proposal", "W91QVN-26-R-0001", "Grounds Maintenance Services",
+                "Sample Contractor LLC", "November 15, 2026");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-566 PDF_표지요구없음_표지없음")
+    void PDF_표지요구없음_표지없음() throws IOException {
+        givenVersion(Map.of(), doc(heading(1, "1. Technical Approach"), paragraph("Body")));
+
+        String first = TestPdfs.texts(service.export(documentId).content()).get(0);
+
+        assertThat(first).startsWith("1. Technical Approach");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-567 PDF_지정글꼴심음")
+    void PDF_지정글꼴심음() throws IOException {
+        givenVersion(Map.of("bodyFont", "ARIAL"), doc(paragraph("Construction Business Registration (건설업 등록증)")));
+
+        List<String> fonts = chunks(service.export(documentId).content(), 1).stream().map(Chunk::font).toList();
+
+        assertThat(List.of(fonts.stream().anyMatch(f -> f.contains("LiberationSans")),
+                fonts.stream().anyMatch(f -> f.contains("NanumGothic")))).containsExactly(true, true);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-568 PDF_표글자최소크기")
+    void PDF_표글자최소크기() throws IOException {
+        givenVersion(Map.of("bodyFontPt", 12, "tableFontMinPt", 11), doc(cellTable()));
+
+        List<Chunk> chunks = chunks(service.export(documentId).content(), 1);
+
+        assertThat(chunks.stream().filter(c -> c.text().contains("Kim")).findFirst().orElseThrow().size())
+                .isEqualTo(11f);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-569 PDF_표글자최소없음_본문크기")
+    void PDF_표글자최소없음_본문크기() throws IOException {
+        givenVersion(Map.of("bodyFontPt", 12), doc(cellTable()));
+
+        List<Chunk> chunks = chunks(service.export(documentId).content(), 1);
+
+        assertThat(chunks.stream().filter(c -> c.text().contains("Kim")).findFirst().orElseThrow().size())
+                .isEqualTo(12f);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-570 PDF_붙임원본쪽이음")
+    void PDF_붙임원본쪽이음() throws IOException {
+        givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, "reg.pdf", 2, 3),
+                paragraph("Closing")));
+        givenClientPdf("first", "second", "third");
+
+        DocumentPdfService.Exported exported = service.export(documentId);
+        List<String> pages = TestPdfs.texts(exported.content());
+
+        assertThat(List.<Object>of(pages.size(), pages.get(1), pages.get(2), exported.pages().attachmentPages()))
+                .containsExactly(4, "second", "third", 2);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-576 PDF_줄간격_Word한줄높이")
+    void PDF_줄간격_Word한줄높이() throws IOException {
+        givenVersion(Map.of("bodyFont", "TIMES_NEW_ROMAN", "bodyFontPt", 12, "lineSpacing", 1.5),
+                doc(paragraph("Our approach schedules mowing, edging and trimming by zone so that every zone is "
+                        + "serviced within the frequency stated in the Performance Work Statement and verified by "
+                        + "the site supervisor against the quality control checklist.")));
+
+        List<Float> baselines = chunks(service.export(documentId).content(), 1).stream()
+                .filter(c -> c.size() == 12f).map(Chunk::y).distinct().toList();
+
+        assertThat(baselines.get(0) - baselines.get(1)).isCloseTo(20.7f, within(0.1f));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-577 PDF_한문단쪽넘김_Word와같은줄수")
+    void PDF_한문단쪽넘김_Word와같은줄수() throws IOException {
+        givenVersion(Map.of("pageSize", "LETTER", "marginsInch", 1.0, "bodyFont", "TIMES_NEW_ROMAN", "bodyFontPt", 12,
+                "lineSpacing", 1.0), doc(paragraph(String.join(" ", Collections.nCopies(400, "zone service verified")))));
+
+        long lines = chunks(service.export(documentId).content(), 1).stream()
+                .filter(c -> c.size() == 12f).map(Chunk::y).distinct().count();
+
+        assertThat(lines).isEqualTo(46);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-578 PDF_표지뒤첫제목_앞간격없음")
+    void PDF_표지뒤첫제목_앞간격없음() throws IOException {
+        Map<String, Object> content = doc(heading(1, "1. Technical Approach"), paragraph("Body"));
+        givenVersion(Map.of("bodyFontPt", 12), content);
+        float atStart = firstBaseline(service.export(documentId).content(), 1, 14f);
+        givenVersion(Map.of("bodyFontPt", 12, "titlePageRequired", true), content);
+        float afterTitle = firstBaseline(service.export(documentId).content(), 2, 14f);
+
+        assertThat(afterTitle - atStart).isCloseTo(12f, within(0.1f));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-579 PDF_이웃블록간격_큰쪽하나")
+    void PDF_이웃블록간격_큰쪽하나() throws IOException {
+        givenVersion(Map.of("bodyFont", "TIMES_NEW_ROMAN", "bodyFontPt", 12),
+                doc(heading(1, "1. Technical Approach"), heading(2, "1.1 Staffing"), paragraph("Body")));
+
+        byte[] pdf = service.export(documentId).content();
+
+        assertThat(firstBaseline(pdf, 1, 14f) - firstBaseline(pdf, 1, 13f)).isCloseTo(27.3f, within(0.3f));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-580 PDF_쪽끝줄_뒤간격모자라도그쪽")
+    void PDF_쪽끝줄_뒤간격모자라도그쪽() throws IOException {
+        String threeLines = "Our approach schedules mowing, edging and trimming by zone so that every zone is serviced "
+                + "within the frequency stated in the Performance Work Statement, and the site supervisor verifies each "
+                + "zone against the quality control checklist.";
+        givenVersion(Map.of("pageSize", "LETTER", "marginsInch", 1.0, "bodyFont", "TIMES_NEW_ROMAN", "bodyFontPt", 12,
+                "lineSpacing", 1.0), doc(IntStream.range(0, 40).mapToObj(i -> paragraph(threeLines)).toArray(Map[]::new)));
+
+        long lines = chunks(service.export(documentId).content(), 1).stream()
+                .filter(c -> c.size() == 12f).map(Chunk::y).distinct().count();
+
+        assertThat(lines).isEqualTo(41);
+    }
+
+    private static float firstBaseline(byte[] pdf, int pageNo, float size) throws IOException {
+        return chunks(pdf, pageNo).stream().filter(c -> c.size() == size).map(Chunk::y).findFirst().orElseThrow();
     }
 }

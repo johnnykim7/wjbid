@@ -15,8 +15,11 @@ import com.biddingagency.domain.document.entity.BidDocumentVersion;
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.repository.BidDocumentVersionRepository;
 import com.biddingagency.domain.document.service.BidDocumentService;
+import com.biddingagency.domain.document.format.SubmissionFormatService;
 import com.biddingagency.domain.document.service.DocumentPdfService;
+import com.biddingagency.domain.document.service.DocumentPdfService.PageCount;
 import com.biddingagency.domain.opportunity.entity.Opportunity;
+import com.biddingagency.domain.setting.service.SystemSettingService;
 import com.biddingagency.domain.proposal.entity.BlockType;
 import com.biddingagency.domain.proposal.entity.ProposalBlock;
 import com.biddingagency.domain.proposal.entity.ProposalChapter;
@@ -64,7 +67,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
-/** TC-COMP-048 ~ 058, 060 ~ 062: 최종 파일 검사와 그 뒤 바뀜 (CR-174, BIZ-148) */
+/** TC-COMP-048 ~ 058, 060 ~ 062, 067 ~ 070, 072: 최종 파일 검사와 그 뒤 바뀜 (CR-174, CR-173 4회차, BIZ-148) */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class FinalFileCheckServiceTest {
@@ -82,8 +85,11 @@ class FinalFileCheckServiceTest {
     @Mock private DocumentCompositionService documentCompositionService;
     @Mock private BidPriceService bidPriceService;
     @Mock private BidAnalysisService analysisService;
+    @Mock private SystemSettingService systemSettingService;
 
     private FinalFileCheckService service;
+    private SubmissionFormatService formats;
+    private PageCount pageCount = new PageCount(1, 0, 0);
     private BidRequest bid;
     private BidDocument technical;
     private ProposalSection section;
@@ -99,9 +105,10 @@ class FinalFileCheckServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
+        formats = new SubmissionFormatService(systemSettingService);
         service = new FinalFileCheckService(checkRepository, bidRequestRepository, bidDocumentService,
                 versionRepository, documentPdfService, assembleService, proposalService, documentCompositionService,
-                bidPriceService, analysisService, new ObjectMapper(), clock);
+                bidPriceService, analysisService, formats, new ObjectMapper(), clock);
 
         Opportunity opportunity = TestHelper.withId(Opportunity.builder().build());
         bid = TestHelper.withId(BidRequest.builder().opportunity(opportunity).state(BidRequestState.REVIEW)
@@ -117,8 +124,8 @@ class FinalFileCheckServiceTest {
         given(versionRepository.findLatestVersion(technical.getId())).willAnswer(inv -> Optional.of(
                 BidDocumentVersion.builder().document(technical).versionNo(versionNo).contentJson(latestJson).build()));
         given(assembleService.buildDocument(technical.getId())).willAnswer(inv -> builtJson);
-        given(documentPdfService.export(technical.getId()))
-                .willReturn(new DocumentPdfService.Exported("technical_proposal.pdf", new byte[0]));
+        given(documentPdfService.export(technical.getId())).willAnswer(inv -> new DocumentPdfService.Exported(
+                "technical_proposal.pdf", new byte[0], pageCount, formats.effective(technical)));
 
         ProposalChapter chapter = TestHelper.withId(ProposalChapter.builder().documentId(technical.getId()).build());
         section = TestHelper.withId(ProposalSection.builder().chapterId(chapter.getId()).title("Technical Approach").build());
@@ -363,6 +370,68 @@ class FinalFileCheckServiceTest {
         givenPrice("Grounds maintenance", "1000.00");
         service.run(bid.getId(), adminId);
         givenPrice("Grounds maintenance", "1100.00");
+
+        Map<String, Long> blockers = FinalFileCheckService.blockers(service.latest(bid.getId()));
+
+        assertThat(blockers).containsExactly(Map.entry(FinalFileCheckService.FINAL_STALE, 1L));
+    }
+
+    @Test
+    @DisplayName("TC-COMP-067 최종검사_쪽수제한넘음_걸림")
+    void 최종검사_쪽수제한넘음_걸림() {
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 2));
+        pageCount = new PageCount(3, 0, 0);
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF)).containsExactly(
+                Map.entry(FinalFileCheckService.FINAL_PAGE_LIMIT, 1L));
+        assertThat(hits(view, FinalFileCheckService.DOCUMENT_PDF).get(0))
+                .containsEntry("pageCount", 3).containsEntry("pageLimit", 2);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-068 최종검사_표지와붙임빼고셈")
+    void 최종검사_표지와붙임빼고셈() {
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 3,
+                SubmissionFormatService.PAGE_LIMIT_EXCLUDES, List.of("TITLE_PAGE", "CLIENT_ATTACHMENTS")));
+        pageCount = new PageCount(6, 1, 2);
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF))
+                .doesNotContainKey(FinalFileCheckService.FINAL_PAGE_LIMIT);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-069 최종검사_빼는것없으면_표지도셈")
+    void 최종검사_빼는것없으면_표지도셈() {
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 3));
+        pageCount = new PageCount(4, 1, 0);
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(hits(view, FinalFileCheckService.DOCUMENT_PDF).get(0))
+                .containsEntry("code", FinalFileCheckService.FINAL_PAGE_LIMIT).containsEntry("pageCount", 4);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-070 최종검사_쪽수제한없음_안셈")
+    void 최종검사_쪽수제한없음_안셈() {
+        pageCount = new PageCount(30, 0, 0);
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF))
+                .doesNotContainKey(FinalFileCheckService.FINAL_PAGE_LIMIT);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-072 제출검사_검사뒤서식바뀜_STALE")
+    void 제출검사_검사뒤서식바뀜_STALE() {
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 20));
+        service.run(bid.getId(), adminId);
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 10));
 
         Map<String, Long> blockers = FinalFileCheckService.blockers(service.latest(bid.getId()));
 

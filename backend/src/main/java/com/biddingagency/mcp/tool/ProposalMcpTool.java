@@ -5,6 +5,7 @@ import com.biddingagency.domain.bid.service.BidRequestService;
 import com.biddingagency.domain.compliance.service.ComplianceService;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.DocumentType;
+import com.biddingagency.domain.document.format.SubmissionFormatService;
 import com.biddingagency.domain.document.service.BidDocumentService;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.notice.entity.Notice;
@@ -71,6 +72,7 @@ public class ProposalMcpTool {
     private final FormSourceService formSourceService;
     private final FormFillService formFillService;
     private final EvidenceAttachService evidenceAttachService;
+    private final SubmissionFormatService submissionFormatService;
     private final ObjectMapper objectMapper;
 
     // ─── 도구 정의 ────────────────────────────────────────────────────────
@@ -93,7 +95,9 @@ public class ProposalMcpTool {
                     "공고 첨부에 그 양식 전문이 있으면 formSource {sourceFile(첨부 파일 이름), pageFrom, pageTo(양식 전문이 있는 쪽 범위, get_form_pages 로 읽어 확인)}를 적으세요. " +
                     "한 양식이 두 파일에 걸치면 section 을 파일마다 나누세요. 전문이 없는 양식은 formSource 를 적지 마세요. " +
                     "CR-172: instruction(관리자의 다시 기획 지시, 없으면 null)이 있으면 그 지시를 따라 다시 짜세요. " +
-                    "평가받는 문서는 section 마다 outline(목차 전략표 줄)을 채우세요.",
+                    "평가받는 문서는 section 마다 outline(목차 전략표 줄)을 채우세요. " +
+                    "CR-173 4회차: noticeFacts(공고 분석 사실 [{key, value, sourceFile, sourceQuote, page, confidence}])에서 이 문서가 담는 볼륨의 " +
+                    "용지, 여백, 글꼴, 글자 크기, 줄 간격, 쪽수 제한, 표지 지시를 찾아 save_proposal_structure 의 submissionFormat 에 값과 근거 사실 key 를 적으세요.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -118,7 +122,11 @@ public class ProposalMcpTool {
                     "CR-173: 정부 양식 문서의 requirementRefs 는 맡는 쪽이 SYSTEM_FORM 인 매트릭스 줄의 reqId 만 받고, 아닌 id 가 있으면 전체를 거부합니다. " +
                     "unassignedReqIds 는 어느 section 에도 걸리지 않은 정부 양식 요구 줄입니다. 모두 걸릴 때까지 section 을 더해 다시 저장하세요. " +
                     "정부 양식 section 의 formSource 는 서버가 그 파일의 쪽 글을 뽑아 양식 원문으로 저장하고, 뽑지 못한 section 은 양식 원문 없이 저장하며 " +
-                    "formSourceErrors [{title, reason}] 로 알려 줍니다. 사유를 고쳐 다시 저장하세요. 다른 문서의 formSource 는 버립니다.",
+                    "formSourceErrors [{title, reason}] 로 알려 줍니다. 사유를 고쳐 다시 저장하세요. 다른 문서의 formSource 는 버립니다. " +
+                    "CR-173 4회차: submissionFormat 은 이 문서의 문서 서식입니다. 값마다 sources 에 근거 공고 사실 key(get_proposal_design_input 의 noticeFacts)를 적고, " +
+                    "공고에 지시가 없는 값은 비워 두세요(서버가 기본값을 씁니다). 서버는 허용 범위 밖이거나 근거 사실이 없거나 그 사실 글에 값이 없는 값만 버리고 " +
+                    "formatErrors [{field, value, reason}] 로 알려 줍니다(OUT_OF_RANGE, NOT_ALLOWED, NO_SOURCE, UNKNOWN_FACT, NOT_IN_FACT, NO_PAGE_LIMIT). " +
+                    "목차 저장은 거부하지 않습니다. 버린 값의 근거를 고쳐 다시 저장할 수 있습니다. 응답 submissionFormat 은 저장된 값입니다.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -142,7 +150,14 @@ public class ProposalMcpTool {
                                     "formSource(CR-173 정부 양식 문서만 {sourceFile(공고 첨부 파일 이름), pageFrom, pageTo(1 이상 정수, 20쪽 이내)})}")
                             )
                         ))
-                    )
+                    ),
+                    "submissionFormat", Map.of("type", "object", "description",
+                        "CR-173 4회차 문서 서식(선택). {pageSize(LETTER, A4), marginsInch{top, bottom, left, right}(인치), " +
+                        "bodyFont(TIMES_NEW_ROMAN, ARIAL, CALIBRI), bodyFontPt, tableFontMinPt(표 글자 최소 크기 pt), " +
+                        "lineSpacing(1.0, 1.15, 1.5, 2.0), pageLimit(이 문서가 담는 볼륨의 쪽수 제한), " +
+                        "pageLimitExcludes(쪽수에서 빼는 것: TITLE_PAGE 표지, CLIENT_ATTACHMENTS 고객 서류 붙임 쪽), " +
+                        "titlePageRequired(표지 요구), sources{칸 이름: 근거 공고 사실 key}}. " +
+                        "그 문서가 담는 볼륨의 지시만 쓰고 지시가 없는 값은 비워 둡니다")
                 ),
                 "required", List.of("documentId", "chapters")
             )
@@ -370,6 +385,9 @@ public class ProposalMcpTool {
         result.put("winStrategy", winStrategyService.approvedForDesign(bidRequest.getId()));
         // BIZ-130: 지금 기획 회차의 다시 기획 지시
         result.put("instruction", planningService.currentInstruction(bidRequest.getId()));
+        // BIZ-152: 문서 서식의 값과 근거 사실 이름은 공고 사실에서 찾는다(get_section_context 와 같은 꼴)
+        result.put("noticeFacts", notice != null && notice.getExtractedFactsJson() != null
+                ? notice.getExtractedFactsJson() : List.of());
         return toJson(result);
     }
 
@@ -445,6 +463,16 @@ public class ProposalMcpTool {
         log.info("MCP save_proposal_structure: documentId={}, chapters={}, sections={}",
                 documentId, saved.size(), sectionCount);
 
+        // BIZ-152: 문서 서식은 값마다 검사해 지난 값만 둔다. 어긋난 값이 있어도 목차 저장은 거부하지 않는다.
+        // 보낸 서식이 없으면 빈 서식으로 덮어써 앞 기획의 서식이 남지 않는다
+        Object rawFormat = args.get("submissionFormat");
+        SubmissionFormatService.Checked format = submissionFormatService.check(rawFormat,
+                rawFormat == null ? List.of() : noticeFacts(bidRequestId));
+        bidDocumentService.replaceSubmissionFormat(documentId, format.stored());
+        if (!format.errors().isEmpty()) {
+            log.info("[CR-173] 문서 서식 값 일부를 버림: documentId={}, errors={}", documentId, format.errors());
+        }
+
         // write-section 단계가 순회할 section id 목록을 반환 (BE 파이프라인이 이를 보고 write 호출)
         List<Map<String, Object>> sectionList = new ArrayList<>();
         for (ProposalChapter ch : saved) {
@@ -467,7 +495,18 @@ public class ProposalMcpTool {
         result.put("unassignedHotButtonIds", evaluated ? planningService.unassignedHotButtonIds(bidRequestId) : List.of());
         result.put("unusedReadingIds", documentReadingService.unusedReadingIds(bidRequestId, sourceReadingIds));
         result.put("formSourceErrors", formSourceErrors);
+        result.put("submissionFormat", format.stored());
+        result.put("formatErrors", format.errors());
         return toJson(result);
+    }
+
+    /** 입찰 건 공고의 분석 사실. 설계 입력과 같은 공고문에서 읽는다 */
+    private List<Map<String, Object>> noticeFacts(UUID bidRequestId) {
+        UUID opportunityId = bidRequestService.findByIdWithDetails(bidRequestId).getOpportunity().getId();
+        List<Map<String, Object>> facts = documentCompositionService.designNotice(opportunityId)
+                .map(Notice::getExtractedFactsJson)
+                .orElse(null);
+        return facts == null ? List.of() : facts;
     }
 
     /** BIZ-133: 절마다 적은 파일과 쪽에서 서버가 양식 원문을 뽑는다. 뽑지 못한 절은 양식 원문 없이 두고 사유를 모은다 */

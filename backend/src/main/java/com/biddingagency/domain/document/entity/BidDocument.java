@@ -43,6 +43,16 @@ public class BidDocument extends BaseEntity {
     @Column(name = "template_id", columnDefinition = "BINARY(16)")
     private java.util.UUID templateId;
 
+    /** 문서 서식 (CR-173 4회차, BIZ-152). 목차 저장 때 서버 검사를 지난 값만 둔다. 목차를 저장한 적이 없으면 null */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "submission_format_json", columnDefinition = "JSON")
+    private java.util.Map<String, Object> submissionFormatJson;
+
+    /** 다시 기획하면 앞 서식을 덮어쓴다 */
+    public void replaceSubmissionFormat(java.util.Map<String, Object> format) {
+        this.submissionFormatJson = format;
+    }
+
     // Business methods
 
     /**

@@ -10,6 +10,7 @@ import { EvidencePages } from '../components/evidencePagesNode'
 import {
   Bold,
   FileDown,
+  FileText,
   Heading1,
   Heading2,
   Heading3,
@@ -48,12 +49,29 @@ import {
   lockDocument,
   unlockDocument,
   exportDocumentPdf,
+  exportDocumentDocx,
 } from '../api/client'
 import { ToneBadge } from '../components/StateBadge'
 import { Loading } from '../components/LoadState'
 import { docTypeLabel } from '../utils/documentType'
 import { blobErrorMessage } from '../utils/files'
 import type { StateTone } from '../utils/bidState'
+
+type ExportKind = 'pdf' | 'docx'
+
+// CR-173 4회차: Word 는 PDF 와 같은 버전, 같은 문서 서식으로 그린 고쳐 쓰기용 파일이다
+const EXPORTS: Record<ExportKind, {
+  load: (documentId: string) => Promise<{ data: BlobPart }>
+  type: string
+  failure: string
+}> = {
+  pdf: { load: exportDocumentPdf, type: 'application/pdf', failure: 'PDF 내보내기 실패' },
+  docx: {
+    load: exportDocumentDocx,
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    failure: 'Word 파일을 만들지 못했습니다',
+  },
+}
 
 interface DocumentVersion {
   id: string
@@ -93,6 +111,7 @@ export default function DocumentEditPage() {
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState<ExportKind | null>(null)
   const [changeSummary, setChangeSummary] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -200,19 +219,23 @@ export default function DocumentEditPage() {
     }
   }
 
-  const handleExportPdf = async () => {
-    if (!id) return
+  const downloadExport = async (kind: ExportKind) => {
+    if (!id || exporting) return
+    const target = EXPORTS[kind]
+    setExporting(kind)
     try {
-      const res = await exportDocumentPdf(id)
-      const blob = new Blob([res.data], { type: 'application/pdf' })
+      const res = await target.load(id)
+      const blob = new Blob([res.data], { type: target.type })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `${doc?.documentType?.toLowerCase() || 'document'}_v${doc?.currentVersionNo || 1}.pdf`
+      a.download = `${doc?.documentType?.toLowerCase() || 'document'}_v${doc?.currentVersionNo || 1}.${kind}`
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
-      setError(await blobErrorMessage(e, 'PDF 내보내기 실패'))
+      setError(await blobErrorMessage(e, target.failure))
+    } finally {
+      setExporting(null)
     }
   }
 
@@ -253,9 +276,13 @@ export default function DocumentEditPage() {
               <ListTree />
               Section 관리
             </Button>
-            <Button variant="outline" onClick={handleExportPdf}>
-              <FileDown />
+            <Button variant="outline" onClick={() => downloadExport('pdf')} disabled={exporting !== null}>
+              {exporting === 'pdf' ? <Spinner /> : <FileDown />}
               PDF
+            </Button>
+            <Button variant="outline" onClick={() => downloadExport('docx')} disabled={exporting !== null}>
+              {exporting === 'docx' ? <Spinner /> : <FileText />}
+              Word
             </Button>
             {!isLocked && (
               <Button variant="primary" onClick={handleSave} disabled={saving}>

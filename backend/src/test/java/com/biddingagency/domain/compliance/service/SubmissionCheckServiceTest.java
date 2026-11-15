@@ -348,6 +348,28 @@ class SubmissionCheckServiceTest {
     }
 
     @Test
+    @DisplayName("TC-COMP-071 제출검사_쪽수제한넘음_막음")
+    void 제출검사_쪽수제한넘음_막음() {
+        givenAllClear();
+        Map<String, Object> technicalPdf = new HashMap<>();
+        technicalPdf.put("fileKind", "DOCUMENT_PDF");
+        technicalPdf.put("documentType", "TECHNICAL_PROPOSAL");
+        technicalPdf.put("counts", Map.of(com.biddingagency.domain.review.service.FinalFileCheckService.FINAL_PAGE_LIMIT, 1L));
+        technicalPdf.put("hits", List.of(Map.of("code",
+                com.biddingagency.domain.review.service.FinalFileCheckService.FINAL_PAGE_LIMIT,
+                "pageCount", 23, "pageLimit", 20)));
+        given(finalFileCheckService.latest(bidRequestId)).willReturn(new com.biddingagency.domain.review.dto.FinalFileCheckDto.View(
+                UUID.randomUUID(), com.biddingagency.domain.review.entity.FinalCheckStatus.DONE, null, ANALYZED_AT,
+                false, null, List.of(technicalPdf)));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(check.blockers()).containsExactly(new SubmissionCheckService.Blocker(
+                com.biddingagency.domain.review.service.FinalFileCheckService.FINAL_PAGE_LIMIT, 1));
+        assertThat(check.submittable()).isFalse();
+    }
+
+    @Test
     @DisplayName("IT-10-134 3 제출검사_파일만들지못한검사_제출불가")
     void 제출검사_파일만들지못한검사_제출불가() {
         givenAllClear();
