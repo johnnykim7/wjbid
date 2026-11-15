@@ -3,13 +3,14 @@
 -- 전체 리뷰와 최종 파일 검사가 시작 조건에서 막히는 장면. 시딩 공고에는 SHALL 줄 하나가 있어 제출 검사 영역이 그려진다
 -- 1번은 문서 작성 중이고 리뷰 회차가 없는 건, 2번은 관리자 검토인데 아직 쓰지 않은 절이 하나 있는 건,
 -- 3번은 최종 파일 검사를 누를 문서 작성 중인 건이다. 공고에 사전 분석이 없어 어느 건도 제안서를 작성하지 않는다
+-- 공고는 비활성으로 둬 고객 공고 목록에 뜨지 않게 한다
 -- @key 10.b125_a_bid SELECT '[[uuid:03:1]]' AS id, HEX(id) AS hex FROM bid_requests WHERE id = [[id:03:1]] AND state = 'GENERATING' AND NOT EXISTS (SELECT 1 FROM proposal_reviews WHERE bid_request_id = [[id:03:1]])
 -- @key 10.b125_b_bid SELECT '[[uuid:03:2]]' AS id, HEX(id) AS hex FROM bid_requests WHERE id = [[id:03:2]] AND state = 'REVIEW' AND EXISTS (SELECT 1 FROM proposal_section WHERE id = [[id:09:2]] AND status = 'PENDING')
 -- @key 10.b133_bid SELECT '[[uuid:03:3]]' AS id, HEX(id) AS hex FROM bid_requests WHERE id = [[id:03:3]] AND state = 'GENERATING'
 INSERT INTO members (id, email, company_name, role, created_at, updated_at)
 VALUES ([[id:01:1]], '[[email:a]]', '시딩 회사 10-18', 'CUSTOMER', [[now]], [[now]]);
 INSERT INTO opportunities (id, notice_id, title, active, created_at, updated_at)
-VALUES ([[id:02:1]], '[[notice:1]]', 'Seed opportunity 10-18', 1, [[now]], [[now]]);
+VALUES ([[id:02:1]], '[[notice:1]]', 'Seed opportunity 10-18', 0, [[now]], [[now]]);
 INSERT INTO opportunity_requirement_items (id, opportunity_id, category, title, requirement_json, req_id, req_level, sort_order, created_at, updated_at)
 VALUES ([[id:0a:1]], [[id:02:1]], 'DOCUMENT', '수행 실적 증명서', '{}', 'REQ-SEED-1', 'SHALL', 1, [[now]], [[now]]);
 INSERT INTO bid_requests (id, member_id, opportunity_id, state, state_history, service_level, created_at, updated_at)
