@@ -312,6 +312,18 @@ class FinalFileCheckServiceTest {
     }
 
     @Test
+    @DisplayName("IT-10-134 3 최종검사_파일만들기실패_그파일사유와막는이유")
+    void 최종검사_파일만들기실패_그파일사유와막는이유() {
+        given(documentPdfService.export(technical.getId())).willThrow(new RuntimeException("font not found"));
+        service.run(bid.getId(), adminId);
+
+        View latest = service.latest(bid.getId());
+
+        assertThat(file(latest, "DOCUMENT_PDF").get("failureReason")).isEqualTo("font not found");
+        assertThat(FinalFileCheckService.blockers(latest)).containsEntry(FinalFileCheckService.FINAL_FAILED, 1L);
+    }
+
+    @Test
     @DisplayName("TC-COMP-057 최종검사_상태밖_거부")
     void 최종검사_상태밖_거부() {
         ReflectionTestUtils.setField(bid, "state", BidRequestState.GENERATING);

@@ -103,7 +103,7 @@ class SeedFile:
 
     def cleanup(self):
         """시딩 회원, 시딩 공고, 시딩 해시에 딸린 행을 자식부터 지운다. 시험 중 서버가 그 입찰 건에 만든 행(제안서 장과 절,
-        문서 버전, 검증 기록)도 함께 지워야 다시 넣을 수 있다"""
+        문서 버전, 검증 기록, 리뷰 회차와 최종 파일 검사)도 함께 지워야 다시 넣을 수 있다"""
         member = f"m.email LIKE 'seed.{self.stem}.%@example.com'"
         opps = f"SELECT o.id FROM opportunities o WHERE o.notice_id LIKE 'SEED-{self.stem}-%'"
         # 시험 계정이 고객으로 보는 장면은 입찰 건 회원이 시딩 회원이 아니다. 시딩 공고에 건 입찰 건도 지운다
@@ -113,6 +113,9 @@ class SeedFile:
         chapters = f'SELECT pc.id FROM proposal_chapter pc WHERE pc.document_id IN ({docs})'
         sections = f'SELECT ps.id FROM proposal_section ps WHERE ps.chapter_id IN ({chapters})'
         return [
+            f'DELETE FROM proposal_review_findings WHERE review_id IN (SELECT pr.id FROM proposal_reviews pr WHERE pr.bid_request_id IN ({bids}))',
+            f'DELETE FROM proposal_reviews WHERE bid_request_id IN ({bids})',
+            f'DELETE FROM final_file_checks WHERE bid_request_id IN ({bids})',
             f'DELETE FROM proposal_block WHERE section_id IN ({sections})',
             f'DELETE FROM proposal_section WHERE chapter_id IN ({chapters})',
             f'DELETE FROM proposal_chapter WHERE document_id IN ({docs})',

@@ -5,7 +5,8 @@ import { act } from '@testing-library/react'
 import { afterEach, beforeAll, test } from 'vitest'
 import { judge, noMaterial, reportTo } from '../report'
 import { fake } from '../fake'
-import { apiGet, buttonNamed, click, loginAs, openScreen, screen, screenText, sectionOf, settled, text, transitionTo, user } from '../harness'
+import { API, apiGet, buttonNamed, click, loginAs, openScreen, screen, screenText, sectionOf, settled, text, transitionTo, user, within } from '../harness'
+import { docTypeLabel } from '../../src/utils/documentType'
 import { seedId } from '../seed'
 import { traffic } from '../setup'
 
@@ -1143,4 +1144,728 @@ test('IT-10-087 결정만이거나 회차가 없는 건에는 PDF 다운로드�
   } finally {
     printing.restore()
   }
+})
+
+// CR-174 전체 리뷰와 최종 파일 검사.
+// 상태를 바꾸는 시험은 시험 고객 계정의 입찰 건에만 건다. 리뷰 시작, 반영, 절 다시 쓰기는 실제 AI 작업이고
+// Aimbase 워크플로우는 한 번에 하나만 부르므로 시험 고객 건에서 돌던 작업이 끝난 뒤에 부른다.
+// 앞 시험이 남긴 상태를 뒤 시험이 재료로 쓴다. 리뷰 없는 건(135)을 먼저 읽고, 리뷰를 돌려(123) 지적을 만들고,
+// 최종 파일 검사(131) 뒤 같은 건에 반영(127)해 검사가 지난 건(132)을 만든다. 반영이 다시 쓰는 동안 작성 중인 건(125)을 읽는다
+
+const QA_EMAILS = (process.env.VTEST_QA_EMAILS ?? 'qa-cr143@example.com,qa-reg-1011@example.com,qa-cr171@example.com').split(',')
+const DECLINE_REASON = '발주사 양식이 이 문장을 정합니다'
+
+interface BidRow { id: string; state: string; memberEmail: string | null }
+interface ListPage<T> { content?: T[]; totalPages?: number }
+interface FindingLoc {
+  documentType: string | null
+  documentId: string | null
+  sectionId: string
+  sectionLabel: string | null
+  sectionTitle: string | null
+  quote: string
+}
+interface Finding {
+  findingId: string
+  rank: number
+  critical: boolean
+  locations: FindingLoc[]
+  status: 'OPEN' | 'APPLIED' | 'DECLINED'
+  stale: boolean
+}
+interface ReviewOv {
+  review: { status: 'RUNNING' | 'DONE' | 'FAILED'; finishedAt: string | null; failureReason: string | null } | null
+  startable: boolean
+  notStartableReason: string | null
+  summary: { open: number; stale: number; declined: number }
+  findings: Finding[]
+}
+interface FinalFile { fileKind: string; documentType: string | null; counts: Record<string, number>; failureReason: string | null }
+interface SubCheck {
+  lines: unknown[]
+  blockers: { code: string; count: number }[]
+  price: { status: string }
+  finalCheck: { checkedAt: string | null; checkedBy: { name?: string | null } | null; stale: boolean; files: FinalFile[] } | null
+}
+interface TreeSection { id: string; subfactorLabel?: string | null; title?: string | null; status: string }
+interface SectionBody { status: string; locked: boolean; blocks: unknown[] }
+
+async function qaBids(state?: string): Promise<BidRow[]> {
+  const out: BidRow[] = []
+  for (let page = 0; page < 50; page++) {
+    const p = await apiGet<ListPage<BidRow>>(`/admin/bid-requests?page=${page}&size=100${state ? `&state=${state}` : ''}`)
+    out.push(...(p?.content ?? []))
+    if (!p || page + 1 >= (p.totalPages ?? 1)) break
+  }
+  return out.filter((b) => !!b.memberEmail && QA_EMAILS.includes(b.memberEmail))
+}
+
+const reviewOf = (id: string) => apiGet<ReviewOv>(`/admin/bid-requests/${id}/review`)
+const checkOf = (id: string) => apiGet<SubCheck>(`/admin/bid-requests/${id}/submission-check`)
+const docsOf = async (id: string) => (await apiGet<BidDoc[]>(`/bid-documents?bidRequestId=${id}`)) ?? []
+const sectionsOf = async (docId: string): Promise<TreeSection[]> =>
+  ((await apiGet<{ chapters: { sections: TreeSection[] }[] }>(`/admin/bid-documents/${docId}/chapters`))?.chapters ?? []).flatMap((c) => c.sections)
+const sectionBody = (docId: string, sectionId: string) => apiGet<SectionBody>(`/admin/bid-documents/${docId}/sections/${sectionId}`)
+const fresh = (ov: ReviewOv) => ov.findings.filter((f) => f.status === 'OPEN' && !f.stale)
+// 지적은 한 절 안의 블록 여럿을 짚기도 한다. 자리가 모두 한 절이면 그 절에 걸린 지적이다
+const oneSection = (f: Finding) => f.locations.length > 0 && !!f.locations[0].documentId
+  && f.locations.every((l) => l.sectionId === f.locations[0].sectionId && l.documentId === f.locations[0].documentId)
+const placeName = (loc: FindingLoc) =>
+  [loc.documentType ? docTypeLabel(loc.documentType) : '', [loc.sectionLabel, loc.sectionTitle].filter(Boolean).join(' ')].filter(Boolean).join(' / ')
+
+/** 다른 탭에서 누른 것에 해당한다. 판정은 화면에서 읽은 것으로 한다 */
+async function apiPost(path: string): Promise<number> {
+  const res = await fetch(`${API}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${localStorage.getItem('adminToken') ?? ''}` },
+  })
+  return res.status
+}
+
+/** 시험 고객 건에서 돌고 있는 AI 작업. 리뷰 중인 회차나 작성 중인 절이 있으면 그 건과 이유 */
+async function busyWork(): Promise<string> {
+  for (const b of await qaBids('REVIEW')) {
+    if ((await reviewOf(b.id))?.review?.status === 'RUNNING') return `${b.id} 리뷰 중`
+    for (const d of await docsOf(b.id)) {
+      if ((await sectionsOf(d.id)).some((s) => s.status === 'DRAFTING')) return `${b.id} 절 작성 중`
+    }
+  }
+  return ''
+}
+
+/**
+ * 시험 고객 건의 AI 작업이 끝날 때까지 기다린다. 절 상태는 작성이 끝나면 바로 작성 끝이 되고 검증은 그 뒤에 돈다.
+ * 검증이 1분 안팎이라 2분 30초 동안 내리 조용해야 끝난 때로 친다. 시한을 넘기면 돌고 있던 작업을 돌려준다
+ */
+async function untilIdle(limitMs = 30 * 60_000): Promise<string> {
+  const until = Date.now() + limitMs
+  let quietFrom = 0
+  let last = ''
+  while (Date.now() < until) {
+    last = await busyWork()
+    if (last) quietFrom = 0
+    else if (quietFrom === 0) quietFrom = Date.now()
+    else if (Date.now() - quietFrom >= 150_000) return ''
+    await wait(30_000)
+  }
+  return `시험 고객 건의 AI 작업이 시한 안에 끝나지 않았다(${last || '마지막 조회는 조용함'})`
+}
+
+async function doneRounds(): Promise<{ id: string; ov: ReviewOv }[]> {
+  const out: { id: string; ov: ReviewOv }[] = []
+  for (const b of await qaBids('REVIEW')) {
+    const ov = await reviewOf(b.id)
+    if (ov?.review?.status === 'DONE') out.push({ id: b.id, ov })
+  }
+  return out
+}
+
+const reviewCard = () => document.getElementById('proposal-review')
+const reviewHead = () => reviewCard()?.querySelector('section') ?? null
+const reviewBadge = () => text(reviewHead()?.firstElementChild)
+const endedAt = () => Array.from(reviewHead()?.querySelectorAll('span') ?? []).map((s) => text(s)).find((s) => /^끝 .*\d/.test(s)) ?? ''
+const startButton = () => buttonNamed('전체 리뷰 시작')
+
+interface FindingRowShown { rank: number; badge: string; critical: boolean; box: HTMLButtonElement | null; el: HTMLElement }
+
+/** 전체 리뷰 영역의 지적 줄. 위에서부터 */
+function findingRows(): FindingRowShown[] {
+  const list = reviewCard()?.querySelector('ul.divide-y')
+  return Array.from(list?.children ?? []).map((li) => {
+    const head = li.firstElementChild
+    return {
+      rank: Number(text(head?.querySelector('span.font-medium'))),
+      badge: text(head?.querySelector('span.ml-auto')),
+      critical: Array.from(head?.children ?? []).some((c) => text(c) === '치명'),
+      box: li.querySelector<HTMLButtonElement>('[role="checkbox"]'),
+      el: li as HTMLElement,
+    }
+  })
+}
+const rowOf = (rank: number) => findingRows().find((r) => r.rank === rank)
+
+/** 전체 리뷰 영역 요약 한 줄의 이름과 수 */
+function reviewSummary(): Record<string, number> {
+  const out: Record<string, number> = {}
+  const ul = reviewCard()?.querySelector('ul:not(.divide-y)')
+  for (const li of Array.from(ul?.children ?? [])) {
+    const m = text(li).match(/^(.+?) (\d+)$/)
+    if (m) out[m[1]] = Number(m[2])
+  }
+  return out
+}
+const summaryLine = (s: Record<string, number>) => Object.entries(s).map(([k, v]) => `${k} ${v}`).join(', ') || '요약 없음'
+
+const finalSection = () => screen.queryByText('최종 파일 검사', { selector: 'h3' })?.closest('section') ?? null
+const finalButton = () => {
+  const sec = finalSection()
+  return sec ? (within(sec).queryByRole('button', { name: '최종 파일 검사' }) as HTMLButtonElement | null) : null
+}
+const finalRows = () =>
+  Array.from(finalSection()?.querySelector('ul')?.children ?? []).map((li) => ({ name: text(li.querySelector('span.font-medium')), el: li as HTMLElement }))
+
+/** 제출 검사 판정 머리의 막는 이유 줄. "<이유> <수>" 그대로 */
+function blockerItems(): string[] {
+  const head = screen.queryAllByText(/^제출 (가능|불가)$/)[0]?.closest('section')
+  return Array.from(head?.querySelectorAll('li') ?? []).map((li) => text(li))
+}
+const blockerNames = () => blockerItems().map((s) => s.replace(/ \d+$/, ''))
+
+async function untilFinalDone(limitMs = 10 * 60_000) {
+  const until = Date.now() + limitMs
+  while (finalButton()?.disabled && Date.now() < until) await wait(2_000)
+  await settled()
+}
+
+async function hasPlaceholder(bidId: string): Promise<boolean> {
+  for (const d of await docsOf(bidId)) {
+    for (const s of await sectionsOf(d.id)) {
+      const body = await sectionBody(d.id, s.id)
+      if (JSON.stringify(body?.blocks ?? []).includes('[Client data required:')) return true
+    }
+  }
+  return false
+}
+
+// 최종 파일 검사를 돌린 건. 반영 시험(127)이 같은 건을 고치면 IT-10-132 의 재료가 된다
+let checkedBid = ''
+
+// 알림 줄은 단추와 옆 글이 따로 놓여 화면에서는 떨어져 보이지만 글을 이어 읽으면 붙는다. 단추 글을 떼고 옆 글만 본다
+function alertRest(link: Element | null | undefined): string {
+  const line = text(link?.closest('section'))
+  const label = text(link)
+  return link && line.startsWith(label) ? line.slice(label.length).trim() : ''
+}
+
+test('IT-10-135 제출 검사 영역의 리뷰 알림 줄이 처리 전, 지남 수를 보이고 누르면 전체 리뷰로 가며 리뷰는 제출을 막지 않는다', async () => {
+  const ID = 'IT-10-135'
+  const rounds: { id: string; ov: ReviewOv | null }[] = []
+  for (const b of await qaBids('REVIEW')) rounds.push({ id: b.id, ov: await reviewOf(b.id) })
+  const a = rounds.find((r) => r.ov && !r.ov.review)
+  if (!a) {
+    noMaterial(ID, 1, '리뷰 회차가 없는 시험 고객의 관리자 검토 건이 없다')
+  } else {
+    await openScreen(`/bid-requests/${a.id}`)
+    const link = buttonNamed('전체 리뷰')
+    const rest = alertRest(link)
+    judge(ID, 1, text(link) === '전체 리뷰' && rest === '전체 리뷰를 하지 않았습니다' ? 'pass' : 'fail',
+      '리뷰 알림 줄이 "전체 리뷰" 와 "전체 리뷰를 하지 않았습니다" 인지', link ? `단추 ${text(link)} / 옆 글 ${rest}` : '리뷰 알림 줄 없음')
+  }
+  const b = rounds.find((r) => r.ov?.review?.status === 'DONE' && r.ov.summary.open > 0 && r.ov.summary.stale > 0)
+  if (!b) {
+    for (const n of [2, 3]) noMaterial(ID, n, '처리 전 지적과 지남 지적이 함께 있는 끝난 회차의 시험 고객 건이 없다')
+    return
+  }
+  await openScreen(`/bid-requests/${b.id}`)
+  const link = buttonNamed('전체 리뷰')
+  const rest = alertRest(link)
+  const m = rest.match(/^(.+) 끝, 처리 전 (\d+), 지남 (\d+)$/)
+  const sum = reviewSummary()
+  judge(ID, 2, text(link) === '전체 리뷰' && !!m && `끝 ${m[1]}` === endedAt() && Number(m[2]) === sum['처리 전'] && Number(m[3]) === sum['지남'] ? 'pass' : 'fail',
+    '리뷰 알림 줄이 "<끝 시각> 끝, 처리 전 n, 지남 m" 이고 끝 시각, n, m 이 전체 리뷰 영역의 끝 시각, 요약의 처리 전, 지남 수와 같은지',
+    `알림 줄 단추 ${text(link) || '없음'} / 옆 글 ${rest || '없음'} / 전체 리뷰 영역 ${endedAt() || '끝 시각 없음'}, ${summaryLine(sum)}`)
+  const targets: Element[] = []
+  const keep = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+    targets.push(this)
+  }
+  try {
+    if (link) await click(link)
+  } finally {
+    HTMLElement.prototype.scrollIntoView = keep
+  }
+  const card = reviewCard()
+  judge(ID, 3, !!card && targets.includes(card) && text(card).startsWith('전체 리뷰') ? 'pass' : 'fail',
+    '[전체 리뷰] 를 누르면 화면이 전체 리뷰 영역으로 옮겨 가는지. 가상 화면은 배치를 하지 않으므로 화면을 옮겨 보이라고 부른 대상이 머리 "전체 리뷰" 로 시작하는 전체 리뷰 영역인지 본다',
+    `옮겨 보이라고 부른 대상 ${targets.map((e) => e.id || e.tagName).join(', ') || '없음'}`)
+})
+
+test('IT-10-123 관리자 검토 건에서 전체 리뷰를 시작하면 리뷰 중으로 돌고 끝나면 치명이 먼저인 지적 목록이 인용과 함께 보인다', async () => {
+  const ID = 'IT-10-123'
+  const busy = await untilIdle()
+  const cands: { id: string; ov: ReviewOv }[] = []
+  for (const b of await qaBids('REVIEW')) {
+    const ov = await reviewOf(b.id)
+    if (ov?.startable) cands.push({ id: b.id, ov })
+  }
+  // 리뷰 회차가 없는 건은 IT-10-135 의 재료라 남기고 회차가 있는 건부터 쓴다. 그 가운데 앞 회차가 끝난 건을 먼저 쓴다.
+  // 큰 제안서는 Aimbase 실행기가 10분에 끊어 리뷰가 끝나지 않는다(Aimbase CR-192). 그 결함은 CR-174 진행 기록에 따로 남긴다
+  const order = (c: { ov: ReviewOv }) => (!c.ov.review ? 2 : c.ov.review.status === 'DONE' ? 0 : 1)
+  cands.sort((x, y) => order(x) - order(y))
+  const pick = busy ? undefined : cands[0]
+  if (!pick) {
+    for (const n of [1, 3, 5]) noMaterial(ID, n, busy || '리뷰를 시작할 수 있는 시험 고객의 관리자 검토 건이 없다')
+    return
+  }
+  await openScreen(`/bid-requests/${pick.id}`)
+  const start = startButton()
+  if (start) await click(start)
+  const near = text(startButton()?.parentElement)
+  judge(ID, 1, reviewBadge() === '리뷰 중' && near.includes('리뷰가 돌고 있습니다') ? 'pass' : 'fail',
+    '[전체 리뷰 시작] 을 누른 직후 영역 머리 상태가 "리뷰 중" 이고 단추 옆에 "리뷰가 돌고 있습니다" 가 있는지',
+    `머리 상태 ${reviewBadge() || '없음'} / 단추 옆 ${near || '단추 없음'}`)
+  // 화면을 다시 열지 않고 영역이 스스로 다시 불러 바뀌는지 본다
+  const until = Date.now() + 30 * 60_000
+  while (reviewBadge() === '리뷰 중' && Date.now() < until) await wait(10_000)
+  await settled()
+  const state = reviewBadge()
+  judge(ID, 3, state === '끝' && !!endedAt() ? 'pass' : 'fail',
+    '화면을 다시 열지 않아도 머리 상태가 "끝" 으로 바뀌고 끝 시각이 보이는지',
+    `머리 상태 ${state || '없음'} / ${endedAt() || '끝 시각 없음'}`)
+  const rows = findingRows()
+  const crit = rows.filter((r) => r.critical).length
+  if (state !== '끝' || crit === 0 || crit === rows.length) {
+    noMaterial(ID, 5, state !== '끝' ? `리뷰가 끝나지 않았다(머리 상태 ${state || '없음'})` : `지적 ${rows.length}개 가운데 치명이 ${crit}개라 치명과 아닌 지적이 함께 있지 않다`)
+    return
+  }
+  judge(ID, 5, rows.slice(0, crit).every((r) => r.critical) ? 'pass' : 'fail',
+    '치명 꼬리표가 있는 지적이 모두 치명 꼬리표가 없는 지적보다 위에 있는지',
+    `위에서부터 ${rows.map((r) => `${r.rank}${r.critical ? ' 치명' : ''}`).join(', ')}`)
+}, 70 * 60_000)
+
+test('IT-10-124 리뷰 지적은 점수 없이 다섯 유형만 내고 자리표시를 지적으로 내지 않으며 고칠 방향이 근거 자료 안에 있다', async () => {
+  const ID = 'IT-10-124'
+  const done = (await doneRounds()).find((r) => r.ov.findings.length > 0)
+  if (!done) {
+    noMaterial(ID, 1, '지적이 있는 끝난 리뷰 회차의 시험 고객 건이 없다')
+    return
+  }
+  await openScreen(`/bid-requests/${done.id}`)
+  const card = reviewCard()?.cloneNode(true) as HTMLElement | undefined
+  // 문제, 고칠 방향, 근거, 인용은 AI 가 쓴 문장이라 빼고 영역의 칸 이름만 본다
+  card?.querySelectorAll('dd, p.bg-muted').forEach((e) => e.remove())
+  const names = text(card)
+  const hit = names.match(/점수|채점|배점/g) ?? []
+  judge(ID, 1, !!card && hit.length === 0 ? 'pass' : 'fail', '전체 리뷰 영역에 점수, 모의 채점, 배점 칸이 없는지',
+    !card ? '전체 리뷰 영역 없음' : hit.length ? `${hit.join(', ')} 이 보인다: ${names.slice(0, 300)}` : `칸 이름 ${names.slice(0, 300)}`)
+})
+
+test('IT-10-126 받지 않음은 이유를 적어야 저장되고 새로고침 뒤에도 상태와 이유, 결정한 관리자가 남는다', async () => {
+  const ID = 'IT-10-126'
+  const cands = (await doneRounds()).filter((r) => r.ov.findings.filter((f) => f.status === 'OPEN').length >= 2 && fresh(r.ov).length > 0)
+  cands.sort((x, y) => fresh(y.ov).length - fresh(x.ov).length)
+  const pick = cands[0]
+  if (!pick) {
+    for (const n of [1, 2, 3, 4]) noMaterial(ID, n, '처리 전 지적이 둘 이상인 끝난 리뷰 회차의 시험 고객 건이 없다')
+    return
+  }
+  // 반영 시험(127, 128)이 쓸 지적을 남기려고 순위가 가장 뒤인 처리 전 지적을 받지 않는다
+  const target = fresh(pick.ov).sort((x, y) => y.rank - x.rank)[0]
+  await openScreen(`/bid-requests/${pick.id}`)
+  const before = reviewSummary()
+  const row = rowOf(target.rank)
+  const open = row ? within(row.el).queryByRole('button', { name: '받지 않음' }) : null
+  if (open) await click(open)
+  const save = buttonNamed('저장')
+  judge(ID, 1, !!save && save.disabled ? 'pass' : 'fail', '이유 칸을 비운 채 [저장] 이 비활성인지',
+    save ? (save.disabled ? '비활성' : '활성') : `저장 단추 없음 / ${text(row?.el).slice(0, 200) || `${target.rank}번 지적 줄 없음`}`)
+  const box = document.getElementById('decline-reason')
+  if (box) await user.type(box, DECLINE_REASON)
+  const save2 = buttonNamed('저장')
+  if (save2) await click(save2)
+  const toast = screenText().includes('저장했습니다')
+  const dialog = screen.queryByRole('dialog')
+  judge(ID, 2, toast && !dialog ? 'pass' : 'fail', '"저장했습니다" 알림이 뜨고 창이 닫히는지',
+    `알림 ${toast ? '있음' : '없음'} / 창 ${dialog ? `열림 ${text(dialog).slice(0, 150)}` : '닫힘'}`)
+  // 브라우저에서 다시 불러오는 것에 해당한다
+  await openScreen(`/bid-requests/${pick.id}`)
+  const after = rowOf(target.rank)
+  const reason = after ? text(Array.from(after.el.querySelectorAll('dt')).find((d) => text(d) === '이유')?.nextElementSibling) : ''
+  judge(ID, 3, after?.badge === '받지 않음' && reason === DECLINE_REASON ? 'pass' : 'fail',
+    `그 지적 줄 상태 칸이 "받지 않음" 이고 이유 칸이 "${DECLINE_REASON}" 인지`,
+    `${target.rank}번 지적 상태 ${after?.badge || '줄 없음'} / 이유 ${reason || '없음'}`)
+  const now = reviewSummary()
+  judge(ID, 4, now['받지 않음'] === before['받지 않음'] + 1 && now['처리 전'] === before['처리 전'] - 1 ? 'pass' : 'fail',
+    '요약의 받지 않음 수가 1 많고 처리 전 수가 1 적은지', `전 ${summaryLine(before)} / 뒤 ${summaryLine(now)}`)
+})
+
+test('IT-10-131 최종 파일 검사를 돌리면 내보낼 파일마다 사유별 걸린 수와 걸린 자리가 보이고 판정 머리 막는 이유에 실린다', async () => {
+  const ID = 'IT-10-131'
+  const checks: { id: string; check: SubCheck | null; docs: BidDoc[] }[] = []
+  for (const b of await qaBids('REVIEW')) checks.push({ id: b.id, check: await checkOf(b.id), docs: await docsOf(b.id) })
+  const never = checks.find((c) => c.check && !c.check.finalCheck)
+  if (!never) {
+    noMaterial(ID, 1, '최종 파일 검사를 한 적 없는 시험 고객의 관리자 검토 건이 없다')
+  } else {
+    await openScreen(`/bid-requests/${never.id}`)
+    const shown = text(finalSection())
+    judge(ID, 1, shown.includes('최종 파일 검사를 하지 않았습니다') && blockerNames().includes('최종 파일 검사를 다시 할 것') ? 'pass' : 'fail',
+      '"최종 파일 검사를 하지 않았습니다" 가 보이고 판정 머리 막는 이유에 "최종 파일 검사를 다시 할 것" 이 있는지',
+      `최종 파일 검사 칸 ${shown.slice(0, 150) || '없음'} / 막는 이유 ${blockerItems().join(', ') || '없음'}`)
+  }
+  const busy = await untilIdle()
+  const ranked: { id: string; docs: BidDoc[]; open: number }[] = []
+  for (const c of checks) {
+    if (!c.check || c.docs.length < 2 || !['INCOMPLETE', 'COMPLETE'].includes(c.check.price.status)) continue
+    const ov = await reviewOf(c.id)
+    ranked.push({ id: c.id, docs: c.docs, open: ov ? fresh(ov).length : 0 })
+  }
+  // 처리 전 지적이 많은 건이 반영 시험(127)의 건이 되므로 그 건부터 검사한다
+  ranked.sort((x, y) => y.open - x.open)
+  let pick: { id: string; docs: BidDoc[] } | undefined
+  for (const c of busy ? [] : ranked) {
+    if (await hasPlaceholder(c.id)) {
+      pick = c
+      break
+    }
+  }
+  if (!pick) {
+    for (const n of [2, 3, 4, 5, 6]) noMaterial(ID, n, busy || '문서가 둘 이상이고 가격 항목과 본문에 남은 자리표시가 있는 시험 고객의 관리자 검토 건이 없다')
+    return
+  }
+  checkedBid = pick.id
+  await openScreen(`/bid-requests/${pick.id}`)
+  const run = finalButton()
+  const clickedAt = Date.now()
+  if (run) await user.click(run)
+  await wait(150)
+  const during = text(finalSection())
+  judge(ID, 2, !!finalButton()?.disabled && during.includes('파일을 만들어 검사하고 있습니다') ? 'pass' : 'fail',
+    '[최종 파일 검사] 를 누르면 단추가 잠기고 "파일을 만들어 검사하고 있습니다" 가 보이는지',
+    `단추 ${finalButton() ? (finalButton()?.disabled ? '잠김' : '살아 있음') : '없음'} / ${during.slice(0, 150)}`)
+  await untilFinalDone()
+  const fc = (await checkOf(pick.id))?.finalCheck
+  const got = finalRows().map((r) => r.name).sort()
+  const want = [...pick.docs.map((d) => `${docTypeLabel(d.documentType)} PDF`), '가격 표 엑셀'].sort()
+  judge(ID, 3, JSON.stringify(got) === JSON.stringify(want) ? 'pass' : 'fail',
+    '파일 줄이 그 건 문서마다 "<문서> PDF" 하나씩과 "가격 표 엑셀" 하나인지', `파일 줄 ${got.join(', ') || '없음'} / 그 건 문서 ${want.join(', ')}`)
+  const last = text(finalSection()?.querySelector('p'))
+  const who = fc?.checkedBy?.name ?? ''
+  const fresher = !!fc?.checkedAt && new Date(fc.checkedAt).getTime() >= clickedAt - 120_000
+  judge(ID, 4, fresher && /^마지막 검사 .*\d/.test(last) && !!who && last.includes(who) ? 'pass' : 'fail',
+    '"마지막 검사" 뒤에 이번 검사 시각과 누른 관리자 이름이 보이는지', `${last || '마지막 검사 줄 없음'} / 서버 기록 ${fc?.checkedAt ?? '없음'} ${who || '이름 없음'}`)
+  const names = blockerNames()
+  judge(ID, 5, !names.includes('최종 파일 검사를 다시 할 것') && names.includes('파일에 남은 자리표시') ? 'pass' : 'fail',
+    '판정 머리 막는 이유에 "최종 파일 검사를 다시 할 것" 이 없고 "파일에 남은 자리표시" 가 있는지', blockerItems().join(', ') || '막는 이유 없음')
+  const held = finalRows().filter((r) => text(r.el).includes('파일에 남은 자리표시'))
+  const lines: string[] = []
+  let complete = held.length > 0
+  for (const r of held) {
+    const open = within(r.el).queryByRole('button', { name: '펼치기' })
+    if (open) await click(open)
+    for (const li of Array.from(r.el.querySelectorAll('ul li')).filter((x) => text(x.firstElementChild) === '파일에 남은 자리표시')) {
+      const parts = Array.from(li.children).map((c) => text(c))
+      lines.push(parts.join(' | '))
+      if (parts.length < 3 || parts.some((p) => !p)) complete = false
+    }
+  }
+  judge(ID, 6, complete && lines.length > 0 ? 'pass' : 'fail',
+    '자리표시가 걸린 파일 줄을 펼치면 줄마다 사유 이름, 절 제목이나 엑셀 칸 위치, 인용 글이 있는지',
+    `${held.map((r) => r.name).join(', ') || '자리표시가 걸린 파일 줄 없음'} / ${lines.slice(0, 5).join(' // ') || '펼친 줄 없음'}`)
+}, 50 * 60_000)
+
+test('IT-10-127 선택한 지적을 반영하면 그 지적이 걸린 절만 고칠 것을 싣고 차례로 다시 쓰여 검증을 다시 거치고 문서가 한 번 묶인다', async () => {
+  const ID = 'IT-10-127'
+  const busy = await untilIdle()
+  const rounds = (await doneRounds()).sort((p, q) => Number(q.id === checkedBid) - Number(p.id === checkedBid))
+  let pick: { id: string; x: Finding; y: Finding; doc: string } | undefined
+  let reversed = false
+  const orders = new Map<string, string[]>()
+  for (const r of busy ? [] : rounds) {
+    const single = fresh(r.ov).filter(oneSection)
+    for (const x of single) {
+      for (const y of single) {
+        const a = x.locations[0]
+        const b = y.locations[0]
+        if (x === y || a.documentId !== b.documentId || a.sectionId === b.sectionId) continue
+        const doc = a.documentId as string
+        if (!orders.has(doc)) orders.set(doc, (await sectionsOf(doc)).map((s) => s.id))
+        const order = orders.get(doc) ?? []
+        // 순위와 절 순서가 엇갈린 둘을 먼저 쓴다. 확인 창이 순위가 아니라 절 순서로 늘어놓는지 보려는 것이다
+        const flip = (x.rank < y.rank) !== (order.indexOf(a.sectionId) < order.indexOf(b.sectionId))
+        if (!pick || (flip && !reversed)) {
+          pick = { id: r.id, x, y, doc: a.documentId as string }
+          reversed = flip
+        }
+        if (reversed) break
+      }
+      if (reversed) break
+    }
+    if (pick) break
+  }
+  if (!pick) {
+    for (const n of [1, 2]) noMaterial(ID, n, busy || '같은 문서의 서로 다른 절에 하나씩 걸린 처리 전 지적 둘이 있는 시험 고객 건이 없다')
+    return
+  }
+  const order = (await sectionsOf(pick.doc)).map((s) => s.id)
+  const want = [pick.x, pick.y]
+    .sort((p, q) => order.indexOf(p.locations[0].sectionId) - order.indexOf(q.locations[0].sectionId))
+    .map((f) => placeName(f.locations[0]))
+  await openScreen(`/bid-requests/${pick.id}`)
+  for (const f of [pick.x, pick.y]) {
+    const box = screen.queryByRole('checkbox', { name: `${f.rank}번 지적 선택` })
+    if (box) await click(box)
+  }
+  const go = buttonNamed('선택한 지적 반영')
+  if (go) await click(go)
+  const dialog = screen.queryByRole('dialog')
+  const got = Array.from(dialog?.querySelector('ul.divide-y')?.children ?? []).map((li) => text(li))
+  judge(ID, 1, JSON.stringify(got) === JSON.stringify(want) ? 'pass' : 'fail',
+    '확인 창의 다시 쓸 절이 두 절 "<문서> / <절 라벨> <절 제목>" 이고 문서 순서, 절 순서대로인지',
+    `확인 창 ${got.join(', ') || (dialog ? '절 목록 없음' : '창 없음')} / 절 순서 ${want.join(', ')} (선택한 지적 ${pick.x.rank}, ${pick.y.rank}번${reversed ? ', 순위와 절 순서가 엇갈림' : ''})`)
+  const apply = dialog ? within(dialog).queryByRole('button', { name: '반영' }) : null
+  if (apply) await click(apply)
+  const closed = !screen.queryByRole('dialog')
+  const badges = [pick.x, pick.y].map((f) => `${f.rank}번 ${rowOf(f.rank)?.badge || '줄 없음'}`)
+  judge(ID, 2, closed && [pick.x, pick.y].every((f) => rowOf(f.rank)?.badge === '반영') ? 'pass' : 'fail',
+    '[반영] 을 누르면 창이 닫히고 두 지적의 상태 칸이 "반영" 인지', `창 ${closed ? '닫힘' : '열림'} / ${badges.join(', ')}`)
+}, 40 * 60_000)
+
+test('IT-10-125 시작 조건이 안 맞으면 시작 단추가 잠기고 단추 옆에 이유가 보이며 회차가 생기지 않는다', async () => {
+  const ID = 'IT-10-125'
+  // 시딩 10-18 의 1번(문서 작성 중, 회차 없음)과 2번(관리자 검토, 아직 쓰지 않은 절 하나)
+  const a = seedId('10.b125_a_bid')
+  const aOv = a ? await reviewOf(a) : null
+  if (!a || !aOv || aOv.review !== null) {
+    noMaterial(ID, 1, '리뷰 회차가 없는 문서 작성 중인 시딩 건이 없다(seed 10-18)')
+  } else {
+    await openScreen(`/bid-requests/${a}`)
+    const card = reviewCard()
+    judge(ID, 1, !card ? 'pass' : 'fail', '문서 작성 중인 건의 화면에 전체 리뷰 영역이 없는지', card ? `영역이 있다: ${text(card).slice(0, 200)}` : '영역 없음')
+  }
+  const b = seedId('10.b125_b_bid')
+  if (!b || (await reviewOf(b))?.notStartableReason !== 'REVIEW_SECTION_DRAFTING') {
+    noMaterial(ID, 3, '아직 쓰지 않은 절이 있는 관리자 검토 시딩 건이 없다(seed 10-18)')
+    return
+  }
+  await openScreen(`/bid-requests/${b}`)
+  const start = startButton()
+  const near = text(start?.parentElement)
+  judge(ID, 3, !!start?.disabled && near.includes('작성 중이거나 아직 쓰지 않은 절이 있습니다') ? 'pass' : 'fail',
+    '[전체 리뷰 시작] 이 비활성이고 단추 옆에 "작성 중이거나 아직 쓰지 않은 절이 있습니다" 가 보이는지',
+    `단추 ${start ? (start.disabled ? '비활성' : '활성') : '없음'} / 단추 옆 ${near || '없음'}`)
+})
+
+test('IT-10-128 리뷰 뒤 절 본문이 바뀌면 그 절의 처리 전 지적이 지남으로 보이고 반영이 막힌다', async () => {
+  const ID = 'IT-10-128'
+  const busy = await untilIdle()
+  let pick: { id: string; f: Finding; g: Finding; doc: string; sec: string } | undefined
+  for (const r of busy ? [] : await doneRounds()) {
+    const cands = fresh(r.ov)
+    for (const f of cands.filter(oneSection)) {
+      const x = f.locations[0]
+      const g = cands.find((c) => c !== f && c.locations.every((l) => l.sectionId !== x.sectionId))
+      if (!g || (await sectionBody(x.documentId as string, x.sectionId))?.locked !== false) continue
+      pick = { id: r.id, f, g, doc: x.documentId as string, sec: x.sectionId }
+      break
+    }
+    if (pick) break
+  }
+  if (!pick) {
+    for (const n of [1, 2, 3, 4, 5]) noMaterial(ID, n, busy || '한 절에만 걸린 처리 전 지적과 그 절이 아닌 절의 처리 전 지적이 함께 있는 시험 고객 건이 없다')
+    return
+  }
+  await openScreen(`/bid-requests/${pick.id}`)
+  const box = screen.queryByRole('checkbox', { name: `${pick.f.rank}번 지적 선택` })
+  if (box) await click(box)
+  const go = buttonNamed('선택한 지적 반영')
+  if (go) await click(go)
+  // 2단계: 확인 창을 띄운 채 다른 탭에서 그 절을 다시 쓰게 하고 작성과 검증이 끝날 때까지 기다린다
+  const asked = await apiPost(`/admin/bid-documents/${pick.doc}/sections/${pick.sec}/regenerate`)
+  if (asked >= 300) {
+    for (const n of [1, 2, 3, 4, 5]) noMaterial(ID, n, `절 다시 쓰기 요청이 ${asked} 로 거절됐다`)
+    return
+  }
+  const until = Date.now() + 20 * 60_000
+  let began = false
+  while (Date.now() < until) {
+    const st = (await sectionBody(pick.doc, pick.sec))?.status
+    if (st === 'DRAFTING') began = true
+    else if (began) break
+    await wait(10_000)
+  }
+  const still = await untilIdle()
+  if (!began || still) {
+    for (const n of [1, 2, 3, 4, 5]) noMaterial(ID, n, still || '절 다시 쓰기가 시작되지 않았다')
+    return
+  }
+  const dialog = screen.queryByRole('dialog')
+  const apply = dialog ? within(dialog).queryByRole('button', { name: '반영' }) : null
+  if (apply) await click(apply)
+  const after = screen.queryByRole('dialog')
+  const band = text(after)
+  judge(ID, 1, band.includes('반영하지 않았습니다. 아래 지적을 빼고 다시 선택하세요') ? 'pass' : 'fail',
+    '[반영] 을 누르면 창 맨 위 빨간 띠에 "반영하지 않았습니다. 아래 지적을 빼고 다시 선택하세요" 가 있는지', band.slice(0, 300) || '창 없음')
+  const lines = Array.from(after?.querySelectorAll('li') ?? []).map((li) => text(li))
+  const wantLine = `${pick.f.rank}번 지적: 리뷰 뒤 이 절 본문이 바뀌었습니다`
+  judge(ID, 2, lines.includes(wantLine) ? 'pass' : 'fail', `빨간 띠에 "${wantLine}" 줄이 있는지`, lines.join(', ') || '줄 없음')
+  const cancel = after ? within(after).queryByRole('button', { name: '취소' }) : null
+  if (cancel) await click(cancel)
+  await openScreen(`/bid-requests/${pick.id}`)
+  const f = rowOf(pick.f.rank)
+  const g = rowOf(pick.g.rank)
+  judge(ID, 3, f?.badge === '지남' && !!f.box?.disabled ? 'pass' : 'fail', `${pick.f.rank}번 지적 줄 상태 칸이 "지남" 이고 선택 칸이 비활성인지`,
+    `상태 ${f?.badge || '줄 없음'} / 선택 칸 ${f?.box ? (f.box.disabled ? '비활성' : '활성') : '없음'}`)
+  judge(ID, 4, text(f?.el).includes('리뷰 뒤 이 절 본문이 바뀌었습니다. 다시 리뷰하세요') ? 'pass' : 'fail',
+    `${pick.f.rank}번 지적 줄 아래 "리뷰 뒤 이 절 본문이 바뀌었습니다. 다시 리뷰하세요" 가 보이는지`, text(f?.el).slice(-200) || '줄 없음')
+  judge(ID, 5, g?.badge === '처리 전' && !!g.box && !g.box.disabled ? 'pass' : 'fail', `${pick.g.rank}번 지적 줄 상태 칸이 "처리 전" 이고 선택 칸이 활성인지`,
+    `상태 ${g?.badge || '줄 없음'} / 선택 칸 ${g?.box ? (g.box.disabled ? '비활성' : '활성') : '없음'}`)
+}, 70 * 60_000)
+
+test('IT-10-132 검사 뒤 문서 판이 바뀌면 다시 검사해야 한다고 보이고 제출 가능이 아니며 다시 돌리면 사라진다', async () => {
+  const ID = 'IT-10-132'
+  const busy = await untilIdle()
+  const bids = (await qaBids('REVIEW')).sort((p, q) => Number(q.id === checkedBid) - Number(p.id === checkedBid))
+  let pick: BidRow | undefined
+  for (const b of bids) {
+    if ((await checkOf(b.id))?.finalCheck?.stale) {
+      pick = b
+      break
+    }
+  }
+  if (!pick) {
+    for (const n of [1, 2, 4]) noMaterial(ID, n, '최종 파일 검사 뒤 문서가 바뀐 시험 고객의 관리자 검토 건이 없다')
+    return
+  }
+  await openScreen(`/bid-requests/${pick.id}`)
+  const last = text(finalSection()?.querySelector('p'))
+  judge(ID, 1, last.startsWith('마지막 검사') && last.includes('다시 검사해야 합니다') ? 'pass' : 'fail',
+    '마지막 검사 시각 옆에 "다시 검사해야 합니다" 가 보이는지', last || '마지막 검사 줄 없음')
+  judge(ID, 2, blockerNames().includes('최종 파일 검사를 다시 할 것') ? 'pass' : 'fail',
+    '판정 머리 막는 이유에 "최종 파일 검사를 다시 할 것" 이 있는지', blockerItems().join(', ') || '막는 이유 없음')
+  if (busy) {
+    noMaterial(ID, 4, busy)
+    return
+  }
+  const run = finalButton()
+  if (run) await user.click(run)
+  await wait(150)
+  await untilFinalDone()
+  const again = text(finalSection())
+  judge(ID, 4, !!run && !again.includes('다시 검사해야 합니다') ? 'pass' : 'fail',
+    '[최종 파일 검사] 를 다시 돌린 뒤 "다시 검사해야 합니다" 가 보이지 않는지', again.slice(0, 200) || '최종 파일 검사 칸 없음')
+}, 50 * 60_000)
+
+test('IT-10-129 지적 자리를 누르면 그 문서의 절 화면이 열리고 그 절이 펼쳐진다', async () => {
+  const ID = 'IT-10-129'
+  let pick: { id: string; f: Finding; loc: FindingLoc } | undefined
+  for (const r of await doneRounds()) {
+    // 반영한 지적은 그 절을 다시 써서 인용이 본문에 없다. 처리 전이고 지나지 않은 지적만 쓴다
+    for (const f of fresh(r.ov)) {
+      const loc = f.locations.find((l) => l.documentType === 'TECHNICAL_PROPOSAL' && l.documentId)
+      if (loc) {
+        pick = { id: r.id, f, loc }
+        break
+      }
+    }
+    if (pick) break
+  }
+  if (!pick) {
+    for (const n of [1, 2, 3]) noMaterial(ID, n, 'Technical Proposal 의 절에 걸린 지적이 있는 끝난 회차의 시험 고객 건이 없다')
+    return
+  }
+  const name = placeName(pick.loc)
+  const section = [pick.loc.sectionLabel, pick.loc.sectionTitle].filter(Boolean).join(' ')
+  await openScreen(`/bid-requests/${pick.id}`)
+  const row = rowOf(pick.f.rank)
+  const link = row ? Array.from(row.el.querySelectorAll('a')).find((a) => text(a) === name) : undefined
+  if (link) await click(link)
+  const at = `${window.location.pathname}${window.location.search}`
+  judge(ID, 1, at.endsWith(`/documents/${pick.loc.documentId}/sections?section=${pick.loc.sectionId}`) ? 'pass' : 'fail',
+    `자리 "${name}" 를 누르면 주소가 /documents/{그 문서}/sections?section={그 절} 인지`, link ? at : `${pick.f.rank}번 지적 줄에 자리 "${name}" 가 없다`)
+  const chosen = screen.queryAllByRole('button').filter((b) => b.classList.contains('ring-1')).map((b) => text(b))
+  const titled = screen.queryAllByText(section).some((e) => !e.closest('button'))
+  const quote = pick.loc.quote.replace(/\s+/g, ' ').trim().slice(0, 60)
+  const body = !!quote && screenText().includes(quote)
+  judge(ID, 2, chosen.length === 1 && chosen[0].startsWith(section) && titled && body ? 'pass' : 'fail',
+    '왼쪽 목차의 그 절 줄에 선택 테두리가 있고 오른쪽 머리에 그 절의 라벨과 제목, 아래에 그 절 본문이 보이는지',
+    `선택 테두리 ${chosen.join(', ') || '없음'} / 오른쪽 머리 ${titled ? section : '없음'} / 본문에 인용 앞부분 ${body ? '있음' : `없음(${quote})`}`)
+  await act(async () => {
+    window.history.back()
+  })
+  await wait(500)
+  await settled()
+  const back = window.location.pathname.endsWith(`/bid-requests/${pick.id}`)
+  const rows = findingRows().length
+  judge(ID, 3, back && rows > 0 ? 'pass' : 'fail', '뒤로 가기를 누르면 입찰 상세로 돌아와 전체 리뷰 영역의 지적 목록이 보이는지',
+    `주소 ${window.location.pathname} / 지적 줄 ${rows}`)
+})
+
+test('IT-10-130 리뷰가 실패하면 사유와 함께 실패로 보이고 다시 시작할 수 있으며 지적 0개로 끝나면 지적이 없다고 보인다', async () => {
+  const ID = 'IT-10-130'
+  const rounds: { id: string; ov: ReviewOv | null }[] = []
+  for (const b of await qaBids('REVIEW')) rounds.push({ id: b.id, ov: await reviewOf(b.id) })
+  const failed = rounds.find((r) => r.ov?.review?.status === 'FAILED')
+  if (!failed?.ov?.review) {
+    for (const n of [1, 2]) noMaterial(ID, n, '지금 회차가 실패한 시험 고객의 관리자 검토 건이 없다')
+  } else {
+    await openScreen(`/bid-requests/${failed.id}`)
+    const reason = failed.ov.review.failureReason ?? ''
+    const boxed = Array.from(reviewCard()?.querySelectorAll('[role="alert"]') ?? []).map((e) => text(e))
+    judge(ID, 1, reviewBadge() === '실패' && !!reason && boxed.some((t) => t.includes(reason)) ? 'pass' : 'fail',
+      '머리 상태가 "실패" 이고 실패 사유 글이 빨간 상자에 보이는지', `머리 상태 ${reviewBadge() || '없음'} / 빨간 상자 ${boxed.join(', ') || '없음'} / 서버 사유 ${reason || '없음'}`)
+    const start = startButton()
+    judge(ID, 2, !!start && !start.disabled ? 'pass' : 'fail', '[전체 리뷰 시작] 이 활성인지', start ? (start.disabled ? '비활성' : '활성') : '단추 없음')
+  }
+  const empty = rounds.find((r) => r.ov?.review?.status === 'DONE' && r.ov.findings.length === 0)
+  if (!empty) {
+    noMaterial(ID, 3, '지적 0개로 끝난 회차의 시험 고객 건이 없다')
+    return
+  }
+  await openScreen(`/bid-requests/${empty.id}`)
+  judge(ID, 3, reviewBadge() === '끝' && text(reviewCard()).includes('리뷰 지적이 없습니다') ? 'pass' : 'fail',
+    '머리 상태가 "끝" 이고 "리뷰 지적이 없습니다" 가 보이는지', `머리 상태 ${reviewBadge() || '없음'} / ${text(reviewCard()).slice(0, 200)}`)
+})
+
+test('IT-10-133 관리자 검토나 확정이 아닌 건은 최종 파일 검사가 막히고 기록이 남지 않는다', async () => {
+  const ID = 'IT-10-133'
+  // 시딩 10-18 의 3번. 문서 작성 중이고 공고에 SHALL 줄이 있어 제출 검사 영역이 그려진다
+  const pick = seedId('10.b133_bid')
+  const c = pick ? await checkOf(pick) : null
+  if (!pick || !c || c.lines.length === 0) {
+    noMaterial(ID, 1, '제출 검사 줄이 있는 문서 작성 중인 시딩 건이 없다(seed 10-18)')
+    return
+  }
+  await openScreen(`/bid-requests/${pick}`)
+  const run = finalButton()
+  if (run) await click(run)
+  const shown = screenText().includes('관리자 검토나 확정 단계에서만 할 수 있습니다')
+  judge(ID, 1, !!run && shown ? 'pass' : 'fail', '[최종 파일 검사] 를 누르면 "관리자 검토나 확정 단계에서만 할 수 있습니다" 알림이 뜨는지',
+    run ? (shown ? '알림 있음' : '알림 없음') : '최종 파일 검사 단추 없음')
+})
+
+test('IT-10-134 파일을 만들지 못하면 그 파일 줄에 만들지 못했다는 꼬리표와 사유가 보이고 제출 가능이 아니다', async () => {
+  const ID = 'IT-10-134'
+  // 기술 문서 PDF 를 만들다 예외가 나는 상황은 상용에 장애를 넣지 않고는 만들 수 없다. 최종 파일 검사가 있는
+  // 관리자 검토 건의 실제 제출 검사 응답을 받아, 예외가 났을 때 서버가 고쳐 쓰는 칸만 바꿔 화면에 돌려준다
+  let pick: { id: string; check: SubCheck } | undefined
+  for (const b of await qaBids('REVIEW')) {
+    const check = await checkOf(b.id)
+    if (check?.finalCheck?.files.some((x) => x.fileKind === 'DOCUMENT_PDF' && x.documentType === 'TECHNICAL_PROPOSAL')) {
+      pick = { id: b.id, check }
+      break
+    }
+  }
+  if (!pick) {
+    for (const n of [1, 2]) noMaterial(ID, n, '최종 파일 검사에 기술 문서 PDF 줄이 있는 관리자 검토 시험 고객 건이 없다')
+    return
+  }
+  const reason = 'PdfException: 시험용 예외 글'
+  const fc = pick.check.finalCheck!
+  const body = {
+    ...pick.check,
+    submittable: false,
+    blockers: [...pick.check.blockers.filter((b) => b.code !== 'FINAL_STALE' && b.code !== 'FINAL_FAILED'), { code: 'FINAL_FAILED', count: 1 }],
+    finalCheck: {
+      ...fc,
+      status: 'FAILED',
+      stale: false,
+      failureReason: `TECHNICAL_PROPOSAL: ${reason}`,
+      files: fc.files.map((x) => x.fileKind === 'DOCUMENT_PDF' && x.documentType === 'TECHNICAL_PROPOSAL'
+        ? { ...x, fileName: null, failureReason: reason } : x),
+    },
+  }
+  fake.fail('GET', new RegExp(`/admin/bid-requests/${pick.id}/submission-check(\\?|$)`), 200, body,
+    '문서 PDF 를 만들다 RuntimeException 이 나면 그 파일의 failureReason 에 예외 글을 담고 검사 상태를 FAILED, '
+    + '검사 사유를 "문서 종류: 예외 글" 로 남기며 막는 이유에 FINAL_FAILED 1 을 더해 submittable 이 false 다'
+    + '(FinalFileCheckService checkDocument, run, blockers / SubmissionCheckService check)')
+  await openScreen(`/bid-requests/${pick.id}`)
+  const row = finalRows().find((r) => r.name === `${docTypeLabel('TECHNICAL_PROPOSAL')} PDF`)
+  const shown = text(row?.el)
+  judge(ID, 1, shown.includes('만들지 못했습니다') && shown.includes(reason) ? 'pass' : 'fail',
+    `${fake.said()}. 기술 문서 PDF 줄에 "만들지 못했습니다" 꼬리표가 있고 그 옆에 사유 글이 있는지`,
+    `${shown.slice(0, 300) || '기술 문서 PDF 줄 없음'} / 흉내 낸 사유 ${reason} / 가로챈 요청 ${fake.hits()}회`)
+  judge(ID, 2, blockerItems().includes('만들지 못한 파일 1') ? 'pass' : 'fail',
+    `${fake.said()}. 판정 머리 막는 이유에 "만들지 못한 파일 1" 이 있는지`,
+    `${blockerItems().join(', ') || '막는 이유 없음'} / 가로챈 요청 ${fake.hits()}회`)
 })

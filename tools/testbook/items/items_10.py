@@ -271,6 +271,289 @@ def refused(i, code, reason=None):
     s = f"r[{i}]['status'] == 409 and r[{i}]['body'].get('error') == '{code}'"
     return s + (f" and r[{i}]['body'].get('reason') == '{reason}'" if reason else '')
 
+
+# CR-174 전체 리뷰와 최종 파일 검사. 리뷰 시작, 받지 않음, 절 다시 쓰기처럼 흔적이 남는 호출은 시험 고객 세 계정의 건에만 건다.
+# 리뷰 지적 반영은 절 다시 쓰기를 부르므로 받아들여지게 부르지 않는다. 지남 거부는 없는 지적 번호를 함께 실어 어떤 경우에도 거부되게 한다
+QA174 = ("JOIN members m ON m.id = br.member_id WHERE m.email IN "
+         "('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com')")
+REVIEW_API = '/api/admin/bid-requests/{val:0:id}/review'
+APPLY_API = '/api/admin/bid-requests/{val:0:id}/review/apply'
+DECLINE_API = '/api/admin/bid-requests/{val:0:bid}/review/findings/{val:0:fid}/decline'
+CHECK_API = '/api/admin/bid-requests/{val:0:id}/submission-check'
+FINAL_API = '/api/admin/bid-requests/{val:0:id}/final-check'
+SECTION_API = '/api/admin/bid-documents/{val:0:doc}/sections/{val:0:id}'
+REGEN_API = SECTION_API + '/regenerate'
+NO_FINDING = '00000000-0000-0000-0000-000000000000'
+DECLINE_REASON = '발주사 양식이 이 문장을 정합니다'
+FINDING_TYPES = ('CONSISTENCY', 'COMPLIANCE', 'READABILITY', 'PROOF', 'EXPRESSION')
+STARTED = "x['status'] == 200 and x['body']['status'] != 'DRAFTED'"
+ENDED = "x['status'] == 200 and x['body']['status'] != 'DRAFTING'"
+
+
+def loc_table(f, alias='jt'):
+    return (f"JSON_TABLE({f}.locations_json, '$[*]' COLUMNS (sid VARCHAR(36) PATH '$.sectionId', "
+            f"quote LONGTEXT PATH '$.quote')) {alias}")
+
+
+def bid_sections(bid):
+    return (f"proposal_section s9 JOIN proposal_chapter c9 ON c9.id = s9.chapter_id "
+            f"JOIN bid_documents d9 ON d9.id = c9.document_id WHERE d9.bid_request_id = {bid}")
+
+
+def busy(bid):
+    """작성 중이거나 아직 쓰지 않은 절 수. 리뷰 시작(BIZ-147)과 반영(BIZ-146)을 막는다"""
+    return f"(SELECT COUNT(*) FROM {bid_sections(bid)} AND s9.status IN ('DRAFTING', 'PENDING'))"
+
+
+def latest_round(bid, col='r9.id'):
+    """그 건의 지금 회차. 가장 늦게 시작한 회차다(ProposalReviewService.current)"""
+    return f"(SELECT {col} FROM proposal_reviews r9 WHERE r9.bid_request_id = {bid} ORDER BY r9.started_at DESC LIMIT 1)"
+
+
+def moved(f):
+    """처리 전 지적 f 의 자리 절 가운데 회차 시작 뒤 블록이 바뀐 절이 있다. 지남(BIZ-145)은 시작 때와 지금의 본문 지문이
+    다른지로 정하는데 지문은 SQL 로 셀 수 없어 블록 시각으로 가늠한다. 서버가 실제로 지남으로 보는지는 판정이 응답에서 본다"""
+    return (f"EXISTS (SELECT 1 FROM {loc_table(f, 'jt9')} JOIN proposal_block b9 ON {uuid_of('b9.section_id')} = jt9.sid "
+            f"WHERE GREATEST(b9.created_at, COALESCE(b9.updated_at, b9.created_at)) > "
+            f"(SELECT r8.started_at FROM proposal_reviews r8 WHERE r8.id = {f}.review_id))")
+
+
+def stale_bid(extra=''):
+    """끝난 지금 회차에 지남으로 보이는 처리 전 지적이 있는 건"""
+    return (f"SELECT HEX(br.id) AS hex, {uuid_of('br.id')} AS id FROM bid_requests br {QA174} {extra} "
+            f"AND EXISTS (SELECT 1 FROM proposal_review_findings f JOIN proposal_reviews r ON r.id = f.review_id "
+            f"WHERE r.id = {latest_round('br.id')} AND r.status = 'DONE' AND f.status = 'OPEN' AND {moved('f')}) "
+            f"ORDER BY br.id LIMIT 1")
+
+
+# 회차를 열 건. 반영한 지적이나 지남 지적이 있는 지금 회차는 반영과 지남 판정의 재료라 덮지 않는다
+START_BID = (f"SELECT HEX(br.id) AS hex, {uuid_of('br.id')} AS id, "
+             f"(SELECT COUNT(*) FROM proposal_reviews r1 WHERE r1.bid_request_id = br.id) AS rounds "
+             f"FROM bid_requests br {QA174} AND br.state = 'REVIEW' AND (SELECT COUNT(*) FROM {bid_sections('br.id')}) > 0 "
+             f"AND {busy('br.id')} = 0 "
+             f"AND NOT EXISTS (SELECT 1 FROM proposal_reviews r2 WHERE r2.bid_request_id = br.id AND r2.status = 'RUNNING') "
+             f"AND NOT EXISTS (SELECT 1 FROM proposal_review_findings f2 WHERE f2.review_id = {latest_round('br.id')} "
+             f"AND (f2.status = 'APPLIED' OR (f2.status = 'OPEN' AND {moved('f2')}))) "
+             f"ORDER BY rounds, br.id LIMIT 1")
+LAST_ROUND = (f"SELECT r.status, r.finding_count, "
+              f"(SELECT COUNT(*) FROM proposal_review_findings f WHERE f.review_id = r.id) AS n "
+              f"FROM proposal_reviews r JOIN bid_requests br ON br.id = r.bid_request_id {QA174} ORDER BY r.started_at DESC LIMIT 1")
+DONE_ROUND = (f"SELECT HEX(r.id) AS hex, (SELECT COUNT(*) FROM proposal_block b7 JOIN proposal_section s7 ON s7.id = b7.section_id "
+              f"JOIN proposal_chapter c7 ON c7.id = s7.chapter_id JOIN bid_documents d7 ON d7.id = c7.document_id "
+              f"WHERE d7.bid_request_id = r.bid_request_id AND b7.content_json LIKE '%[Client data required:%') AS ph "
+              f"FROM proposal_reviews r JOIN bid_requests br ON br.id = r.bid_request_id {QA174} AND r.status = 'DONE' "
+              f"ORDER BY r.finished_at DESC LIMIT 1")
+ROUND_COUNTS = ("SELECT (SELECT COUNT(*) FROM proposal_reviews WHERE bid_request_id = UNHEX('{val:0:hex}')) AS a, "
+                "(SELECT COUNT(*) FROM proposal_reviews WHERE bid_request_id = UNHEX('{val:1:hex}')) AS b")
+FINDING_ROW = ("SELECT status, decline_reason, HEX(decided_by) AS decided FROM proposal_review_findings "
+               "WHERE id = UNHEX('{val:0:hex}')")
+
+
+def open_finding(n):
+    """끝난 지금 회차에 처리 전 지적이 n 개 이상인 건의 가장 뒤 순위 처리 전 지적. 회차를 가장 늦게 시작한 건이 먼저다"""
+    return (f"SELECT HEX(f.id) AS hex, {uuid_of('f.id')} AS fid, {uuid_of('br.id')} AS bid FROM proposal_review_findings f "
+            f"JOIN proposal_reviews r ON r.id = f.review_id JOIN bid_requests br ON br.id = r.bid_request_id {QA174} "
+            f"AND r.status = 'DONE' AND r.id = {latest_round('br.id')} AND f.status = 'OPEN' "
+            f"AND (SELECT COUNT(*) FROM proposal_review_findings f2 WHERE f2.review_id = r.id AND f2.status = 'OPEN') >= {n} "
+            f"ORDER BY r.started_at DESC, f.critical, f.order_no DESC LIMIT 1")
+
+
+# 마지막 반영 한 번. 반영은 선택한 지적에 같은 시각을 적는다(ProposalReviewService.apply)
+APPLIED_BATCH = (f"SELECT HEX(r.id) AS rhex, {uuid_of('r.id')} AS rid, HEX(r.bid_request_id) AS bhex, MAX(f.decided_at) AS at "
+                 f"FROM proposal_review_findings f JOIN proposal_reviews r ON r.id = f.review_id "
+                 f"JOIN bid_requests br ON br.id = r.bid_request_id {QA174} AND f.status = 'APPLIED' "
+                 f"GROUP BY r.id, r.bid_request_id ORDER BY at DESC LIMIT 1")
+IN_BATCH = "f.review_id = UNHEX('{val:0:rhex}') AND f.status = 'APPLIED' AND f.decided_at = '{val:0:at}'"
+BATCH_SIDS = f"(SELECT jt.sid FROM proposal_review_findings f, {loc_table('f')} WHERE {IN_BATCH})"
+BATCH_PROBLEMS = f"SELECT jt.sid, f.problem FROM proposal_review_findings f, {loc_table('f')} WHERE {IN_BATCH}"
+BATCH_SECTIONS = (f"SELECT {uuid_of('s.id')} AS sid, HEX(c.document_id) AS doc, s.fix_notes_json AS fx, "
+                  f"(SELECT MIN(g.created_at) FROM generation_log g WHERE g.target_type = 'WRITE_SECTION' AND g.target_id = s.id "
+                  f"AND g.created_at > '{{val:0:at}}') AS w, "
+                  f"(SELECT MIN(v.verified_at) FROM verification_log v WHERE v.target_type = 'PROPOSAL_SECTION' AND v.method = 'LLM' "
+                  f"AND v.target_id = s.id AND v.verified_at > '{{val:0:at}}') AS v, "
+                  f"(SELECT COUNT(*) FROM verification_log v WHERE v.target_type = 'PROPOSAL_SECTION' AND v.method = 'LLM' "
+                  f"AND v.target_id = s.id AND v.verified_at > '{{val:0:at}}' AND v.verified_at <= "
+                  f"(SELECT MIN(dv.created_at) FROM bid_document_versions dv WHERE dv.document_id = c.document_id "
+                  f"AND dv.created_at > '{{val:0:at}}')) AS n "
+                  f"FROM proposal_section s JOIN proposal_chapter c ON c.id = s.chapter_id WHERE {uuid_of('s.id')} IN {BATCH_SIDS}")
+BATCH_DOCS = (f"SELECT HEX(dv.document_id) AS doc, "
+              f"MAX(CASE WHEN dv.created_at <= '{{val:0:at}}' THEN dv.version_no END) AS before_no, "
+              f"MIN(CASE WHEN dv.created_at > '{{val:0:at}}' THEN dv.version_no END) AS after_no, "
+              f"MIN(CASE WHEN dv.created_at > '{{val:0:at}}' THEN dv.created_at END) AS after_at FROM bid_document_versions dv "
+              f"WHERE dv.document_id IN (SELECT c.document_id FROM proposal_section s JOIN proposal_chapter c ON c.id = s.chapter_id "
+              f"WHERE {uuid_of('s.id')} IN {BATCH_SIDS}) GROUP BY dv.document_id")
+BATCH_END = f"SELECT MAX(x.after_at) AS end_at FROM ({BATCH_DOCS}) x"
+OTHER_BLOCKS = (f"SELECT COUNT(*) AS n FROM proposal_block b JOIN proposal_section s ON s.id = b.section_id "
+                f"JOIN proposal_chapter c ON c.id = s.chapter_id JOIN bid_documents d ON d.id = c.document_id "
+                f"WHERE d.bid_request_id = UNHEX('{{val:0:bhex}}') AND {uuid_of('s.id')} NOT IN {BATCH_SIDS} "
+                f"AND GREATEST(b.created_at, COALESCE(b.updated_at, b.created_at)) > '{{val:0:at}}' "
+                f"AND GREATEST(b.created_at, COALESCE(b.updated_at, b.created_at)) <= '{{val:1:end_at}}'")
+# 다시 쓰기가 검증 FAIL 로 한 번 더 돌면 고칠 것이 VERIFY 로 바뀌고 반영 지적은 reviewItems 로 남는다(AIWorkflowService.verifyFixNotes)
+FIX_NOTES_MATCH = (
+    "all((lambda n: (n['source'] == 'REVIEW' and n.get('reviewId') == r[0][0]['rid'] and len(n.get('items') or []) > 0 "
+    "or n['source'] == 'VERIFY' and len(n.get('reviewItems') or []) > 0) "
+    "and sorted(set(i['problem'] for i in (n['items'] if n['source'] == 'REVIEW' else n['reviewItems']))) "
+    "== sorted(set(y['problem'] for y in r[2] if y['sid'] == x['sid'])))(loads(x['fx'])) for x in r[1])")
+STALE_FINDINGS = (f"SELECT {uuid_of('f.id')} AS id FROM proposal_review_findings f WHERE f.review_id = {latest_round(THIS_BID)} "
+                  f"AND f.status = 'OPEN' AND {moved('f')}")
+WITH_NO_FINDING = f"SELECT JSON_ARRAYAGG(x.id) AS ids FROM ({STALE_FINDINGS} UNION ALL SELECT '{NO_FINDING}' AS id) x"
+STALE_GUARDED = [('sql', stale_bid(f"AND br.state = 'REVIEW' AND {busy('br.id')} = 0")), ('sql', STALE_FINDINGS),
+                 ('sql', WITH_NO_FINDING), ('api', ADMIN, 'POST', APPLY_API, {'findingIds': '{json:2:ids}'})]
+LATEST_CHECKED_BID = (f"SELECT {uuid_of('br.id')} AS id FROM final_file_checks fc JOIN bid_requests br ON br.id = fc.bid_request_id "
+                      f"{QA174} ORDER BY fc.checked_at DESC LIMIT 1")
+CHANGED_AFTER_CHECK_BID = (f"SELECT {uuid_of('br.id')} AS id FROM bid_requests br {QA174} "
+                           f"AND EXISTS (SELECT 1 FROM bid_document_versions dv JOIN bid_documents d ON d.id = dv.document_id "
+                           f"WHERE d.bid_request_id = br.id AND dv.created_at > "
+                           f"(SELECT MAX(fc.checked_at) FROM final_file_checks fc WHERE fc.bid_request_id = br.id)) "
+                           f"ORDER BY br.id LIMIT 1")
+CHECK_COUNT = "SELECT COUNT(*) AS n FROM final_file_checks WHERE bid_request_id = UNHEX('{val:0:hex}')"
+FINAL_SUMS = ("(lambda files, got: all(int(got.get(c, 0)) == sum([int((f.get('counts') or {}).get(c) or 0) for f in files]) "
+              "for c in set(sum([[k for k in (f.get('counts') or {})] for f in files], []) + [k for k in got])))"
+              "(r[1]['body']['finalCheck']['files'] or [], {b['code']: b['count'] for b in r[1]['body']['blockers'] "
+              "if b['code'].startswith('FINAL_') and b['code'] not in ('FINAL_STALE', 'FINAL_FAILED')})")
+# 고칠 것이 남은 절을 먼저 집어 비워지는지 본다. 지금 회차에서 반영한 절은 반영 판정(IT-10-127)의 재료라 건드리지 않는다.
+# 양식 원문이 있는 절은 충실성 검증을 부르지 않아(BIZ-132) 검증 뒤 묶기를 볼 수 없다
+REGEN_SECTION = (f"SELECT {uuid_of('d.id')} AS doc, HEX(d.id) AS dhex, {uuid_of('s.id')} AS id, HEX(s.id) AS hex, "
+                 f"(SELECT MAX(dv.version_no) FROM bid_document_versions dv WHERE dv.document_id = d.id) AS before_no "
+                 f"FROM proposal_section s JOIN proposal_chapter c ON c.id = s.chapter_id JOIN bid_documents d ON d.id = c.document_id "
+                 f"JOIN bid_requests br ON br.id = d.bid_request_id {QA174} AND br.state = 'REVIEW' "
+                 f"AND d.document_type = 'TECHNICAL_PROPOSAL' AND s.status = 'DRAFTED' AND s.form_source_json IS NULL "
+                 f"AND {busy('br.id')} = 0 "
+                 f"AND NOT EXISTS (SELECT 1 FROM proposal_reviews r2 WHERE r2.bid_request_id = br.id AND r2.status = 'RUNNING') "
+                 f"AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(s.fix_notes_json, '$.reviewId')), '') <> "
+                 f"COALESCE({latest_round('br.id', uuid_of('r9.id'))}, '-') "
+                 f"ORDER BY s.fix_notes_json IS NULL, s.min_words, s.id LIMIT 1")
+# 절 상태는 작성이 끝나면 바로 작성 끝이 되고 검증과 문서 묶기는 그 뒤에 돈다. 검증이 실패하면 한 번 더 쓰므로
+# 작성 끝을 본 뒤 4분 기다려 다시 작성 끝을 기다리고 2분 더 둔다. 다음 조회가 AI 작업을 겹쳐 부르지 않게 한다
+REGEN_DONE = [('poll', ADMIN, SECTION_API, ENDED, 1800, 20), ('poll', ADMIN, SECTION_API, 'False', 240, 30),
+              ('poll', ADMIN, SECTION_API, ENDED, 1800, 20), ('poll', ADMIN, SECTION_API, 'False', 120, 30)]
+LAST_WRITTEN = (f"SELECT HEX(s.id) AS hex, HEX(c.document_id) AS dhex, s.status FROM generation_log g "
+                f"JOIN proposal_section s ON s.id = g.target_id JOIN proposal_chapter c ON c.id = s.chapter_id "
+                f"JOIN bid_documents d ON d.id = c.document_id JOIN bid_requests br ON br.id = d.bid_request_id {QA174} "
+                f"AND g.target_type = 'WRITE_SECTION' AND s.form_source_json IS NULL ORDER BY g.created_at DESC LIMIT 1")
+VERSION_AFTER_VERIFY = ("SELECT (SELECT MAX(created_at) FROM bid_document_versions WHERE document_id = UNHEX('{val:0:dhex}')) AS ver_at, "
+                        "(SELECT MAX(verified_at) FROM verification_log WHERE target_type = 'PROPOSAL_SECTION' AND method = 'LLM' "
+                        "AND target_id = UNHEX('{val:0:hex}')) AS v_at")
+VERIFY_NOTES = (f"SELECT HEX(s.id) AS hex, s.fix_notes_json AS fx FROM proposal_section s JOIN proposal_chapter c ON c.id = s.chapter_id "
+                f"JOIN bid_documents d ON d.id = c.document_id JOIN bid_requests br ON br.id = d.bid_request_id {QA174} "
+                f"AND JSON_UNQUOTE(JSON_EXTRACT(s.fix_notes_json, '$.source')) = 'VERIFY' ORDER BY s.updated_at DESC LIMIT 1")
+FAILED_VERIFIES = ("SELECT hallucinations AS h FROM verification_log WHERE target_type = 'PROPOSAL_SECTION' AND method = 'LLM' "
+                   "AND verdict = 'FAIL' AND target_id = UNHEX('{val:0:hex}') ORDER BY verified_at DESC")
+
+P174 = {
+    'IT-10-123': {
+        2: dict(steps=[('sql', START_BID), ('api', ADMIN, 'POST', REVIEW_API, {}), ('api', ADMIN, 'POST', REVIEW_API, {}),
+                       ('poll', ADMIN, REVIEW_API, "x['status'] != 200 or x['body']['review'] is None "
+                                                   "or x['body']['review']['status'] != 'RUNNING'", 2400, 15)],
+                check="r[1]['status'] == 200 and " + refused(2, 'REVIEW_NOT_STARTABLE', 'REVIEW_RUNNING')),
+        4: dict(steps=[('sql', LAST_ROUND)],
+                need="r[0][0]['status'] != 'RUNNING'",
+                check="r[0][0]['status'] == 'DONE' and int(r[0][0]['finding_count'] or -1) == int(r[0][0]['n'])"),
+    },
+    'IT-10-124': {
+        2: dict(steps=[('sql', DONE_ROUND), ('sql', "SELECT finding_type FROM proposal_review_findings WHERE review_id = UNHEX('{val:0:hex}')")],
+                need='len(r[1]) > 0',
+                check=f"all(x['finding_type'] in {FINDING_TYPES!r} for x in r[1])"),
+        3: dict(steps=[('sql', DONE_ROUND),
+                       ('sql', f"SELECT jt.quote FROM proposal_review_findings f, {loc_table('f')} WHERE f.review_id = UNHEX('{{val:0:hex}}')")],
+                need="int(r[0][0]['ph']) > 0 and len(r[1]) > 0",
+                check="not any((x['quote'] or '').startswith('[Client data required:') for x in r[1])"),
+    },
+    'IT-10-125': {
+        2: dict(steps=[('key', '10.b125_a_bid'), ('api', ADMIN, 'POST', REVIEW_API, {})],
+                check=refused(1, 'REVIEW_NOT_STARTABLE', 'REVIEW_NOT_IN_REVIEW')),
+        4: dict(steps=[('key', '10.b125_b_bid'), ('api', ADMIN, 'POST', REVIEW_API, {})],
+                check=refused(1, 'REVIEW_NOT_STARTABLE', 'REVIEW_SECTION_DRAFTING')),
+        5: dict(steps=[('key', '10.b125_a_bid'), ('key', '10.b125_b_bid'), ('sql', ROUND_COUNTS),
+                       ('api', ADMIN, 'POST', REVIEW_API, {}), ('api', ADMIN, 'POST', '/api/admin/bid-requests/{val:1:id}/review', {}),
+                       ('sql', ROUND_COUNTS)],
+                check="r[5][0]['a'] == r[2][0]['a'] and r[5][0]['b'] == r[2][0]['b']"),
+    },
+    'IT-10-126': {
+        5: dict(steps=[('sql', open_finding(2)), ('sql', ADMIN_ID), ('api', ADMIN, 'POST', DECLINE_API, {'reason': DECLINE_REASON}),
+                       ('sql', FINDING_ROW)],
+                check=f"r[2]['status'] == 200 and r[3][0]['status'] == 'DECLINED' and r[3][0]['decline_reason'] == {DECLINE_REASON!r} "
+                      f"and r[3][0]['decided'] == r[1][0]['hex']"),
+        6: dict(steps=[('sql', open_finding(1)), ('api', ADMIN, 'POST', DECLINE_API, {'reason': ''}), ('sql', FINDING_ROW)],
+                check="r[1]['status'] == 400 and r[2][0]['status'] == 'OPEN'"),
+    },
+    'IT-10-127': {
+        3: dict(steps=[('sql', APPLIED_BATCH), ('sql', BATCH_SECTIONS), ('sql', BATCH_PROBLEMS)],
+                need="len(r[1]) > 0 and all(x['fx'] for x in r[1])",
+                check=FIX_NOTES_MATCH),
+        4: dict(steps=[('sql', APPLIED_BATCH), ('sql', BATCH_SECTIONS)],
+                need='len(r[1]) >= 2',
+                check="all(x['w'] and x['v'] for x in r[1]) and all(a['v'] < b['w'] for a in r[1] for b in r[1] if a['w'] < b['w'])"),
+        5: dict(steps=[('sql', APPLIED_BATCH), ('sql', BATCH_SECTIONS)],
+                need='len(r[1]) > 0',
+                check="all(int(x['n']) == 1 for x in r[1])"),
+        6: dict(steps=[('sql', APPLIED_BATCH), ('sql', BATCH_SECTIONS), ('sql', BATCH_DOCS)],
+                need='len(r[1]) > 0',
+                check="len(r[2]) > 0 and all(d['before_no'] is not None and d['after_no'] is not None "
+                      "and int(d['after_no']) == int(d['before_no']) + 1 "
+                      "and all(x['v'] is not None and x['v'] < d['after_at'] for x in r[1] if x['doc'] == d['doc']) for d in r[2])"),
+        7: dict(steps=[('sql', APPLIED_BATCH), ('sql', BATCH_END), ('sql', OTHER_BLOCKS)],
+                need="r[1][0]['end_at'] is not None",
+                check="int(r[2][0]['n']) == 0"),
+    },
+    'IT-10-128': {
+        6: dict(steps=STALE_GUARDED,
+                need='len(r[1]) > 0',
+                check=refused(3, 'REVIEW_NOT_APPLICABLE') + " and all(any(j['findingId'] == x['id'] and j['reason'] == 'STALE' "
+                                                             "for j in r[3]['body']['rejected']) for x in r[1])"),
+        7: dict(steps=STALE_GUARDED + [('sql', f"SELECT status FROM proposal_review_findings "
+                                                f"WHERE JSON_CONTAINS('{{val:2:ids}}', JSON_QUOTE({uuid_of('id')}))")],
+                need='len(r[1]) > 0',
+                check="len(r[4]) == len(r[1]) and all(x['status'] == 'OPEN' for x in r[4])"),
+    },
+    'IT-10-130': {
+        4: dict(steps=[('sql', "SELECT status, failure_reason FROM proposal_reviews WHERE status = 'FAILED' ORDER BY started_at DESC LIMIT 1")],
+                need='len(r[0]) > 0',
+                check="(r[0][0]['failure_reason'] or '').strip() != ''"),
+    },
+    'IT-10-131': {
+        7: dict(steps=[('sql', LATEST_CHECKED_BID), ('api', ADMIN, 'GET', CHECK_API)],
+                need="r[1]['status'] == 200 and r[1]['body'].get('finalCheck') is not None and not r[1]['body']['finalCheck']['stale']",
+                check=FINAL_SUMS),
+    },
+    'IT-10-132': {
+        3: dict(steps=[('sql', CHANGED_AFTER_CHECK_BID), ('api', ADMIN, 'GET', CHECK_API)],
+                need="r[1]['status'] == 200 and r[1]['body'].get('finalCheck') is not None and r[1]['body']['finalCheck']['stale']",
+                check="r[1]['body']['submittable'] is False and any(b['code'] == 'FINAL_STALE' for b in r[1]['body']['blockers'])"),
+    },
+    'IT-10-133': {
+        2: dict(steps=[('key', '10.b133_bid'), ('api', ADMIN, 'POST', FINAL_API, {})],
+                check="r[1]['status'] == 409"),
+        3: dict(steps=[('key', '10.b133_bid'), ('sql', CHECK_COUNT), ('api', ADMIN, 'POST', FINAL_API, {}), ('sql', CHECK_COUNT)],
+                check="r[3][0]['n'] == r[1][0]['n']"),
+    },
+    'IT-10-135': {
+        4: dict(steps=[('sql', stale_bid()), ('api', ADMIN, 'GET', CHECK_API), ('api', ADMIN, 'GET', REVIEW_API)],
+                need="r[2]['status'] == 200 and r[2]['body']['summary']['open'] > 0 and r[2]['body']['summary']['stale'] > 0",
+                check="r[1]['status'] == 200 and not any(b['code'].startswith('REVIEW') for b in r[1]['body']['blockers']) "
+                      "and r[1]['body']['review']['open'] == r[2]['body']['summary']['open']"),
+    },
+    'IT-10-136': {
+        1: dict(steps=[('sql', REGEN_SECTION), ('api', ADMIN, 'POST', REGEN_API, {}), ('poll', ADMIN, SECTION_API, STARTED, 120, 2),
+                       ('sql', "SELECT fix_notes_json AS fx FROM proposal_section WHERE id = UNHEX('{val:0:hex}')")] + REGEN_DONE,
+                check="r[1]['status'] == 202 and r[2]['body']['status'] == 'DRAFTING' and r[3][0]['fx'] in (None, 'null')"),
+        2: dict(steps=[('sql', REGEN_SECTION), ('api', ADMIN, 'POST', REGEN_API, {}), ('poll', ADMIN, SECTION_API, STARTED, 120, 2)]
+                + REGEN_DONE + [('sql', "SELECT MAX(version_no) AS max_no FROM bid_document_versions WHERE document_id = UNHEX('{val:0:dhex}')")],
+                check="r[1]['status'] == 202 and r[2]['body']['status'] == 'DRAFTING' "
+                      "and int(r[7][0]['max_no']) == int(r[0][0]['before_no']) + 1"),
+        3: dict(steps=[('sql', LAST_WRITTEN), ('sql', VERSION_AFTER_VERIFY)],
+                need="r[0][0]['status'] != 'DRAFTING' and r[1][0]['v_at'] is not None",
+                check="r[1][0]['ver_at'] is not None and r[1][0]['ver_at'] > r[1][0]['v_at']"),
+    },
+    'IT-10-137': {
+        1: dict(steps=[('sql', VERIFY_NOTES), ('sql', FAILED_VERIFIES)],
+                need='len(r[1]) > 0',
+                check="loads(r[0][0]['fx'])['source'] == 'VERIFY' and any(sorted([(i.get('sentence') or '') for i in loads(r[0][0]['fx'])['items']]) "
+                      "== sorted([(h.get('sentence') or '') for h in loads(v['h'] or '[]')]) for v in r[1])"),
+    },
+}
+
+
 ITEMS = [
 
 dict(id='IT-10-001', flow='제안서 자동 작성', kind='정상', title='공고 유형에 맞는 성공 제안서가 있는 입찰 건의 제안서를 AI 가 작성한다',
@@ -1949,7 +2232,7 @@ dict(id='IT-10-123', flow='전체 리뷰', kind='정상', title='관리자 검�
             '5. 5단계 치명 꼬리표가 있는 지적이 모두 치명 꼬리표가 없는 지적보다 위에 있다\n'
             '6. 5단계 지적마다 자리 "<문서> / <절 라벨> <절 제목>" 과 인용 글이 있고 그 인용이 그 절 본문에 글자 그대로 있다',
      judge=['가상', '서버', '가상', '서버', '가상', '합동'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High'),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-123']),
 
 dict(id='IT-10-124', flow='전체 리뷰', kind='정상', title='리뷰 지적은 점수 없이 다섯 유형만 내고 자리표시를 지적으로 내지 않으며 고칠 방향이 근거 자료 안에 있다',
      pre='IT-10-123 의 끝난 회차, 본문에 "[Client data required: ...]" 자리표시가 남은 절이 하나 이상인 건',
@@ -1961,7 +2244,7 @@ dict(id='IT-10-124', flow='전체 리뷰', kind='정상', title='리뷰 지적�
             '3. 2단계 locations_json 의 인용 가운데 "[Client data required:" 로 시작하는 것이 없다\n'
             '4. 3단계 고칠 방향마다 근거 자료에 없는 사실, 수치, 약속을 넣으라는 문장이 없다',
      judge=['가상', '서버', '서버', '합동'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High'),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-124']),
 
 dict(id='IT-10-125', flow='전체 리뷰', kind='예외', title='시작 조건이 안 맞으면 시작 단추가 잠기고 단추 옆에 이유가 보이며 회차가 생기지 않는다',
      pre='관리자 계정, 시험 고객 입찰 건 A(문서 작성 중, 리뷰 회차 없음), B(관리자 검토, 아직 쓰지 않은 절 하나 있음)',
@@ -1976,7 +2259,7 @@ dict(id='IT-10-125', flow='전체 리뷰', kind='예외', title='시작 조건�
             '4. 4단계 응답이 409 이고 reason 이 REVIEW_SECTION_DRAFTING 이다\n'
             '5. 5단계 A, B 모두 줄 수가 1단계 전과 같다',
      judge=['가상', '서버', '가상', '서버', '서버'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High'),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-125']),
 
 dict(id='IT-10-126', flow='전체 리뷰', kind='정상', title='받지 않음은 이유를 적어야 저장되고 새로고침 뒤에도 상태와 이유, 결정한 관리자가 남는다',
      pre='관리자 계정, IT-10-123 의 끝난 회차에 처리 전 지적이 둘 이상',
@@ -1993,7 +2276,7 @@ dict(id='IT-10-126', flow='전체 리뷰', kind='정상', title='받지 않음�
             '5. 5단계 status 가 DECLINED, decline_reason 이 3단계 문장, decided_by 가 그 관리자이다\n'
             '6. 6단계 응답이 400 이고 그 지적의 status 가 OPEN 그대로다',
      judge=['가상', '가상', '가상', '가상', '서버', '서버'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High'),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-126']),
 
 dict(id='IT-10-127', flow='전체 리뷰', kind='정상', title='선택한 지적을 반영하면 그 지적이 걸린 절만 고칠 것을 싣고 차례로 다시 쓰여 검증을 다시 거치고 문서가 한 번 묶인다',
      pre='관리자 계정, IT-10-123 의 끝난 회차에 같은 문서의 서로 다른 절 X, Y 에 걸린 처리 전 지적 둘(지남 아님), Aimbase 절 작성과 절 검증 워크플로우가 도는 상태',
@@ -2013,7 +2296,7 @@ dict(id='IT-10-127', flow='전체 리뷰', kind='정상', title='선택한 지�
             '7. 6단계 X, Y 가 아닌 절의 블록 수정 시각이 3단계 전과 같다\n'
             '8. 7단계 X, Y 본문이 그 지적의 고칠 방향대로 고쳐져 있다',
      judge=['가상', '가상', '서버', '서버', '서버', '서버', '서버', '합동'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012', 'BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High'),
+     req=['BID-DOC-012'], fc=['BID-DOC-012', 'BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-127']),
 
 dict(id='IT-10-128', flow='전체 리뷰', kind='예외', title='리뷰 뒤 절 본문이 바뀌면 그 절의 처리 전 지적이 지남으로 보이고 반영이 막힌다',
      pre='관리자 계정, IT-10-123 의 끝난 회차에 절 X 에만 걸린 처리 전 지적 F 와 X 가 아닌 절에 걸린 처리 전 지적 G',
@@ -2030,7 +2313,7 @@ dict(id='IT-10-128', flow='전체 리뷰', kind='예외', title='리뷰 뒤 절 
             '6. 5단계 응답이 409 이고 error 가 REVIEW_NOT_APPLICABLE, rejected 의 F 사유가 STALE 이다\n'
             '7. 5단계 뒤 F 의 status 가 OPEN 그대로다',
      judge=['가상', '가상', '가상', '가상', '가상', '서버', '서버'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High'),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-128']),
 
 dict(id='IT-10-129', flow='전체 리뷰', kind='정상', title='지적 자리를 누르면 그 문서의 절 화면이 열리고 그 절이 펼쳐진다',
      pre='관리자 계정, IT-10-123 의 끝난 회차에 Technical Proposal 의 절 X 에 걸린 지적 1개',
@@ -2054,7 +2337,7 @@ dict(id='IT-10-130', flow='전체 리뷰', kind='예외', title='리뷰가 실�
             '3. 4단계 머리 상태가 "끝" 이고 "리뷰 지적이 없습니다" 가 보인다\n'
             '4. 5단계 그 회차의 status 가 FAILED 이고 failure_reason 이 비어 있지 않다',
      judge=['가상', '가상', '가상', '서버'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='Medium'),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='Medium', probe=P174['IT-10-130']),
 
 dict(id='IT-10-131', flow='최종 파일 검사', kind='정상', title='최종 파일 검사를 돌리면 내보낼 파일마다 사유별 걸린 수와 걸린 자리가 보이고 판정 머리 막는 이유에 실린다',
      pre='관리자 계정, 관리자 검토 상태의 시험 고객 입찰 건 1건(문서 구성의 문서 둘 이상, 본문에 "[Client data required: ...]" 자리표시가 남은 절 하나 이상, 가격 항목 있음), 최종 파일 검사를 한 적 없음',
@@ -2073,7 +2356,7 @@ dict(id='IT-10-131', flow='최종 파일 검사', kind='정상', title='최종 �
             '7. 5단계 blockers 의 FINAL_ 코드마다 count 가 finalCheck.files 의 같은 코드 counts 합과 같다\n'
             '8. 6단계 받은 PDF 글에 4단계 자리표시 인용이 그대로 있다',
      judge=['가상', '가상', '가상', '가상', '가상', '가상', '서버', '합동'],
-     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High'),
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-131']),
 
 dict(id='IT-10-132', flow='최종 파일 검사', kind='예외', title='검사 뒤 문서 판이 바뀌면 다시 검사해야 한다고 보이고 제출 가능이 아니며 다시 돌리면 사라진다',
      pre='관리자 계정, IT-10-131 의 검사가 끝난 건',
@@ -2086,7 +2369,7 @@ dict(id='IT-10-132', flow='최종 파일 검사', kind='예외', title='검사 �
             '3. 3단계 submittable 이 false 이고 blockers 에 FINAL_STALE 이 있다\n'
             '4. 4단계 "다시 검사해야 합니다" 가 보이지 않는다',
      judge=['가상', '가상', '서버', '가상'],
-     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High'),
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-132']),
 
 dict(id='IT-10-133', flow='최종 파일 검사', kind='예외', title='관리자 검토나 확정이 아닌 건은 최종 파일 검사가 막히고 기록이 남지 않는다',
      pre='관리자 계정, 문서 작성 중인 시험 고객 입찰 건 1건',
@@ -2097,7 +2380,7 @@ dict(id='IT-10-133', flow='최종 파일 검사', kind='예외', title='관리�
             '2. 2단계 응답이 409 이다\n'
             '3. 3단계 줄 수가 1단계 전과 같다',
      judge=['가상', '서버', '서버'],
-     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium'),
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium', probe=P174['IT-10-133']),
 
 dict(id='IT-10-134', flow='최종 파일 검사', kind='예외', title='파일을 만들지 못하면 그 파일 줄에 만들지 못했다는 꼬리표와 사유가 보이고 제출 가능이 아니다',
      pre='로컬 환경, 관리자 계정, IT-10-119 처럼 붙임 고객 서류 파일을 저장소에서 치운 기술 문서가 있는 관리자 검토 건 1건',
@@ -2106,7 +2389,7 @@ dict(id='IT-10-134', flow='최종 파일 검사', kind='예외', title='파일�
      expect='1. 1단계 기술 문서 PDF 줄에 "만들지 못했습니다" 꼬리표가 있고 그 옆에 사유 글이 있다\n'
             '2. 1단계 판정 머리 막는 이유에 "만들지 못한 파일 1" 이 있다\n'
             '3. 2단계 submittable 이 false 이고 기술 문서 PDF 파일의 failureReason 이 비어 있지 않다',
-     judge=['가상', '가상', '서버'],
+     judge=['가상', '가상', '단위'],
      req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium'),
 
 dict(id='IT-10-135', flow='최종 파일 검사', kind='정상', title='제출 검사 영역의 리뷰 알림 줄이 처리 전, 지남 수를 보이고 누르면 전체 리뷰로 가며 리뷰는 제출을 막지 않는다',
@@ -2120,7 +2403,7 @@ dict(id='IT-10-135', flow='최종 파일 검사', kind='정상', title='제출 �
             '3. 3단계 화면이 움직여 전체 리뷰 영역 머리가 화면 안에 보인다\n'
             '4. 4단계 blockers 에 리뷰 지적에서 온 코드가 없고 review.open 이 2단계 n 과 같다',
      judge=['가상', '가상', '가상', '서버'],
-     req=['BID-COMP-004'], fc=['BID-COMP-004', 'BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='Medium'),
+     req=['BID-COMP-004'], fc=['BID-COMP-004', 'BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='Medium', probe=P174['IT-10-135']),
 
 dict(id='IT-10-136', flow='절 다시 쓰기', kind='정상', title='관리자가 절 하나를 재생성하면 작성과 검증이 끝난 뒤 문서가 묶여 문서 PDF 에 고친 글이 나온다',
      pre='관리자 계정, 관리자 검토 상태의 시험 고객 입찰 건 1건, Aimbase 절 작성과 절 검증 워크플로우가 도는 상태',
@@ -2134,7 +2417,7 @@ dict(id='IT-10-136', flow='절 다시 쓰기', kind='정상', title='관리자�
             '3. 4단계 마지막 판이 X 의 마지막 검증 기록 뒤에 만들어졌다\n'
             '4. 5단계 PDF 의 X 글이 3단계 뒤 X 의 절 화면 본문과 같다',
      judge=['서버', '서버', '서버', '합동'],
-     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='High'),
+     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='High', probe=P174['IT-10-136']),
 
 dict(id='IT-10-137', flow='절 다시 쓰기', kind='정상', title='절 검증 FAIL 뒤 자동 다시 쓰기는 앞 검증이 근거 밖이라고 본 문장을 고칠 것으로 싣는다',
      pre='관리자 계정, 절 검증이 FAIL 이 되어 자동 다시 쓰기가 돈 절 X 가 있는 입찰 건 1건',
@@ -2144,6 +2427,6 @@ dict(id='IT-10-137', flow='절 다시 쓰기', kind='정상', title='절 검증 
      expect='1. 2단계 fix_notes_json 의 source 가 VERIFY 이고 items 의 sentence 가 1단계 문장과 같다\n'
             '2. 3단계 본문에 1단계 문장이 그대로 남아 있지 않다',
      judge=['서버', '합동'],
-     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='Medium'),
+     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='Medium', probe=P174['IT-10-137']),
 
 ]

@@ -348,6 +348,25 @@ class SubmissionCheckServiceTest {
     }
 
     @Test
+    @DisplayName("IT-10-134 3 제출검사_파일만들지못한검사_제출불가")
+    void 제출검사_파일만들지못한검사_제출불가() {
+        givenAllClear();
+        Map<String, Object> technicalPdf = new HashMap<>();
+        technicalPdf.put("fileKind", "DOCUMENT_PDF");
+        technicalPdf.put("documentType", "TECHNICAL_PROPOSAL");
+        technicalPdf.put("counts", Map.of());
+        technicalPdf.put("hits", List.of());
+        technicalPdf.put("failureReason", "font not found");
+        given(finalFileCheckService.latest(bidRequestId)).willReturn(new com.biddingagency.domain.review.dto.FinalFileCheckDto.View(
+                UUID.randomUUID(), com.biddingagency.domain.review.entity.FinalCheckStatus.FAILED, null, ANALYZED_AT,
+                false, "TECHNICAL_PROPOSAL: font not found", List.of(technicalPdf)));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(check.submittable()).isFalse();
+    }
+
+    @Test
     @DisplayName("TC-COMP-063 제출검사_처리전지적_막지않음")
     void 제출검사_처리전지적_막지않음() {
         givenAllClear();
