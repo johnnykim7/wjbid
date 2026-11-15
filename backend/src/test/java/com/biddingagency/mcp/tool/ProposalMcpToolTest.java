@@ -67,7 +67,7 @@ import static org.mockito.Mockito.never;
  * TC-COMP-013 ~ TC-COMP-020: 제안서 도구가 컴플라이언스 매트릭스를 쓴다 (CR-159, BIZ-076, BIZ-077)
  * TC-DOC-288, 289, TC-COMP-028, 029: 평가받지 않는 문서는 평가 항목과 대응 REQ ID 를 받지 않는다 (CR-178, BIZ-095)
  * TC-DOC-298 ~ 301, TC-COMP-032, 033: 문서마다 자기 평가 항목과 그 항목의 줄만 받는다 (CR-180, BIZ-096)
- * TC-DOC-554, 557, 558: 목차 저장의 문서 서식과 설계 입력의 공고 사실 (CR-173 4회차, BIZ-152)
+ * TC-DOC-554, 557, 558, 581: 목차 저장의 문서 서식과 설계 입력의 공고 사실 (CR-173 4회차, BIZ-152)
  */
 @ExtendWith(MockitoExtension.class)
 class ProposalMcpToolTest {
@@ -1089,6 +1089,34 @@ class ProposalMcpToolTest {
         tool.saveProposalStructure(twoSectionArgs(null));
 
         assertThat(f.document.getSubmissionFormatJson()).containsEntry("pageLimit", null);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-581 서식_JSON글로와도_객체로읽음")
+    void 서식_JSON글로와도_객체로읽음() throws Exception {
+        givenMatrix(req1, req2);
+        Notice notice = Notice.builder().opportunity(f.opportunity).generationStatus(NoticeGenerationStatus.COMPLETED)
+                .extractedFactsJsonRaw("[{\"key\":\"서식 규격\",\"value\":\"8.5x11 또는 A4, 여백 0.75인치, "
+                        + "표준 서체(Arial/Calibri/Times New Roman) 11pt(표·차트 9pt 허용)\"},"
+                        + "{\"key\":\"제출서류 구조\",\"value\":\"2개 PDF: File 1 비가격(요소 1~4, 최대 25쪽, "
+                        + "표지·목차·OEM 수료증·PPQ 제외), File 2 가격·비즈니스(쪽수 제한 없음)\"}]").build();
+        lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
+        lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
+                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(notice));
+        givenSavedStructure(f.section("Quality", List.of("REQ-001")));
+        Map<String, Object> args = twoSectionArgs(null);
+        args.put("submissionFormat", "{\"pageSize\":\"LETTER\",\"marginsInch\":0.75,\"bodyFontPt\":11,"
+                + "\"tableFontMinPt\":9,\"pageLimit\":25,\"pageLimitExcludes\":[\"TITLE_PAGE\",\"CLIENT_ATTACHMENTS\"],"
+                + "\"sources\":{\"pageSize\":\"서식 규격\",\"marginsInch\":\"서식 규격\",\"bodyFontPt\":\"서식 규격\","
+                + "\"tableFontMinPt\":\"서식 규격\",\"pageLimit\":\"제출서류 구조\",\"pageLimitExcludes\":\"제출서류 구조\"}}");
+
+        JsonNode result = objectMapper.readTree(tool.saveProposalStructure(args));
+
+        JsonNode saved = result.get("submissionFormat");
+        assertThat(List.<Object>of(result.get("formatErrors").toString(), saved.get("pageSize").asText(),
+                saved.get("bodyFontPt").asInt(), saved.get("tableFontMinPt").asInt(), saved.get("pageLimit").asInt(),
+                saved.get("pageLimitExcludes").toString()))
+                .containsExactly("[]", "LETTER", 11, 9, 25, "[\"TITLE_PAGE\",\"CLIENT_ATTACHMENTS\"]");
     }
 
     @Test

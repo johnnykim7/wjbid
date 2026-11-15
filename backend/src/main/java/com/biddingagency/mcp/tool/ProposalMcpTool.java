@@ -465,7 +465,7 @@ public class ProposalMcpTool {
 
         // BIZ-152: 문서 서식은 값마다 검사해 지난 값만 둔다. 어긋난 값이 있어도 목차 저장은 거부하지 않는다.
         // 보낸 서식이 없으면 빈 서식으로 덮어써 앞 기획의 서식이 남지 않는다
-        Object rawFormat = args.get("submissionFormat");
+        Object rawFormat = jsonObject(args.get("submissionFormat"));
         SubmissionFormatService.Checked format = submissionFormatService.check(rawFormat,
                 rawFormat == null ? List.of() : noticeFacts(bidRequestId));
         bidDocumentService.replaceSubmissionFormat(documentId, format.stored());
@@ -907,6 +907,19 @@ public class ProposalMcpTool {
     @SuppressWarnings("unchecked")
     private Map<String, Object> castMap(Object obj) {
         return obj instanceof Map ? (Map<String, Object>) obj : null;
+    }
+
+    /**
+     * 속성을 정하지 않은 객체 인자는 CLI 실행기가 JSON 글로 넘긴다(11/16 상용 목차 설계에서 문서 서식이 글로 와 전부 버려졌다).
+     * 글이면 객체로 읽고, 읽지 못하면 받은 그대로 둬 검사가 허용 값 아님으로 알린다
+     */
+    private Object jsonObject(Object value) {
+        if (!(value instanceof String s)) return value;
+        try {
+            return objectMapper.readValue(s, Object.class);
+        } catch (Exception e) {
+            return value;
+        }
     }
 
     private Map<String, Object> nullSafe(Map<String, Object> m) {
