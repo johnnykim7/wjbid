@@ -99,6 +99,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/inquiries").permitAll()
 
                         // Admin endpoints
+                        // 자료실 브라우저 내려받기는 토큰 대신 받기 허가 때 받은 일회용 표를 본다 (CR-206)
+                        .requestMatchers(HttpMethod.GET, "/admin/shared-files/download/*").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 
                         // Bid document endpoints (admin only for editing)

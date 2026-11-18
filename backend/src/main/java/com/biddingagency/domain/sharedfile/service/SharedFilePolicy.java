@@ -14,7 +14,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SharedFilePolicy {
 
-    static final long DEFAULT_MAX_UPLOAD_MB = 50;
+    static final long DEFAULT_MAX_UPLOAD_MB = 1024;
+    static final long DEFAULT_UPLOAD_EXPIRE_HOURS = 24;
     static final long DEFAULT_MAX_ATTEMPTS = 5;
     static final long DEFAULT_LOCK_MINUTES = 30;
     static final int DEFAULT_PASSWORD_LENGTH = 8;
@@ -33,6 +34,10 @@ public class SharedFilePolicy {
 
     public long maxUploadMb() {
         return read(SettingKey.SHARED_FILE_MAX_UPLOAD_MB, DEFAULT_MAX_UPLOAD_MB);
+    }
+
+    public Duration uploadExpiry() {
+        return Duration.ofHours(read(SettingKey.SHARED_FILE_UPLOAD_EXPIRE_HOURS, DEFAULT_UPLOAD_EXPIRE_HOURS));
     }
 
     public int maxAttempts() {

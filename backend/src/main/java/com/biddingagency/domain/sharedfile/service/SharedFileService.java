@@ -17,7 +17,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -49,23 +48,40 @@ public class SharedFileService {
     private final SharedFilePolicy policy;
     private final StorageService storageService;
     private final BpNotificationClient notificationClient;
+    private final SharedFileDownloadTickets downloadTickets;
     private final Clock clock;
 
-    public record Download(String fileName, long sizeBytes, String storagePath, byte[] key) {
+    public record Download(UUID id, String fileName, long sizeBytes, String storagePath, byte[] key) {
     }
 
-    public SharedFileResponses.Uploaded upload(MultipartFile file, boolean secret, Member uploader, String clientIp) {
-        String fileName = cleanName(file.getOriginalFilename());
-        validate(file, fileName);
+    /** 올리기 시작과 모으기가 같은 검사를 쓴다. 지운 이름을 돌려준다. */
+    public String checkNew(String originalName, long sizeBytes) {
+        String fileName = cleanName(originalName);
+        if (sizeBytes <= 0) {
+            throw new SharedFileException(SharedFileError.EMPTY_FILE);
+        }
+        if (policy.blockedExtensions().contains(UploadFileNames.extensionOf(fileName))) {
+            throw new SharedFileException(SharedFileError.BLOCKED_EXTENSION);
+        }
+        if (sizeBytes > policy.maxUploadMb() * BYTES_PER_MB) {
+            throw new SharedFileException(SharedFileError.TOO_LARGE);
+        }
+        return fileName;
+    }
+
+    /** 원본 흐름을 저장한다. 흐름의 길이는 부르는 쪽이 sizeBytes 와 맞춰 둔다(나눠 올리기는 조각 크기로 맞춘다). */
+    public SharedFileResponses.Uploaded upload(String originalName, long sizeBytes, boolean secret, Member uploader,
+                                               String clientIp, InputStream content) {
+        String fileName = checkNew(originalName, sizeBytes);
         SharedFile.SharedFileBuilder row = SharedFile.builder()
                 .fileName(fileName)
-                .sizeBytes(file.getSize())
+                .sizeBytes(sizeBytes)
                 .secret(secret)
                 .uploadedById(uploader.getId())
                 .uploadedByEmail(uploader.getEmail());
 
         if (!secret) {
-            SharedFile saved = saveRow(row, store(file, PLAIN_NAME, plain -> plain));
+            SharedFile saved = saveRow(row, store(content, PLAIN_NAME, plain -> plain));
             gate.log(saved, SharedFileLog.Action.UPLOAD, uploader, clientIp, LocalDateTime.now(clock));
             return new SharedFileResponses.Uploaded(saved.getId(), saved.getFileName(), false, saved.getSizeBytes(),
                     saved.getCreatedAt(), null, null);
@@ -74,7 +90,7 @@ public class SharedFileService {
         String password = crypto.newPassword(policy.passwordLength());
         byte[] salt = crypto.newSalt();
         SharedFileCrypto.Keys keys = crypto.derive(password, salt);
-        String storagePath = store(file, ENCRYPTED_NAME, plain -> crypto.encrypting(plain, keys.encryptionKey()));
+        String storagePath = store(content, ENCRYPTED_NAME, plain -> crypto.encrypting(plain, keys.encryptionKey()));
         SharedFile saved = saveRow(row.keySalt(salt).passwordCheck(keys.passwordCheck()), storagePath);
 
         if (!mailPassword(uploader.getEmail(), fileName, password)) {
@@ -108,10 +124,24 @@ public class SharedFileService {
             case LOCKED -> throw new SharedFileException(SharedFileError.LOCKED,
                     Map.of("retryAfterMinutes", verdict.retryAfterMinutes()));
             default -> {
-                return new Download(verdict.file().getFileName(), verdict.file().getSizeBytes(),
+                return new Download(verdict.file().getId(), verdict.file().getFileName(), verdict.file().getSizeBytes(),
                         verdict.file().getStoragePath(), verdict.key());
             }
         }
+    }
+
+    /** 받기 허가(비밀번호 판정과 받기 기록)를 마치고 브라우저 내려받기에 쓸 표를 준다 (CR-206) */
+    public String issueDownloadTicket(UUID id, String password, Member member, String clientIp) {
+        return downloadTickets.issue(authorizeDownload(id, password, member, clientIp));
+    }
+
+    /** 표를 준 뒤 파일이 지워졌으면 받지 않는다 */
+    public Download redeemDownloadTicket(String ticket) {
+        Download download = downloadTickets.redeem(ticket);
+        if (!fileRepository.existsById(download.id())) {
+            throw new SharedFileException(SharedFileError.NOT_FOUND);
+        }
+        return download;
     }
 
     /** 비밀자료는 풀어서, 일반자료(key 가 없음)는 저장된 그대로 쓴다. */
@@ -146,25 +176,12 @@ public class SharedFileService {
                 logs.getNumber(), logs.getTotalPages(), logs.getTotalElements());
     }
 
-    private void validate(MultipartFile file, String fileName) {
-        if (file.isEmpty()) {
-            throw new SharedFileException(SharedFileError.EMPTY_FILE);
-        }
-        if (policy.blockedExtensions().contains(UploadFileNames.extensionOf(fileName))) {
-            throw new SharedFileException(SharedFileError.BLOCKED_EXTENSION);
-        }
-        if (file.getSize() > policy.maxUploadMb() * BYTES_PER_MB) {
-            throw new SharedFileException(SharedFileError.TOO_LARGE);
-        }
-    }
-
     private interface StreamTransform {
         InputStream apply(InputStream plain) throws IOException;
     }
 
-    private String store(MultipartFile file, String storedName, StreamTransform transform) {
-        try (InputStream plain = file.getInputStream();
-             InputStream content = transform.apply(plain)) {
+    private String store(InputStream plain, String storedName, StreamTransform transform) {
+        try (plain; InputStream content = transform.apply(plain)) {
             return storageService.store(STORAGE_PREFIX, storedName, content);
         } catch (IOException e) {
             throw new UncheckedIOException("자료실 파일 저장 실패", e);

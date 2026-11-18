@@ -714,18 +714,67 @@ export interface SharedFileUploaded {
   password: string | null
 }
 
-export const uploadSharedFile = (file: File, secret: boolean) => {
-  const formData = new FormData()
-  formData.append('file', file)
-  formData.append('secret', String(secret))
-  return api.post<SharedFileUploaded>('/admin/shared-files', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  })
+interface SharedFileUploadStarted {
+  uploadId: string
+  partBytes: number
+  partCount: number
 }
 
-// 일반자료는 비밀번호 없이 받는다 (CR-199)
-export const downloadSharedFile = (id: string, password?: string) =>
-  api.post<Blob>(`/admin/shared-files/${id}/download`, password ? { password } : {}, { responseType: 'blob' })
+export interface SharedFileUploadProgress {
+  onSent: (sentBytes: number) => void
+  onFinishing: () => void
+}
+
+const PART_RETRY_WAITS_MS = [1000, 2000, 4000]
+
+// 연결이 끊긴 것과 서버 오류만 다시 보낸다. 4xx 는 다시 보내도 같은 답이다
+const retryable = (e: unknown) => {
+  const status = (e as { response?: { status?: number } } | null)?.response?.status
+  return status === undefined || status >= 500
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// 한 요청 상한(앱 multipart, nginx)을 넘는 파일도 올리도록 서버가 정한 크기로 잘라 차례로 보낸다 (CR-206)
+export const uploadSharedFile = async (file: File, secret: boolean, progress: SharedFileUploadProgress) => {
+  const { data: started } = await api.post<SharedFileUploadStarted>('/admin/shared-files/uploads', {
+    fileName: file.name,
+    sizeBytes: file.size,
+    secret,
+  })
+  const base = `/admin/shared-files/uploads/${started.uploadId}`
+  try {
+    for (let index = 0; index < started.partCount; index++) {
+      const from = index * started.partBytes
+      const part = file.slice(from, Math.min(file.size, from + started.partBytes))
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await api.put(`${base}/parts/${index}`, part, {
+            headers: { 'Content-Type': 'application/octet-stream' },
+            onUploadProgress: (e) => progress.onSent(from + e.loaded),
+          })
+          break
+        } catch (e) {
+          if (attempt >= PART_RETRY_WAITS_MS.length || !retryable(e)) throw e
+          await wait(PART_RETRY_WAITS_MS[attempt])
+        }
+      }
+    }
+    progress.onFinishing()
+    return await api.post<SharedFileUploaded>(`${base}/complete`)
+  } catch (e) {
+    // 그만두기가 실패해도 서버가 지난 올리기를 지운다
+    api.delete(base).catch(() => undefined)
+    throw e
+  }
+}
+
+// 일반자료는 비밀번호 없이 받는다 (CR-199). 받기표는 한 번만, 짧게 쓰인다 (CR-206)
+export const issueSharedFileDownloadTicket = (id: string, password?: string) =>
+  api.post<{ ticket: string }>(`/admin/shared-files/${id}/download-ticket`, password ? { password } : {})
+
+export const sharedFileDownloadUrl = (ticket: string) =>
+  `${BASE_URL}/admin/shared-files/download/${encodeURIComponent(ticket)}`
 
 export const deleteSharedFile = (id: string) => api.delete(`/admin/shared-files/${id}`)
 

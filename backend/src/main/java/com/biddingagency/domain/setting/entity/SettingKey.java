@@ -26,7 +26,7 @@ public final class SettingKey {
     /** 미 연방 계약 자료가 늦게 올라오는 날 수. 화면 안내에만 쓴다 (POL-036, CR-142) */
     public static final String FEDERAL_DATA_LAG_DAYS = "FEDERAL_DATA_LAG_DAYS";
 
-    /** 자료실 한 파일 크기 상한(MB). 비었거나 1 보다 작으면 50 (POL-042, CR-196) */
+    /** 자료실 한 파일 크기 상한(MB). 비었거나 1 보다 작으면 1024 (POL-042, CR-196, CR-206) */
     public static final String SHARED_FILE_MAX_UPLOAD_MB = "SHARED_FILE_MAX_UPLOAD_MB";
     /** 자료실에서 받지 않는 확장자(쉼표로 나눔) (POL-042, CR-196) */
     public static final String SHARED_FILE_BLOCKED_EXTENSIONS = "SHARED_FILE_BLOCKED_EXTENSIONS";
@@ -36,6 +36,8 @@ public final class SettingKey {
     public static final String SHARED_FILE_LOCK_MINUTES = "SHARED_FILE_LOCK_MINUTES";
     /** 자료실 파일 비밀번호 글자 수. 비었거나 8 보다 작거나 32 보다 크면 8 (POL-042, CR-198) */
     public static final String SHARED_FILE_PASSWORD_LENGTH = "SHARED_FILE_PASSWORD_LENGTH";
+    /** 자료실 끝내지 못한 올리기를 지우기까지의 시간. 비었거나 1 보다 작으면 24 (POL-042, CR-206) */
+    public static final String SHARED_FILE_UPLOAD_EXPIRE_HOURS = "SHARED_FILE_UPLOAD_EXPIRE_HOURS";
     /** 로그인을 틀릴 수 있는 횟수. 비었거나 1 보다 작으면 5 (POL-042, CR-196) */
     public static final String LOGIN_MAX_ATTEMPTS = "LOGIN_MAX_ATTEMPTS";
     /** 로그인 잠금 시간(분). 비었거나 1 보다 작으면 15 (POL-042, CR-196) */

@@ -147,6 +147,15 @@ app:
     local:
       base-dir: ${STORAGE_LOCAL_DIR:./storage/rfp-samples}
 
+  # 자료실 나눠 올리기와 브라우저 내려받기 (CR-206, POL-042)
+  shared-file:
+    # 조각 크기(MB). 상용 nginx 한 요청 상한(client_max_body_size 100M)보다 작아야 한다
+    part-mb: 10
+    # 받기표를 사용할 수 있는 시간(초)
+    download-ticket-seconds: 60
+    # 끝내지 못한 올리기를 찾는 주기
+    sweep-cron: "0 15 * * * *"
+
   # SAM.gov API Configuration
   sam-gov:
     api-url: https://api.sam.gov/opportunities/v2/search

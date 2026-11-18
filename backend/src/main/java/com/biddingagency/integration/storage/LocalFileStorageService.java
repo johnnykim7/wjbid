@@ -66,8 +66,13 @@ public class LocalFileStorageService implements StorageService {
             long size = Files.copy(content, target);
             log.info("[storage] 흐름 저장: {} ({} bytes)", relativePath, size);
             return relativePath;
-        } catch (IOException e) {
-            throw new UncheckedIOException("파일 저장 실패: " + relativePath, e);
+        } catch (IOException | RuntimeException e) {
+            // 쓰다 만 파일은 부르는 쪽이 경로를 받지 못해 지울 수 없으므로 여기서 지운다
+            delete(relativePath);
+            if (e instanceof IOException io) {
+                throw new UncheckedIOException("파일 저장 실패: " + relativePath, io);
+            }
+            throw (RuntimeException) e;
         }
     }
 

@@ -2,6 +2,7 @@
  * CR-196: 자료실 (T3-3 「자료실」, T3-4 「CR-196: 자료실」).
  * CR-198: 서버는 비밀번호를 남기지 않아 올리기 응답에 한 번만 온다. 안내를 닫으면 화면에서도 지운다.
  * CR-199: 비밀자료만 비밀번호를 건다. 일반자료가 초기값이고, 비밀자료를 잇달아 올리다 실수하지 않게 올린 뒤에도 고른 구분을 그대로 둔다.
+ * CR-206: 1GB 까지 올리도록 나눠 보내고, 받기는 화면 메모리를 거치지 않게 브라우저 내려받기로 연다.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, Download, Info, Search, Trash2, Upload } from 'lucide-react'
@@ -39,9 +40,10 @@ import {
 } from '@therecommerce-develop/ds-ui'
 import {
   deleteSharedFile,
-  downloadSharedFile,
   getSharedFileLogs,
   getSharedFiles,
+  issueSharedFileDownloadTicket,
+  sharedFileDownloadUrl,
   uploadSharedFile,
   type SharedFileItem,
   type SharedFileList,
@@ -52,14 +54,15 @@ import {
 import ListPagination from '../components/ListPagination'
 import { TableMessageRow } from '../components/LoadState'
 import { ToneBadge } from '../components/StateBadge'
-import { saveAs, sizeText } from '../utils/files'
+import { downloadFromUrl, sizeText } from '../utils/files'
 
 const T = {
   intro: '비밀자료로 올리면 비밀번호가 화면에 한 번 보이고 내 메일로도 옵니다. 함께 볼 관리자에게 그 비밀번호를 알려 주세요. 일반자료는 비밀번호 없이 받습니다',
   general: '일반자료',
   secret: '비밀자료',
   upload: '파일 올리기',
-  uploading: '보내는 중',
+  uploading: (percent: number) => `보내는 중 ${percent}%`,
+  finishing: '저장 중',
   rules: (r: SharedFileRules) =>
     `한 파일 ${r.maxUploadMb}MB 까지. 받지 않는 파일 종류: ${r.blockedExtensions.join(', ')}`,
   tabFiles: '파일',
@@ -116,14 +119,9 @@ interface DownloadErrorBody {
 const serverMessage = (e: unknown): string | undefined =>
   (e as { response?: { data?: { message?: string } } })?.response?.data?.message
 
-// 받기는 응답을 파일로 받도록 요청해서 오류 본문도 파일 형태로 온다
-const downloadFailure = async (e: unknown): Promise<{ status?: number; body: DownloadErrorBody }> => {
-  const response = (e as { response?: { status?: number; data?: Blob } })?.response
-  try {
-    return { status: response?.status, body: JSON.parse((await response?.data?.text()) ?? '{}') }
-  } catch {
-    return { status: response?.status, body: {} }
-  }
+const downloadFailure = (e: unknown): { status?: number; body: DownloadErrorBody } => {
+  const response = (e as { response?: { status?: number; data?: DownloadErrorBody } } | null)?.response
+  return { status: response?.status, body: response?.data ?? {} }
 }
 
 const timeText = (value: string) => value.slice(0, 16).replace('T', ' ')
@@ -139,7 +137,8 @@ export default function SharedFilePage() {
   const [list, setList] = useState<SharedFileList | null>(null)
   const [page, setPage] = useState(0)
   const [failed, setFailed] = useState(false)
-  const [uploading, setUploading] = useState(false)
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null)
+  const uploading = uploadStatus !== null
   const [secret, setSecret] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [uploaded, setUploaded] = useState<SharedFileUploaded | null>(null)
@@ -221,16 +220,19 @@ export default function SharedFilePage() {
       setActionError(T.tooLarge(file.name, list.rules.maxUploadMb))
       return
     }
-    setUploading(true)
+    setUploadStatus(T.uploading(0))
     try {
-      const { data } = await uploadSharedFile(file, secret)
+      const { data } = await uploadSharedFile(file, secret, {
+        onSent: (sent) => setUploadStatus(T.uploading(Math.min(99, Math.floor((sent / file.size) * 100)))),
+        onFinishing: () => setUploadStatus(T.finishing),
+      })
       setUploaded(data)
       if (page === 0) loadFiles()
       else setPage(0)
     } catch (err) {
       setActionError(serverMessage(err) ?? T.uploadFail)
     } finally {
-      setUploading(false)
+      setUploadStatus(null)
     }
   }
 
@@ -238,11 +240,10 @@ export default function SharedFilePage() {
     setActionError(null)
     setReceivingGeneralId(file.id)
     try {
-      const { data } = await downloadSharedFile(file.id)
-      saveAs(data, file.fileName)
+      const { data } = await issueSharedFileDownloadTicket(file.id)
+      downloadFromUrl(sharedFileDownloadUrl(data.ticket), file.fileName)
     } catch (err) {
-      const { body } = await downloadFailure(err)
-      setActionError(body.message ?? T.receiveFail)
+      setActionError(downloadFailure(err).body.message ?? T.receiveFail)
     } finally {
       setReceivingGeneralId(null)
     }
@@ -272,11 +273,11 @@ export default function SharedFilePage() {
     setReceiving(true)
     setReceiveError(null)
     try {
-      const { data } = await downloadSharedFile(receivingFile.id, password)
-      saveAs(data, receivingFile.fileName)
+      const { data } = await issueSharedFileDownloadTicket(receivingFile.id, password)
+      downloadFromUrl(sharedFileDownloadUrl(data.ticket), receivingFile.fileName)
       closeReceive()
     } catch (err) {
-      const { status, body } = await downloadFailure(err)
+      const { status, body } = downloadFailure(err)
       setPassword('')
       if (status === 429) {
         setLocked(true)
@@ -321,7 +322,7 @@ export default function SharedFilePage() {
           </RadioGroup>
           <Button variant="primary" disabled={uploading || !list} onClick={() => fileInput.current?.click()}>
             {uploading ? <Spinner /> : <Upload />}
-            {uploading ? T.uploading : T.upload}
+            {uploadStatus ?? T.upload}
           </Button>
         </div>
         <Input ref={fileInput} type="file" className="hidden" onChange={onPick} />

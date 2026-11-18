@@ -1,14 +1,12 @@
 package com.biddingagency.controller.admin;
 
 import com.biddingagency.domain.sharedfile.service.SharedFileService;
+import com.biddingagency.domain.sharedfile.service.SharedFileUploadService;
 import com.biddingagency.dto.SharedFileResponses;
 import com.biddingagency.security.CustomUserDetails;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,15 +16,13 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 @RestController
@@ -38,9 +34,13 @@ public class SharedFileAdminController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final SharedFileService sharedFileService;
+    private final SharedFileUploadService uploadService;
 
     // 일반자료는 비밀번호 없이 받으므로 본문이 비어도 된다. 비밀자료의 빈 비밀번호는 서비스가 거절한다 (CR-199)
     public record DownloadRequest(String password) {
+    }
+
+    public record StartUploadRequest(String fileName, long sizeBytes, boolean secret) {
     }
 
     @GetMapping
@@ -51,39 +51,48 @@ public class SharedFileAdminController {
         return ResponseEntity.ok(sharedFileService.list(page, clampSize(size), q, user.getMember()));
     }
 
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<SharedFileResponses.Uploaded> upload(@RequestPart("file") MultipartFile file,
-                                                               @RequestParam(defaultValue = "false") boolean secret,
-                                                               @AuthenticationPrincipal CustomUserDetails user,
-                                                               HttpServletRequest request) {
+    @PostMapping("/uploads")
+    public ResponseEntity<SharedFileResponses.UploadStarted> startUpload(@RequestBody StartUploadRequest body,
+                                                                         @AuthenticationPrincipal CustomUserDetails user) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(uploadService.start(body.fileName(), body.sizeBytes(), body.secret(), user.getMember()));
+    }
+
+    // 조각은 multipart 가 아니라 바이트 그대로 받아 앱의 multipart 상한과 무관하다 (CR-206)
+    @PutMapping(value = "/uploads/{uploadId}/parts/{index}", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    public ResponseEntity<Void> putPart(@PathVariable UUID uploadId,
+                                        @PathVariable int index,
+                                        @AuthenticationPrincipal CustomUserDetails user,
+                                        HttpServletRequest request) throws IOException {
+        uploadService.putPart(uploadId, index, request.getContentLengthLong(), request.getInputStream(), user.getMember());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/uploads/{uploadId}/complete")
+    public ResponseEntity<SharedFileResponses.Uploaded> completeUpload(@PathVariable UUID uploadId,
+                                                                       @AuthenticationPrincipal CustomUserDetails user,
+                                                                       HttpServletRequest request) {
         // 응답에 파일 비밀번호가 실려 브라우저나 중간 서버가 담아 두지 않게 한다
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
-                .body(sharedFileService.upload(file, secret, user.getMember(), clientIp(request)));
+                .body(uploadService.complete(uploadId, user.getMember(), clientIp(request)));
     }
 
-    // StreamingResponseBody 는 비동기 재진입 때 JWT 필터를 다시 타지 않아 인증이 풀리므로 응답에 직접 쓴다
-    @PostMapping("/{id}/download")
-    public void download(@PathVariable UUID id,
-                         @RequestBody(required = false) DownloadRequest body,
-                         @AuthenticationPrincipal CustomUserDetails user,
-                         HttpServletRequest request,
-                         HttpServletResponse response) throws IOException {
-        SharedFileService.Download download =
-                sharedFileService.authorizeDownload(id, body == null ? null : body.password(), user.getMember(), clientIp(request));
-        response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
-        response.setContentLengthLong(download.sizeBytes());
-        response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
-                ContentDisposition.attachment().filename(download.fileName(), StandardCharsets.UTF_8).build().toString());
-        try {
-            sharedFileService.writeContent(download, response.getOutputStream());
-        } catch (RuntimeException | IOException e) {
-            if (!response.isCommitted()) {
-                response.reset();
-            }
-            throw e;
-        }
+    @DeleteMapping("/uploads/{uploadId}")
+    public ResponseEntity<Void> cancelUpload(@PathVariable UUID uploadId,
+                                             @AuthenticationPrincipal CustomUserDetails user) {
+        uploadService.cancel(uploadId, user.getMember());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/download-ticket")
+    public ResponseEntity<SharedFileResponses.DownloadTicket> downloadTicket(@PathVariable UUID id,
+                                                                             @RequestBody(required = false) DownloadRequest body,
+                                                                             @AuthenticationPrincipal CustomUserDetails user,
+                                                                             HttpServletRequest request) {
+        String ticket = sharedFileService.issueDownloadTicket(id, body == null ? null : body.password(),
+                user.getMember(), clientIp(request));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SharedFileResponses.DownloadTicket(ticket));
     }
 
     @DeleteMapping("/{id}")

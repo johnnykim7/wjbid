@@ -12,6 +12,14 @@ export const saveAs = (blob: Blob, fileName: string) => {
   URL.revokeObjectURL(url)
 }
 
+/** 서버 주소를 브라우저 내려받기로 연다. 화면 메모리에 담지 않아 큰 파일도 받고, 실패해도 화면을 떠나지 않는다 (CR-206) */
+export const downloadFromUrl = (url: string, fileName: string) => {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.click()
+}
+
 /** 파일로 받으려다 막힌 응답(JSON)의 안내. 붙이지 못한 붙임이 있으면 그 목록을 줄마다 덧붙인다 (CR-173 2회차) */
 export async function blobErrorMessage(e: unknown, fallback: string): Promise<string> {
   const data = (e as { response?: { data?: unknown } } | null)?.response?.data

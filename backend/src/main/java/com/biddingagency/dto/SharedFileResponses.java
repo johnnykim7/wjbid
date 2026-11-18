@@ -33,6 +33,14 @@ public final class SharedFileResponses {
                            String mailedTo, String password) {
     }
 
+    /** 나눠 올리기 시작 응답. 화면은 partBytes 대로 잘라 0 부터 partCount-1 까지 보낸다 (CR-206) */
+    public record UploadStarted(UUID uploadId, int partBytes, int partCount) {
+    }
+
+    /** 브라우저 내려받기 주소에 싣는 일회용 표 (CR-206) */
+    public record DownloadTicket(String ticket) {
+    }
+
     public record LogItem(Long id, LocalDateTime createdAt, String memberEmail, String fileName, String action,
                           String clientIp) {
 
