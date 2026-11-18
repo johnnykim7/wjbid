@@ -1,0 +1,132 @@
+{
+ "run": "상용CR207",
+ "results": {
+  "WJBID_12087": {
+   "testId": "WJBID_12087",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 3/3개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:56:52",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "AdminNotificationRecipientsTest IT-12-087 1 수집완료_수집실패_SAM키교체임박_수퍼관리자와수집등급에게만",
+     "r": "통과",
+     "at": "2026-11-19 07:56:52"
+    },
+    "1": {
+     "q": "AdminNotificationRecipientsTest IT-12-087 2 입찰요청_문서생성_마감임박_문의_입찰과문의등급에게_공고문등급은빠짐",
+     "r": "통과",
+     "at": "2026-11-19 07:56:52"
+    },
+    "2": {
+     "q": "AdminNotificationRecipientsTest IT-12-087 3 공고사전분석_완료와실패_원본공고메뉴관리자에게만",
+     "r": "통과",
+     "at": "2026-11-19 07:56:52"
+    }
+   }
+  },
+  "WJBID_12094": {
+   "testId": "WJBID_12094",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 1/2개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:56:46",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "AdminAccountServiceTest IT-12-094 1 수퍼관리자둘_서로해제_하나만되고_수퍼관리자등급행잠근뒤셈",
+     "r": "통과",
+     "at": "2026-11-19 07:56:46"
+    }
+   }
+  },
+  "WJBID_12099": {
+   "testId": "WJBID_12099",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 3/3개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:56:52",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "AdminAccountServiceTest IT-12-099 1 마지막수퍼관리자_등급바꾸기거부",
+     "r": "통과",
+     "at": "2026-11-19 07:56:46"
+    },
+    "1": {
+     "q": "AdminAccountServiceTest IT-12-099 2 마지막수퍼관리자_자기해제거부",
+     "r": "통과",
+     "at": "2026-11-19 07:56:46"
+    },
+    "2": {
+     "q": "AdminMenuAccessInterceptorTest IT-12-099 3 권한바뀜_같은토큰_다음요청부터반영",
+     "r": "통과",
+     "at": "2026-11-19 07:56:52"
+    }
+   }
+  },
+  "WJBID_12103": {
+   "testId": "WJBID_12103",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 2/2개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:56:53",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "AdminMenuMappingScanTest IT-12-103 1 관리자기능훑기_메뉴표시없는기능은_내권한과수퍼관리자전용뿐",
+     "r": "통과",
+     "at": "2026-11-19 07:56:53"
+    },
+    "1": {
+     "q": "AdminMenuAccessInterceptorTest IT-12-103 2 메뉴표시없는관리자기능_메뉴전부인일반등급도_403",
+     "r": "통과",
+     "at": "2026-11-19 07:56:52"
+    }
+   }
+  },
+  "WJBID_12104": {
+   "testId": "WJBID_12104",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 2/2개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:56:47",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "AdminGradeServiceTest IT-12-104 1 등급고치기_메뉴통째로바꿈",
+     "r": "통과",
+     "at": "2026-11-19 07:56:47"
+    },
+    "1": {
+     "q": "AdminGradeServiceTest IT-12-104 2 수퍼관리자등급_저장행없이_메뉴전부",
+     "r": "통과",
+     "at": "2026-11-19 07:56:47"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,445 @@
+{
+ "run": "상용CR207",
+ "results": {
+  "WJBID_12081": {
+   "testId": "WJBID_12081",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/4개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:41",
+   "tester": "SERVER",
+   "evidence": {
+    "3": {
+     "q": "SELECT COUNT(*) AS n FROM admin_grades WHERE name = '시험 영업'\nPOST /api/admin/grades (admin:smoke-admin@example.com) {\"name\": \"시험 영업\", \"menus\": [\"MEMBERS\", \"INQUIRIES\"]}\nSELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(g.id),1,8), SUBSTR(HEX(g.id),9,4), SUBSTR(HEX(g.id),13,4), SUBSTR(HEX(g.id),17,4), SUBSTR(HEX(g.id),21))) AS id, g.super_admin, (SELECT GROUP_CONCAT(x.menu ORDER BY x.menu) FROM admin_grade_menus x WHERE x.grade_id = g.id) AS menus FROM admin_grades g WHERE g.name = '시험 영업'\nDELETE /api/admin/grades/766587a8-ccbd-4f6b-b1ed-eee91b31b3c9 (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"n\": \"0\"}]\n201 {\"id\": \"766587a8-ccbd-4f6b-b1ed-eee91b31b3c9\", \"name\": \"시험 영업\", \"superAdmin\": false, \"menus\": [\"MEMBERS\", \"INQUIRIES\"], \"adminCount\": 0}\n1행 [{\"id\": \"766587a8-ccbd-4f6b-b1ed-eee91b31b3c9\", \"super_admin\": \"0\", \"menus\": \"INQUIRIES,MEMBERS\"}]\n204 null\ncheck r[1]['status'] == 201 and len(r[2]) == 1 and int(r[2][0]['super_admin']) == 0 and r[2][0]['menus'] == 'INQUIRIES,MEMBERS' -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12082": {
+   "testId": "WJBID_12082",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/3개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:43",
+   "tester": "SERVER",
+   "evidence": {
+    "2": {
+     "q": "시딩 키 12.c207_grade_edit_s: SELECT '5eed000f-1203-0000-0000-000000000004' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000004')\nPUT /api/admin/grades/5eed000f-1203-0000-0000-000000000004 (admin:smoke-admin@example.com) {\"name\": \"SEED-12-3 수정 서버 2\", \"menus\": [\"INQUIRIES\"]}\nSELECT g.name, (SELECT GROUP_CONCAT(x.menu ORDER BY x.menu) FROM admin_grade_menus x WHERE x.grade_id = g.id) AS menus FROM admin_grades g WHERE g.id = UNHEX('5EED000F120300000000000000000004')",
+     "r": "1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000004\", \"hex\": \"5EED000F120300000000000000000004\", \"name\": \"SEED-12-3 수정 서버\"}]\n200 {\"id\": \"5eed000f-1203-0000-0000-000000000004\", \"name\": \"SEED-12-3 수정 서버 2\", \"superAdmin\": false, \"menus\": [\"INQUIRIES\"], \"adminCount\": 0}\n1행 [{\"name\": \"SEED-12-3 수정 서버 2\", \"menus\": \"INQUIRIES\"}]\ncheck r[1]['status'] == 200 and r[2][0]['menus'] == 'INQUIRIES' and r[2][0]['name'] == r[0][0]['name'] + ' 2' -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12083": {
+   "testId": "WJBID_12083",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/3개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:44",
+   "tester": "SERVER",
+   "evidence": {
+    "2": {
+     "q": "시딩 키 12.c207_grade_del_s: SELECT '5eed000f-1203-0000-0000-000000000006' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000006')\nDELETE /api/admin/grades/5eed000f-1203-0000-0000-000000000006 (admin:smoke-admin@example.com)\nSELECT (SELECT COUNT(*) FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000006')) AS g, (SELECT COUNT(*) FROM admin_grade_menus WHERE grade_id = UNHEX('5EED000F120300000000000000000006')) AS m",
+     "r": "1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000006\", \"hex\": \"5EED000F120300000000000000000006\", \"name\": \"SEED-12-3 삭제 서버\"}]\n204 null\n1행 [{\"g\": \"0\", \"m\": \"0\"}]\ncheck r[1]['status'] in (200, 204) and int(r[2][0]['g']) == 0 and int(r[2][0]['m']) == 0 -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12084": {
+   "testId": "WJBID_12084",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/4개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:45",
+   "tester": "SERVER",
+   "evidence": {
+    "3": {
+     "q": "시딩 키 12.c207_admin_mi: SELECT '5eed0001-1203-0000-0000-000000000001' AS id, HEX(m.id) AS hex, m.email, g.name AS grade FROM members m JOIN admin_grades g ON g.id = m.admin_grade_id WHERE m.id = UNHEX('5EED0001120300000000000000000001') AND m.role = 'ADMIN' AND m.password_hash IS NOT NULL\nGET /api/admin/members (admin:seed.12-3.a@example.com)\nGET /api/admin/notices (admin:seed.12-3.a@example.com)",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000001\", \"hex\": \"5EED0001120300000000000000000001\", \"email\": \"seed.12-3.a@example.com\", \"grade\": \"SEED-12-3 회원 문의\"}]\n200 {\"content\": [{\"id\": \"5eed0001-1203-0000-0000-000000000001\", \"email\": \"seed.12-3.a@example.com\", \"companyName\": \"시딩 회사 12-3 a\", \"contactPerson\": \"시딩 담당 a\", \"role\": \"ADMIN\", \"createdAt\": \"2026-11-19 07:54\", \"lastLoginAt\": \"2026-11-19 07:54\", \"member\": true, \"adminGradeName\": \"SEED-12-3 회원 문의\"}, {\"id\": \"5eed0001-1203-0000-0000-000000000002\", \"email\": \"seed.12-3.b1@example.com\", \"companyName\": \"시딩 회사 \n403 {\"error\": \"ADMIN_MENU_FORBIDDEN\", \"message\": \"이 메뉴를 쓸 권한이 없습니다\", \"menu\": \"NOTICES\"}\ncheck r[1]['status'] == 200 and r[2]['status'] == 403 and r[2]['body'].get('error') == 'ADMIN_MENU_FORBIDDEN' and r[2]['body'].get('menu') == 'NOTICES' -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12085": {
+   "testId": "WJBID_12085",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    ""
+   ],
+   "comment": "서버 판정 기대결과 1/2개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:45",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "GET /api/admin/me (admin:smoke-admin@example.com)",
+     "r": "200 {\"memberId\": \"2b69b53b-c832-11f1-aa2e-96ab4b598673\", \"email\": \"smoke-admin@example.com\", \"gradeId\": \"b9998972-e396-11f1-aa2e-96ab4b598673\", \"gradeName\": \"수퍼관리자\", \"superAdmin\": true, \"menus\": [\"DASHBOARD\", \"MEMBERS\", \"BID_REQUESTS\", \"OPPORTUNITIES\", \"NOTICES\", \"COLLECTION\", \"BASES\", \"SITE_PHOTOS\", \"TEMPLATES\", \"RFP_SAMPLES\", \"SHARED_FILES\", \"INQUIRIES\", \"ADMIN_PERMISSIONS\"]}\ncheck r[0]['status'] == 200 and r[0]['body']['superAdmin'] == True and r[0]['body']['gradeName'] == '수퍼관리자' and len(r[0]['body']['menus']) == 13 and 'ADMIN_PERMISSIONS' in r[0]['body']['menus'] -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12086": {
+   "testId": "WJBID_12086",
+   "result": "NG",
+   "steps": [
+    "fail",
+    "pass",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 3/3개. 미충족 1번",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:47",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "SELECT COUNT(*) AS n, COALESCE(SUM(g.super_admin = 1), 0) AS sup FROM members m LEFT JOIN admin_grades g ON g.id = m.admin_grade_id WHERE m.role = 'ADMIN'",
+     "r": "1행 [{\"n\": \"19\", \"sup\": \"6\"}]\ncheck int(r[0][0]['n']) > 0 and int(r[0][0]['sup']) == int(r[0][0]['n']) -> False",
+     "at": "2026-11-19 07:54:40"
+    },
+    "1": {
+     "q": "SELECT COUNT(*) AS n, COALESCE(SUM(admin_grade_id IS NOT NULL), 0) AS graded FROM members WHERE role = 'CUSTOMER'",
+     "r": "1행 [{\"n\": \"22\", \"graded\": \"0\"}]\ncheck int(r[0][0]['n']) > 0 and int(r[0][0]['graded']) == 0 -> True",
+     "at": "2026-11-19 07:54:40"
+    },
+    "2": {
+     "q": "SELECT COUNT(*) AS n FROM admin_grades WHERE super_admin = 1",
+     "r": "1행 [{\"n\": \"1\"}]\ncheck int(r[0][0]['n']) == 1 -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12088": {
+   "testId": "WJBID_12088",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/4개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:49",
+   "tester": "SERVER",
+   "evidence": {
+    "3": {
+     "q": "시딩 키 12.c207_cust_add_s: SELECT '5eed0001-1203-0000-0000-000000000008' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000008') AND role = 'CUSTOMER'\n시딩 키 12.c207_grade_general: SELECT '5eed000f-1203-0000-0000-000000000008' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000008')\nPOST /api/admin/admins (admin:smoke-admin@example.com) {\"memberId\": \"5eed0001-1203-0000-0000-000000000008\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000008\"}\nSELECT m.role, HEX(m.admin_grade_id) AS g FROM members m WHERE m.id = UNHEX('5EED0001120300000000000000000008')",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000008\", \"hex\": \"5EED0001120300000000000000000008\", \"email\": \"seed.12-3.f1@example.com\"}]\n1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000008\", \"hex\": \"5EED000F120300000000000000000008\", \"name\": \"SEED-12-3 일반\"}]\n201 {\"memberId\": \"5eed0001-1203-0000-0000-000000000008\", \"email\": \"seed.12-3.f1@example.com\", \"contactPerson\": \"시딩 담당 f1\", \"companyName\": \"시딩 회사 12-3 f1\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000008\", \"gradeName\": \"SEED-12-3 일반\", \"superAdmin\": false, \"lastLoginAt\": null}\n1행 [{\"role\": \"ADMIN\", \"g\": \"5EED000F120300000000000000000008\"}]\ncheck r[2]['status'] in (200, 201) and r[3][0]['role'] == 'ADMIN' and r[3][0]['g'] == r[1][0]['hex'] -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12089": {
+   "testId": "WJBID_12089",
+   "result": "N/T",
+   "steps": [
+    "",
+    "pass",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 2/3개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:53",
+   "tester": "SERVER",
+   "evidence": {
+    "1": {
+     "q": "시딩 키 12.c207_admin_m_s: SELECT '5eed0001-1203-0000-0000-000000000002' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000002') AND role = 'ADMIN' AND password_hash IS NOT NULL\n시딩 키 12.c207_grade_inq: SELECT '5eed000f-1203-0000-0000-000000000003' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000003')\nPUT /api/admin/admins/5eed0001-1203-0000-0000-000000000002/grade (admin:smoke-admin@example.com) {\"gradeId\": \"5eed000f-1203-0000-0000-000000000003\"}\nSELECT m.role, HEX(m.admin_grade_id) AS g FROM members m WHERE m.id = UNHEX('5EED0001120300000000000000000002')",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000002\", \"hex\": \"5EED0001120300000000000000000002\", \"email\": \"seed.12-3.b1@example.com\"}]\n1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000003\", \"hex\": \"5EED000F120300000000000000000003\", \"name\": \"SEED-12-3 문의\"}]\n200 {\"memberId\": \"5eed0001-1203-0000-0000-000000000002\", \"email\": \"seed.12-3.b1@example.com\", \"contactPerson\": \"시딩 담당 b1\", \"companyName\": \"시딩 회사 12-3 b1\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000003\", \"gradeName\": \"SEED-12-3 문의\", \"superAdmin\": false, \"lastLoginAt\": null}\n1행 [{\"role\": \"ADMIN\", \"g\": \"5EED000F120300000000000000000003\"}]\ncheck r[2]['status'] == 200 and r[3][0]['g'] == r[1][0]['hex'] -> True",
+     "at": "2026-11-19 07:54:40"
+    },
+    "2": {
+     "q": "시딩 키 12.c207_admin_m_s: SELECT '5eed0001-1203-0000-0000-000000000002' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000002') AND role = 'ADMIN' AND password_hash IS NOT NULL\n시딩 키 12.c207_grade_inq: SELECT '5eed000f-1203-0000-0000-000000000003' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000003')\nGET /api/admin/me (admin:seed.12-3.b1@example.com)\nPUT /api/admin/admins/5eed0001-1203-0000-0000-000000000002/grade (admin:smoke-admin@example.com) {\"gradeId\": \"5eed000f-1203-0000-0000-000000000003\"}\nGET /api/admin/members (admin:seed.12-3.b1@example.com)\nGET /api/admin/inquiries (admin:seed.12-3.b1@example.com)",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000002\", \"hex\": \"5EED0001120300000000000000000002\", \"email\": \"seed.12-3.b1@example.com\"}]\n1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000003\", \"hex\": \"5EED000F120300000000000000000003\", \"name\": \"SEED-12-3 문의\"}]\n200 {\"memberId\": \"5eed0001-1203-0000-0000-000000000002\", \"email\": \"seed.12-3.b1@example.com\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000003\", \"gradeName\": \"SEED-12-3 문의\", \"superAdmin\": false, \"menus\": [\"INQUIRIES\"]}\n200 {\"memberId\": \"5eed0001-1203-0000-0000-000000000002\", \"email\": \"seed.12-3.b1@example.com\", \"contactPerson\": \"시딩 담당 b1\", \"companyName\": \"시딩 회사 12-3 b1\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000003\", \"gradeName\": \"SEED-12-3 문의\", \"superAdmin\": false, \"lastLoginAt\": \"2026-11-19 07:54\"}\n403 {\"error\": \"ADMIN_MENU_FORBIDDEN\", \"message\": \"이 메뉴를 쓸 권한이 없습니다\", \"menu\": \"MEMBERS\"}\n200 {\"content\": [{\"id\": \"263a4e1a-c16f-428f-8a67-18fbb970292a\", \"createdAt\": \"2026-11-18 21:24\", \"typeCode\": \"ETC\", \"typeLabel\": \"기타\", \"title\": \"기타\", \"name\": \"우진비드 관리자\", \"email\": \"wjno1@woojinusbid.com\", \"member\": true, \"status\": \"RECEIVED\"}, {\"id\": \"e1a05c15-df01-43b1-becd-0b931d6e0f54\", \"createdAt\": \"2026-11-15 03:13\", \"typeCode\": \"SERVICE\", \"typeLabel\": \"서비스 이용 문의\", \"title\": \"W91QVN-22-D-0018 Trash\ncheck r[2]['status'] == 200 and r[3]['status'] == 200 and r[4]['status'] == 403 and r[4]['body'].get('error') == 'ADMIN_MENU_FORBIDDEN' and r[4]['body'].get('menu') == 'MEMBERS' and r[5]['status'] == 200 -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12090": {
+   "testId": "WJBID_12090",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/4개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:54",
+   "tester": "SERVER",
+   "evidence": {
+    "3": {
+     "q": "시딩 키 12.c207_admin_rel_s: SELECT '5eed0001-1203-0000-0000-000000000004' AS id, HEX(m.id) AS hex, m.email, (SELECT COUNT(*) FROM member_memberships x WHERE x.member_id = m.id) AS ms FROM members m WHERE m.id = UNHEX('5EED0001120300000000000000000004') AND m.role = 'ADMIN'\nDELETE /api/admin/admins/5eed0001-1203-0000-0000-000000000004 (admin:smoke-admin@example.com)\nSELECT m.role, m.admin_grade_id IS NULL AS no_grade, (SELECT COUNT(*) FROM member_memberships x WHERE x.member_id = m.id) AS ms FROM members m WHERE m.id = UNHEX('5EED0001120300000000000000000004')",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000004\", \"hex\": \"5EED0001120300000000000000000004\", \"email\": \"seed.12-3.c1@example.com\", \"ms\": \"1\"}]\n204 null\n1행 [{\"role\": \"CUSTOMER\", \"no_grade\": \"1\", \"ms\": \"1\"}]\ncheck r[1]['status'] in (200, 204) and r[2][0]['role'] == 'CUSTOMER' and int(r[2][0]['no_grade']) == 1 and int(r[2][0]['ms']) == int(r[0][0]['ms']) -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12091": {
+   "testId": "WJBID_12091",
+   "result": "N/T",
+   "steps": [
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/2개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:56",
+   "tester": "SERVER",
+   "evidence": {
+    "1": {
+     "q": "시딩 키 12.c207_admin_mi: SELECT '5eed0001-1203-0000-0000-000000000001' AS id, HEX(m.id) AS hex, m.email, g.name AS grade FROM members m JOIN admin_grades g ON g.id = m.admin_grade_id WHERE m.id = UNHEX('5EED0001120300000000000000000001') AND m.role = 'ADMIN' AND m.password_hash IS NOT NULL\n시딩 키 12.c207_cust: SELECT '5eed0001-1203-0000-0000-000000000013' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000013') AND role = 'CUSTOMER' AND password_hash IS NOT NULL\nGET /api/admin/members 전체 페이지 (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000001\", \"hex\": \"5EED0001120300000000000000000001\", \"email\": \"seed.12-3.a@example.com\", \"grade\": \"SEED-12-3 회원 문의\"}]\n1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000013\", \"hex\": \"5EED0001120300000000000000000013\", \"email\": \"seed.12-3.i@example.com\"}]\n41건 id ['5eed0001-1203-0000-0000-000000000001', '5eed0001-1203-0000-0000-000000000002', '5eed0001-1203-0000-0000-000000000003', '5eed0001-1203-0000-0000-000000000004', '5eed0001-1203-0000-0000-000000000005', '5eed0001-1203-0000-0000-000000000006', '5eed0001-1203-0000-0000-000000000007', '5eed0001-1203-0000-0000-000000000008', '5eed0001-1203-0000-0000-000000000009', '5eed0001-1203-0000-0000-000000000010', '5eed0001-1203-0000-0000-000000000011', '5eed0001-1203-0000-0000-000000000012', '5eed0001-1203-0000-0000-000000000013', '5eed0001-1203-0000-0000-000000000014', '5eed0001-1203-0000-0000-000000000015', '5eed0001-1203-0000-0000-000000000016', '5eed0001-1203-0000-0000-000000000017', '68dd0bc4-fa1b-4a70-a963-14fff26282d6', '4c07a905-f705-4864-a082-84091d9bf382', '586add80-e4af-495b-a30a-55598a10eb9f', 'e19a5fb1-dc93-11f1-aa2e-96ab4b598673', 'e6fd5376-db54-11f1-aa2e-96ab4b598673', '5eed0001-1011-0000-0000-000000000001', '5eed0001-1011-0000-0000-000000000002', '5eed0001-1011-0000-0000-000000000003', '5eed0001-1011-0000-0000-000000000004', '5eed0001-1011-0000-0000-000000000005', '4cb63122-2875-478f-9d2a-dd0640c4542a', '2b69b53b-c832-11f1-aa2e-96ab4b598673', '3fcc1327-4421-430f-aa08-936452df69d4']\ncheck [x.get('adminGradeName') for x in r[2] if x.get('email') == r[0][0]['email']] == [r[0][0]['grade']] and [x.get('adminGradeName') for x in r[2] if x.get('email') == r[1][0]['email']] == [None] -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12092": {
+   "testId": "WJBID_12092",
+   "result": "N/T",
+   "steps": [
+    "",
+    "pass",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 2/3개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:54:59",
+   "tester": "SERVER",
+   "evidence": {
+    "1": {
+     "q": "시딩 키 12.c207_admin_rel_again: SELECT '5eed0001-1203-0000-0000-000000000006' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000006') AND password_hash IS NOT NULL\nGET /api/admin/me (admin:seed.12-3.d@example.com)\nDELETE /api/admin/admins/5eed0001-1203-0000-0000-000000000006 (admin:smoke-admin@example.com)\nGET /api/admin/me (admin:seed.12-3.d@example.com)",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000006\", \"hex\": \"5EED0001120300000000000000000006\", \"email\": \"seed.12-3.d@example.com\"}]\n200 {\"memberId\": \"5eed0001-1203-0000-0000-000000000006\", \"email\": \"seed.12-3.d@example.com\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000008\", \"gradeName\": \"SEED-12-3 일반\", \"superAdmin\": false, \"menus\": [\"DASHBOARD\"]}\n204 null\n403 {\"timestamp\": \"2026-11-18T22:54:57.512+00:00\", \"status\": 403, \"error\": \"Forbidden\", \"message\": \"Forbidden\", \"path\": \"/api/admin/me\"}\ncheck r[1]['status'] == 200 and r[2]['status'] in (200, 204) and r[3]['status'] == 403 -> True",
+     "at": "2026-11-19 07:54:40"
+    },
+    "2": {
+     "q": "시딩 키 12.c207_admin_rel_again: SELECT '5eed0001-1203-0000-0000-000000000006' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000006') AND password_hash IS NOT NULL\n시딩 키 12.c207_grade_other: SELECT '5eed000f-1203-0000-0000-000000000009' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000009')\nDELETE /api/admin/admins/5eed0001-1203-0000-0000-000000000006 (admin:smoke-admin@example.com)\nPOST /api/admin/admins (admin:smoke-admin@example.com) {\"memberId\": \"5eed0001-1203-0000-0000-000000000006\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000009\"}\nSELECT m.role, HEX(m.admin_grade_id) AS g FROM members m WHERE m.id = UNHEX('5EED0001120300000000000000000006')",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000006\", \"hex\": \"5EED0001120300000000000000000006\", \"email\": \"seed.12-3.d@example.com\"}]\n1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000009\", \"hex\": \"5EED000F120300000000000000000009\", \"name\": \"SEED-12-3 다른 일반\"}]\n404 {\"error\": \"ADMIN_NOT_FOUND\", \"message\": \"관리자 계정이 아닙니다\"}\n201 {\"memberId\": \"5eed0001-1203-0000-0000-000000000006\", \"email\": \"seed.12-3.d@example.com\", \"contactPerson\": \"시딩 담당 d\", \"companyName\": \"시딩 회사 12-3 d\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000009\", \"gradeName\": \"SEED-12-3 다른 일반\", \"superAdmin\": false, \"lastLoginAt\": \"2026-11-19 07:54\"}\n1행 [{\"role\": \"ADMIN\", \"g\": \"5EED000F120300000000000000000009\"}]\ncheck r[3]['status'] in (200, 201) and r[4][0]['role'] == 'ADMIN' and r[4][0]['g'] == r[1][0]['hex'] -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12093": {
+   "testId": "WJBID_12093",
+   "result": "N/T",
+   "steps": [
+    "",
+    "pass",
+    "",
+    ""
+   ],
+   "comment": "서버 판정 기대결과 1/4개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:55:00",
+   "tester": "SERVER",
+   "evidence": {
+    "1": {
+     "q": "SELECT COUNT(*) AS n FROM admin_grades\nPOST /api/admin/grades (admin:smoke-admin@example.com) {\"name\": \"   \", \"menus\": [\"MEMBERS\"]}\nSELECT COUNT(*) AS n FROM admin_grades",
+     "r": "1행 [{\"n\": \"20\"}]\n400 {\"error\": \"ADMIN_GRADE_NAME_REQUIRED\", \"message\": \"등급 이름을 넣으세요\"}\n1행 [{\"n\": \"20\"}]\ncheck r[1]['status'] == 400 and r[1]['body'].get('error') == 'ADMIN_GRADE_NAME_REQUIRED' and r[2][0]['n'] == r[0][0]['n'] -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12094": {
+   "testId": "WJBID_12094",
+   "result": "N/T",
+   "steps": [
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/2개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:55:02",
+   "tester": "SERVER",
+   "evidence": {
+    "1": {
+     "q": "SELECT COUNT(*) AS n FROM admin_grades WHERE name = '동시 시험'\nPOST /api/admin/grades (admin:smoke-admin@example.com) 동시 2회 {\"name\": \"동시 시험\", \"menus\": [\"DASHBOARD\"]}\nSELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(id),1,8), SUBSTR(HEX(id),9,4), SUBSTR(HEX(id),13,4), SUBSTR(HEX(id),17,4), SUBSTR(HEX(id),21))) AS id FROM admin_grades WHERE name = '동시 시험'\nDELETE /api/admin/grades/f475e7bd-e258-4be9-aa1b-12ef17cbbca9 (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"n\": \"0\"}]\n상태 [409, 201] [{\"error\": \"ADMIN_GRADE_NAME_DUPLICATE\", \"message\": \"같은 이름의 등급이 있습니다\"}, {\"id\": \"f475e7bd-e258-4be9-aa1b-12ef17cbbca9\", \"name\": \"동시 시험\", \"superAdmin\": false, \"menus\": [\"DASHBOARD\"], \"adminCount\": 0}]\n1행 [{\"id\": \"f475e7bd-e258-4be9-aa1b-12ef17cbbca9\"}]\n204 null\ncheck sorted([x['status'] for x in r[1]]) == [201, 409] and [x['body'].get('error') for x in r[1] if x['status'] == 409] == ['ADMIN_GRADE_NAME_DUPLICATE'] and len(r[2]) == 1 -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12095": {
+   "testId": "WJBID_12095",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 3/3개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:55:08",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "시딩 키 12.c207_cust_twice: SELECT '5eed0001-1203-0000-0000-000000000010' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000010')\n시딩 키 12.c207_grade_dup_b: SELECT '5eed000f-1203-0000-0000-000000000012' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000012')\nPOST /api/admin/admins (admin:smoke-admin@example.com) {\"memberId\": \"5eed0001-1203-0000-0000-000000000010\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000012\"}\nPOST /api/admin/admins (admin:smoke-admin@example.com) {\"memberId\": \"5eed0001-1203-0000-0000-000000000010\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000012\"}",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000010\", \"hex\": \"5EED0001120300000000000000000010\", \"email\": \"seed.12-3.f3@example.com\"}]\n1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000012\", \"hex\": \"5EED000F120300000000000000000012\", \"name\": \"SEED-12-3 중복 B\"}]\n201 {\"memberId\": \"5eed0001-1203-0000-0000-000000000010\", \"email\": \"seed.12-3.f3@example.com\", \"contactPerson\": \"시딩 담당 f3\", \"companyName\": \"시딩 회사 12-3 f3\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000012\", \"gradeName\": \"SEED-12-3 중복 B\", \"superAdmin\": false, \"lastLoginAt\": null}\n409 {\"error\": \"ALREADY_ADMIN\", \"message\": \"이미 관리자인 계정입니다\"}\ncheck r[2]['status'] in (200, 201) and r[3]['status'] == 409 and r[3]['body'].get('error') == 'ALREADY_ADMIN' -> True",
+     "at": "2026-11-19 07:54:40"
+    },
+    "1": {
+     "q": "시딩 키 12.c207_cust_twice: SELECT '5eed0001-1203-0000-0000-000000000010' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000010')\n시딩 키 12.c207_grade_dup_a: SELECT '5eed000f-1203-0000-0000-000000000011' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000011')\n시딩 키 12.c207_grade_dup_b: SELECT '5eed000f-1203-0000-0000-000000000012' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000012')\nPOST /api/admin/admins (admin:smoke-admin@example.com) {\"memberId\": \"5eed0001-1203-0000-0000-000000000010\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000012\"}\nPOST /api/admin/admins (admin:smoke-admin@example.com) {\"memberId\": \"5eed0001-1203-0000-0000-000000000010\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000011\"}\nSELECT m.role, HEX(m.admin_grade_id) AS g FROM members m WHERE m.id = UNHEX('5EED0001120300000000000000000010')",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000010\", \"hex\": \"5EED0001120300000000000000000010\", \"email\": \"seed.12-3.f3@example.com\"}]\n1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000011\", \"hex\": \"5EED000F120300000000000000000011\", \"name\": \"SEED-12-3 중복 A\"}]\n1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000012\", \"hex\": \"5EED000F120300000000000000000012\", \"name\": \"SEED-12-3 중복 B\"}]\n409 {\"error\": \"ALREADY_ADMIN\", \"message\": \"이미 관리자인 계정입니다\"}\n409 {\"error\": \"ALREADY_ADMIN\", \"message\": \"이미 관리자인 계정입니다\"}\n1행 [{\"role\": \"ADMIN\", \"g\": \"5EED000F120300000000000000000012\"}]\ncheck r[4]['status'] == 409 and r[5][0]['role'] == 'ADMIN' and r[5][0]['g'] == r[2][0]['hex'] -> True",
+     "at": "2026-11-19 07:54:40"
+    },
+    "2": {
+     "q": "시딩 키 12.c207_grade_dup_a: SELECT '5eed000f-1203-0000-0000-000000000011' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000011')\nDELETE /api/admin/grades/5eed000f-1203-0000-0000-000000000011 (admin:smoke-admin@example.com)\nDELETE /api/admin/grades/5eed000f-1203-0000-0000-000000000011 (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000011\", \"hex\": \"5EED000F120300000000000000000011\", \"name\": \"SEED-12-3 중복 A\"}]\n204 null\n404 {\"error\": \"ADMIN_GRADE_NOT_FOUND\", \"message\": \"등급을 찾을 수 없습니다\"}\ncheck r[1]['status'] in (200, 204) and r[2]['status'] == 404 and r[2]['body'].get('error') == 'ADMIN_GRADE_NOT_FOUND' -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12096": {
+   "testId": "WJBID_12096",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/3개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:55:09",
+   "tester": "SERVER",
+   "evidence": {
+    "2": {
+     "q": "시딩 키 12.c207_admin_bid: SELECT '5eed0001-1203-0000-0000-000000000011' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000011') AND role = 'ADMIN' AND password_hash IS NOT NULL\n시딩 키 12.c207_bid_notice: SELECT '5eed0010-1203-0000-0000-000000000001' AS id, '5eed0003-1203-0000-0000-000000000001' AS bid FROM notices WHERE id = UNHEX('5EED0010120300000000000000000001')\nGET /api/admin/notices/5eed0010-1203-0000-0000-000000000001/compliance-matrix (admin:seed.12-3.g@example.com)\nGET /api/admin/inquiries/counts (admin:seed.12-3.g@example.com)",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000011\", \"hex\": \"5EED0001120300000000000000000011\", \"email\": \"seed.12-3.g@example.com\"}]\n1행 [{\"id\": \"5eed0010-1203-0000-0000-000000000001\", \"bid\": \"5eed0003-1203-0000-0000-000000000001\"}]\n200 {\"lines\": [], \"questions\": [], \"factorTree\": null}\n403 {\"error\": \"ADMIN_MENU_FORBIDDEN\", \"message\": \"이 메뉴를 쓸 권한이 없습니다\", \"menu\": \"INQUIRIES\"}\ncheck r[2]['status'] == 200 and r[3]['status'] == 403 and r[3]['body'].get('error') == 'ADMIN_MENU_FORBIDDEN' and r[3]['body'].get('menu') == 'INQUIRIES' -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12098": {
+   "testId": "WJBID_12098",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "서버 판정 기대결과 3/4개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:55:11",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "GET /api/admin/notices (guest)",
+     "r": "401 null\ncheck r[0]['status'] == 401 -> True",
+     "at": "2026-11-19 07:54:40"
+    },
+    "1": {
+     "q": "시딩 키 12.c207_cust: SELECT '5eed0001-1203-0000-0000-000000000013' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000013') AND role = 'CUSTOMER' AND password_hash IS NOT NULL\nGET /api/admin/notices (admin:seed.12-3.i@example.com)",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000013\", \"hex\": \"5EED0001120300000000000000000013\", \"email\": \"seed.12-3.i@example.com\"}]\n403 {\"timestamp\": \"2026-11-18T22:55:10.781+00:00\", \"status\": 403, \"error\": \"Forbidden\", \"message\": \"Forbidden\", \"path\": \"/api/admin/notices\"}\ncheck r[1]['status'] == 403 and 'ADMIN_MENU_FORBIDDEN' not in str(r[1]['body']) -> True",
+     "at": "2026-11-19 07:54:40"
+    },
+    "2": {
+     "q": "시딩 키 12.c207_admin_all: SELECT '5eed0001-1203-0000-0000-000000000012' AS id, HEX(m.id) AS hex, m.email FROM members m WHERE m.id = UNHEX('5EED0001120300000000000000000012') AND m.role = 'ADMIN' AND m.password_hash IS NOT NULL AND (SELECT COUNT(*) FROM admin_grade_menus x WHERE x.grade_id = m.admin_grade_id) = 12\nGET /api/admin/grades (admin:seed.12-3.h@example.com)\nPOST /api/admin/admins (admin:seed.12-3.h@example.com) {}",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000012\", \"hex\": \"5EED0001120300000000000000000012\", \"email\": \"seed.12-3.h@example.com\"}]\n403 {\"error\": \"ADMIN_MENU_FORBIDDEN\", \"message\": \"이 메뉴를 쓸 권한이 없습니다\", \"menu\": \"ADMIN_PERMISSIONS\"}\n403 {\"error\": \"ADMIN_MENU_FORBIDDEN\", \"message\": \"이 메뉴를 쓸 권한이 없습니다\", \"menu\": \"ADMIN_PERMISSIONS\"}\ncheck r[1]['status'] == 403 and r[1]['body'].get('error') == 'ADMIN_MENU_FORBIDDEN' and r[1]['body'].get('menu') == 'ADMIN_PERMISSIONS' and r[2]['status'] == 403 and r[2]['body'].get('error') == 'ADMIN_MENU_FORBIDDEN' and r[2]['body'].get('menu') == 'ADMIN_PERMISSIONS' -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12100": {
+   "testId": "WJBID_12100",
+   "result": "N/T",
+   "steps": [
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/2개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:55:13",
+   "tester": "SERVER",
+   "evidence": {
+    "1": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(id),1,8), SUBSTR(HEX(id),9,4), SUBSTR(HEX(id),13,4), SUBSTR(HEX(id),17,4), SUBSTR(HEX(id),21))) AS id, name, updated_at FROM admin_grades WHERE super_admin = 1\nPUT /api/admin/grades/b9998972-e396-11f1-aa2e-96ab4b598673 (admin:smoke-admin@example.com) {\"name\": \"수퍼관리자\", \"menus\": [\"DASHBOARD\"]}\nDELETE /api/admin/grades/b9998972-e396-11f1-aa2e-96ab4b598673 (admin:smoke-admin@example.com)\nSELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(g.id),1,8), SUBSTR(HEX(g.id),9,4), SUBSTR(HEX(g.id),13,4), SUBSTR(HEX(g.id),17,4), SUBSTR(HEX(g.id),21))) AS id, g.name, g.updated_at, (SELECT GROUP_CONCAT(x.menu ORDER BY x.menu) FROM admin_grade_menus x WHERE x.grade_id = g.id) AS menus FROM admin_grades g WHERE g.super_admin = 1",
+     "r": "1행 [{\"id\": \"b9998972-e396-11f1-aa2e-96ab4b598673\", \"name\": \"수퍼관리자\", \"updated_at\": \"2026-11-19 06:26:32.363911\"}]\n400 {\"error\": \"ADMIN_GRADE_SUPER_LOCKED\", \"message\": \"수퍼관리자 등급은 고치거나 지울 수 없습니다\"}\n400 {\"error\": \"ADMIN_GRADE_SUPER_LOCKED\", \"message\": \"수퍼관리자 등급은 고치거나 지울 수 없습니다\"}\n1행 [{\"id\": \"b9998972-e396-11f1-aa2e-96ab4b598673\", \"name\": \"수퍼관리자\", \"updated_at\": \"2026-11-19 06:26:32.363911\", \"menus\": null}]\ncheck r[1]['status'] == 400 and r[1]['body'].get('error') == 'ADMIN_GRADE_SUPER_LOCKED' and r[2]['status'] == 400 and r[2]['body'].get('error') == 'ADMIN_GRADE_SUPER_LOCKED' and len(r[3]) == 1 and r[3][0]['id'] == r[0][0]['id'] and r[3][0]['name'] == r[0][0]['name'] and r[3][0]['updated_at'] == r[0][0]['updated_at'] and r[3][0]['menus'] is None -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12101": {
+   "testId": "WJBID_12101",
+   "result": "N/T",
+   "steps": [
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/2개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:55:14",
+   "tester": "SERVER",
+   "evidence": {
+    "1": {
+     "q": "시딩 키 12.c207_grade_in_use: SELECT '5eed000f-1203-0000-0000-000000000015' AS id, HEX(g.id) AS hex, g.name, (SELECT COUNT(*) FROM admin_grade_menus x WHERE x.grade_id = g.id) AS menus, (SELECT COUNT(*) FROM members m WHERE m.admin_grade_id = g.id) AS admins FROM admin_grades g WHERE g.id = UNHEX('5EED000F120300000000000000000015')\nDELETE /api/admin/grades/5eed000f-1203-0000-0000-000000000015 (admin:smoke-admin@example.com)\nSELECT (SELECT COUNT(*) FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000015')) AS g, (SELECT COUNT(*) FROM admin_grade_menus WHERE grade_id = UNHEX('5EED000F120300000000000000000015')) AS m",
+     "r": "1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000015\", \"hex\": \"5EED000F120300000000000000000015\", \"name\": \"SEED-12-3 사용 중\", \"menus\": \"1\", \"admins\": \"2\"}]\n409 {\"error\": \"ADMIN_GRADE_IN_USE\", \"message\": \"이 등급을 쓰는 관리자의 등급을 먼저 바꾸세요\", \"adminCount\": 2}\n1행 [{\"g\": \"1\", \"m\": \"1\"}]\ncheck r[1]['status'] == 409 and r[1]['body'].get('error') == 'ADMIN_GRADE_IN_USE' and int(r[1]['body'].get('adminCount', -1)) == 2 and int(r[2][0]['g']) == 1 and int(r[2][0]['m']) == int(r[0][0]['menus']) -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12102": {
+   "testId": "WJBID_12102",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/3개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:55:15",
+   "tester": "SERVER",
+   "evidence": {
+    "2": {
+     "q": "시딩 키 12.c207_admin_mn: SELECT '5eed0001-1203-0000-0000-000000000016' AS id, HEX(m.id) AS hex, m.email, '5eed000f-1203-0000-0000-000000000016' AS gid, g.name AS grade FROM members m JOIN admin_grades g ON g.id = m.admin_grade_id WHERE m.id = UNHEX('5EED0001120300000000000000000016') AND m.role = 'ADMIN' AND m.password_hash IS NOT NULL\nGET /api/admin/me (admin:seed.12-3.k@example.com)\nPUT /api/admin/grades/5eed000f-1203-0000-0000-000000000016 (admin:smoke-admin@example.com) {\"name\": \"SEED-12-3 회원 공고문\", \"menus\": [\"MEMBERS\"]}\nGET /api/admin/notices?page=1 (admin:seed.12-3.k@example.com)",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000016\", \"hex\": \"5EED0001120300000000000000000016\", \"email\": \"seed.12-3.k@example.com\", \"gid\": \"5eed000f-1203-0000-0000-000000000016\", \"grade\": \"SEED-12-3 회원 공고문\"}]\n200 {\"memberId\": \"5eed0001-1203-0000-0000-000000000016\", \"email\": \"seed.12-3.k@example.com\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000016\", \"gradeName\": \"SEED-12-3 회원 공고문\", \"superAdmin\": false, \"menus\": [\"MEMBERS\", \"NOTICES\"]}\n200 {\"id\": \"5eed000f-1203-0000-0000-000000000016\", \"name\": \"SEED-12-3 회원 공고문\", \"superAdmin\": false, \"menus\": [\"MEMBERS\"], \"adminCount\": 1}\n403 {\"error\": \"ADMIN_MENU_FORBIDDEN\", \"message\": \"이 메뉴를 쓸 권한이 없습니다\", \"menu\": \"NOTICES\"}\ncheck r[1]['status'] == 200 and r[2]['status'] == 200 and r[3]['status'] == 403 and r[3]['body'].get('error') == 'ADMIN_MENU_FORBIDDEN' and r[3]['body'].get('menu') == 'NOTICES' -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  },
+  "WJBID_12105": {
+   "testId": "WJBID_12105",
+   "result": "N/T",
+   "steps": [
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/2개",
+   "date": "2026-11-19",
+   "at": "2026-11-19 07:55:18",
+   "tester": "SERVER",
+   "evidence": {
+    "1": {
+     "q": "시딩 키 12.c207_cust_nopw: SELECT '5eed0001-1203-0000-0000-000000000017' AS id, HEX(id) AS hex, email FROM members WHERE id = UNHEX('5EED0001120300000000000000000017') AND role = 'CUSTOMER' AND password_hash IS NULL\n시딩 키 12.c207_grade_general: SELECT '5eed000f-1203-0000-0000-000000000008' AS id, HEX(id) AS hex, name FROM admin_grades WHERE id = UNHEX('5EED000F120300000000000000000008')\nPOST /api/admin/admins (admin:smoke-admin@example.com) {\"memberId\": \"5eed0001-1203-0000-0000-000000000017\", \"gradeId\": \"5eed000f-1203-0000-0000-000000000008\"}\nSELECT m.role, HEX(m.admin_grade_id) AS g FROM members m WHERE m.id = UNHEX('5EED0001120300000000000000000017')",
+     "r": "1행 [{\"id\": \"5eed0001-1203-0000-0000-000000000017\", \"hex\": \"5EED0001120300000000000000000017\", \"email\": \"seed.12-3.n@example.com\"}]\n1행 [{\"id\": \"5eed000f-1203-0000-0000-000000000008\", \"hex\": \"5EED000F120300000000000000000008\", \"name\": \"SEED-12-3 일반\"}]\n400 {\"error\": \"ADMIN_PASSWORD_REQUIRED\", \"message\": \"비밀번호가 없어 관리자 콘솔에 로그인할 수 없습니다. 고객 화면에서 비밀번호 재설정을 먼저 하세요\"}\n1행 [{\"role\": \"CUSTOMER\", \"g\": null}]\ncheck r[2]['status'] == 400 and r[2]['body'].get('error') == 'ADMIN_PASSWORD_REQUIRED' and r[3][0]['role'] == 'CUSTOMER' -> True",
+     "at": "2026-11-19 07:54:40"
+    }
+   }
+  }
+ }
+}
