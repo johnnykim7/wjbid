@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.sharedfile.service.SharedFileService;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 @RestController
 @RequestMapping("/admin/shared-files/download")
 @RequiredArgsConstructor
+@AdminMenuAccess(AdminMenu.SHARED_FILES)
 public class SharedFileDownloadController {
 
     private final SharedFileService sharedFileService;

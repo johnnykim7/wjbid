@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.federal.dto.FederalContractResponses.SyncRunRow;
 import com.biddingagency.domain.federal.dto.FederalContractResponses.SyncStarted;
 import com.biddingagency.domain.federal.entity.FederalContractSyncRun;
@@ -29,6 +31,8 @@ import java.util.Map;
 @RequestMapping("/admin/federal-contracts")
 @RequiredArgsConstructor
 @Tag(name = "FederalContractAdmin", description = "미 연방 계약 받기 (CR-142)")
+// 관리자 콘솔 화면이 부르지 않는 기능이라 수퍼관리자만 연다 (CR-207)
+@AdminMenuAccess(AdminMenu.ADMIN_PERMISSIONS)
 public class FederalContractAdminController {
 
     private final FederalContractSyncLauncher launcher;

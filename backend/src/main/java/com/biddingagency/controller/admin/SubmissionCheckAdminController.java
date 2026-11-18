@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.bid.service.BidPriceService;
 import com.biddingagency.domain.compliance.entity.SubmissionDisposition;
 import com.biddingagency.domain.compliance.service.SubmissionCheckService;
@@ -30,6 +32,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Admin Submission Check", description = "제출 검사와 가격 표 (CR-194)")
+@AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class SubmissionCheckAdminController {
 
     private static final MediaType XLSX =

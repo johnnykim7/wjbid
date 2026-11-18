@@ -1,5 +1,6 @@
 package com.biddingagency.domain.notification.service;
 
+import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.domain.event.InquiryReceivedEvent;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.repository.MemberRepository;
@@ -70,10 +71,10 @@ class InquiryNotificationListenerTest {
     }
 
     @Test
-    @DisplayName("TC-INQ-010 알림 주소가 비어 있으면 관리자 전원에게 보낸다")
-    void 알림주소비어있음_문의접수_관리자전원발송() {
+    @DisplayName("TC-INQ-010 알림 주소가 비어 있으면 1:1 문의 메뉴를 여는 관리자에게 보낸다")
+    void 알림주소비어있음_문의접수_문의메뉴관리자발송() {
         given(systemSettingService.findValue(SettingKey.INQUIRY_NOTIFY_EMAILS)).willReturn(Optional.empty());
-        given(memberRepository.findByRole(Member.Role.ADMIN))
+        given(memberRepository.findAdminsWithMenu(AdminMenu.INQUIRIES))
                 .willReturn(List.of(admin("admin1@x.com"), admin("admin2@x.com")));
 
         listener.onInquiryReceived(event());

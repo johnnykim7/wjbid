@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.rfp.dto.PatternGuideDto;
 import com.biddingagency.domain.rfp.dto.PatternGuideEditRequest;
 import com.biddingagency.domain.rfp.entity.IndustryType;
@@ -21,6 +23,7 @@ import java.util.List;
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Admin - Pattern Guides", description = "공고유형별 패턴 추출 + 가이드 조회/편집 (CR-013)")
+@AdminMenuAccess(AdminMenu.RFP_SAMPLES)
 public class PatternGuideAdminController {
 
     private final PatternExtractionService patternExtractionService;

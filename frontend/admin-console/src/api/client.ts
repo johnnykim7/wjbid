@@ -1,4 +1,6 @@
 import axios from 'axios'
+import { toast } from '@therecommerce-develop/ds-ui'
+import { handleAuthFailure, notifyAdminAccessChanged, setLoginNotice } from '../components/adminMenus'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
 
@@ -16,18 +18,18 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    const status = err.response?.status
-    const url: string = err.config?.url ?? ''
-    // 인증 실패(401)만 세션 만료로 보고 로그인으로. BE가 인증실패=401, 권한부족=403으로 구분하므로
-    // 403(권한 부족·기능 버그)은 로그아웃시키지 않는다. 로그인 API 자체 실패는 제외(무한 리다이렉트 방지).
-    const isAuthEndpoint = url.includes('/auth/')
-    if (status === 401 && !isAuthEndpoint) {
-      localStorage.removeItem('adminToken')
-      // admin은 /admin/ 서브경로로 서빙 → 절대경로로 로그인 화면 이동
-      if (!window.location.pathname.endsWith('/login')) {
-        window.location.href = '/admin/login'
-      }
-    }
+    // 인증 실패(401)는 로그인 화면으로, 메뉴 권한(403 ADMIN_MENU_FORBIDDEN)은 토스트와 권한 다시 읽기,
+    // 내 권한 읽기의 403 은 관리자가 아닌 계정이라 로그인 화면으로 보낸다 (CR-207). 그 밖의 403 은 화면이 다룬다
+    handleAuthFailure(err.response?.status, err.response?.data?.error, err.config?.url ?? '', {
+      toastError: (message) => toast.error(message, { id: 'admin-menu-forbidden' }),
+      reloadAccess: notifyAdminAccessChanged,
+      clearToken: () => localStorage.removeItem('adminToken'),
+      goLogin: (notice) => {
+        if (notice) setLoginNotice(notice)
+        // admin은 /admin/ 서브경로로 서빙 → 절대경로로 로그인 화면 이동
+        if (!window.location.pathname.endsWith('/login')) window.location.href = '/admin/login'
+      },
+    })
     return Promise.reject(err)
   }
 )
@@ -62,6 +64,7 @@ export interface MemberDetail {
   lastLoginAt?: string
   member: boolean
   membershipEndsOn?: string
+  adminGradeName?: string
 }
 
 /** 관리자가 고치는 다섯 칸. 통째로 보내고 빈 칸은 서버가 지운다 (CR-183) */
@@ -780,3 +783,67 @@ export const deleteSharedFile = (id: string) => api.delete(`/admin/shared-files/
 
 export const getSharedFileLogs = (page: number, q?: string) =>
   api.get<SharedFileLogPage>('/admin/shared-files/logs', { params: { page, q: q || undefined } })
+
+// CR-207 관리자 등급별 메뉴 권한
+export interface AdminMe {
+  memberId: string
+  email: string
+  gradeId: string
+  gradeName: string
+  superAdmin: boolean
+  menus: string[]
+}
+
+export interface AdminGrade {
+  id: string
+  name: string
+  superAdmin: boolean
+  menus: string[]
+  adminCount: number
+}
+
+export interface AdminAccount {
+  memberId: string
+  email: string
+  contactPerson?: string
+  companyName?: string
+  gradeId: string
+  gradeName: string
+  superAdmin: boolean
+  lastLoginAt?: string
+}
+
+export interface AdminCandidate {
+  memberId: string
+  email: string
+  companyName?: string
+  contactPerson?: string
+  createdAt: string
+  admin: boolean
+  hasPassword: boolean
+}
+
+export const getAdminMe = () => api.get<AdminMe>('/admin/me')
+
+export const getAdminGrades = () => api.get<AdminGrade[]>('/admin/grades')
+
+export const createAdminGrade = (body: { name: string; menus: string[] }) =>
+  api.post<AdminGrade>('/admin/grades', body)
+
+export const updateAdminGrade = (gradeId: string, body: { name: string; menus: string[] }) =>
+  api.put<AdminGrade>(`/admin/grades/${gradeId}`, body)
+
+export const deleteAdminGrade = (gradeId: string) => api.delete(`/admin/grades/${gradeId}`)
+
+export const getAdminAccounts = () => api.get<AdminAccount[]>('/admin/admins')
+
+export const findAdminCandidate = (email: string) =>
+  api.get<AdminCandidate>('/admin/admins/candidate', { params: { email } })
+
+export const addAdminAccount = (memberId: string, gradeId: string) =>
+  api.post<AdminAccount>('/admin/admins', { memberId, gradeId })
+
+export const changeAdminGrade = (memberId: string, gradeId: string) =>
+  api.put<AdminAccount>(`/admin/admins/${memberId}/grade`, { gradeId })
+
+export const revokeAdminAccount = (memberId: string) => api.delete(`/admin/admins/${memberId}`)

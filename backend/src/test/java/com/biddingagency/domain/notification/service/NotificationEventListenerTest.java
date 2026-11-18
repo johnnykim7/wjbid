@@ -1,5 +1,6 @@
 package com.biddingagency.domain.notification.service;
 
+import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.bid.repository.BidRequestRepository;
@@ -66,7 +67,7 @@ class NotificationEventListenerTest {
     void onOpportunitiesCollected_어드민알림() {
         // given
         Member admin = createAdmin();
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(admin));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)).willReturn(List.of(admin));
 
         OpportunitiesCollectedEvent event = new OpportunitiesCollectedEvent(null, 5, 5, 2, 7);
 
@@ -107,7 +108,7 @@ class NotificationEventListenerTest {
         Member second = createAdmin();
         ReflectionTestUtils.setField(first, "id", UUID.fromString("00000000-0000-0000-0000-00000000000a"));
         ReflectionTestUtils.setField(second, "id", UUID.fromString("00000000-0000-0000-0000-00000000000b"));
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(first, second));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)).willReturn(List.of(first, second));
 
         listener.onOpportunitiesCollected(new OpportunitiesCollectedEvent(runId, 5, 5, 2, 7));
 
@@ -127,7 +128,7 @@ class NotificationEventListenerTest {
     void onCollectionFailed_401_실패알림발송() {
         // given: 2026-08-03 키 만료 재현 — search 가 401 Invalid Credentials
         Member admin = createAdmin();
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(admin));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)).willReturn(List.of(admin));
 
         CollectionFailedEvent event = new CollectionFailedEvent(
                 "411TH CSB", 4, 401,
@@ -153,7 +154,7 @@ class NotificationEventListenerTest {
     void onCollectionFailed_401_키교체안내와링크포함() {
         // given
         org.springframework.test.util.ReflectionTestUtils.setField(listener, "adminConsoleUrl", "https://admin.test/admin");
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(createAdmin()));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)).willReturn(List.of(createAdmin()));
         CollectionFailedEvent event = new CollectionFailedEvent("411TH CSB", 4, 401, "body", true);
 
         // when
@@ -179,7 +180,7 @@ class NotificationEventListenerTest {
     @DisplayName("수집실패알림_전용틀사용")
     @SuppressWarnings("unchecked")
     void 수집실패알림_전용틀사용() {
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(createAdmin()));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)).willReturn(List.of(createAdmin()));
 
         listener.onCollectionFailed(new CollectionFailedEvent("411TH CSB", 2, 500, "body", false));
 
@@ -196,7 +197,7 @@ class NotificationEventListenerTest {
     @DisplayName("등록키없음_수집실패알림_키교체안내")
     @SuppressWarnings("unchecked")
     void 등록키없음_수집실패알림_키교체안내() {
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(createAdmin()));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)).willReturn(List.of(createAdmin()));
 
         listener.onCollectionFailed(CollectionFailedEvent.keyMissing("411TH CSB"));
 
@@ -212,7 +213,7 @@ class NotificationEventListenerTest {
     @DisplayName("같은날_수집2회실패_알림1통만발송됨")
     void onCollectionFailed_동일일자_멱등키동일() {
         // given: 하루 4회 수집이 모두 실패해도 멱등키가 같아야 NotificationService(BIZ-012)가 2통째를 막는다
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(createAdmin()));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)).willReturn(List.of(createAdmin()));
         CollectionFailedEvent first = new CollectionFailedEvent("411TH CSB", 4, 401, "body", true);
         CollectionFailedEvent second = new CollectionFailedEvent("411TH CSB", 4, 401, "body", true);
 
@@ -235,7 +236,7 @@ class NotificationEventListenerTest {
     @SuppressWarnings("unchecked")
     void onCollectionFailed_status없음_일반오류문구() {
         // given: UnknownHostException 등 — 응답을 못 받아 status 가 null
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(createAdmin()));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)).willReturn(List.of(createAdmin()));
         CollectionFailedEvent event = new CollectionFailedEvent("411TH CSB", 1, null, null, false);
 
         // when
@@ -257,7 +258,7 @@ class NotificationEventListenerTest {
     void onBidRequestCreated_어드민알림() {
         // given
         Member admin = createAdmin();
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(admin));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)).willReturn(List.of(admin));
 
         UUID bidRequestId = UUID.randomUUID();
         BidRequestCreatedEvent event = new BidRequestCreatedEvent(
@@ -277,7 +278,7 @@ class NotificationEventListenerTest {
         );
     }
 
-    // CR-156: 마감 알림은 관리자 전원과 그 요청을 낸 고객에게, 받는 사람마다 한 번
+    // CR-156: 마감 알림은 입찰 요청 관리 메뉴를 여는 관리자(CR-207)와 그 요청을 낸 고객에게, 받는 사람마다 한 번
 
     private static final LocalDateTime DEADLINE = LocalDateTime.of(2026, 10, 19, 17, 0);
 
@@ -310,10 +311,10 @@ class NotificationEventListenerTest {
     }
 
     @Test
-    @DisplayName("TC-DEADLINE-010 마감알림_관리자전원과고객에게_발송")
-    void 마감알림_관리자전원과고객_각각발송() {
+    @DisplayName("TC-DEADLINE-010 마감알림_입찰요청메뉴관리자와고객에게_발송")
+    void 마감알림_입찰요청메뉴관리자와고객_각각발송() {
         UUID bidRequestId = UUID.randomUUID();
-        given(memberRepository.findByRole(Member.Role.ADMIN))
+        given(memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS))
                 .willReturn(List.of(admin("a1@test.com"), admin("a2@test.com")));
         given(bidRequestRepository.findByIdWithDetails(bidRequestId))
                 .willReturn(Optional.of(deadlineRequest(bidRequestId, withId(createCustomer()))));
@@ -330,7 +331,7 @@ class NotificationEventListenerTest {
         Member a1 = admin("a1@test.com");
         Member a2 = admin("a2@test.com");
         Member customer = withId(createCustomer());
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(a1, a2));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)).willReturn(List.of(a1, a2));
         given(bidRequestRepository.findByIdWithDetails(bidRequestId))
                 .willReturn(Optional.of(deadlineRequest(bidRequestId, customer)));
 
@@ -349,7 +350,7 @@ class NotificationEventListenerTest {
     void 요청한고객이관리자_마감알림_한번만발송() {
         UUID bidRequestId = UUID.randomUUID();
         Member a1 = admin("a1@test.com");
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(a1));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)).willReturn(List.of(a1));
         given(bidRequestRepository.findByIdWithDetails(bidRequestId))
                 .willReturn(Optional.of(deadlineRequest(bidRequestId, a1)));
 
@@ -373,7 +374,7 @@ class NotificationEventListenerTest {
     @DisplayName("어드민없음_알림미발송")
     void 어드민없음_onBidRequestCreated_알림미발송() {
         // given
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of());
+        given(memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)).willReturn(List.of());
 
         BidRequestCreatedEvent event = new BidRequestCreatedEvent(
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());

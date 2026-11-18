@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Alert, AlertDescription, Button, Card, CardContent, Checkbox, Input, Label, Spinner } from '@therecommerce-develop/ds-ui'
 import { login } from '../api/client'
+import { clearLoginNotice, NOT_ADMIN_NOTICE, peekLoginNotice } from '../components/adminMenus'
 
 // CR-200: 아이디 저장. 이메일만 이 브라우저에 두고 비밀번호는 두지 않는다
 const SAVED_EMAIL_KEY = 'adminSavedEmail'
@@ -29,8 +30,11 @@ export default function LoginPage() {
   const [email, setEmail] = useState(readSavedEmail)
   const [rememberEmail, setRememberEmail] = useState(() => readSavedEmail() !== '')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  // CR-207: 관리자가 아니어서 로그인 화면으로 온 경우의 안내
+  const [error, setError] = useState(peekLoginNotice)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => clearLoginNotice(), [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -40,7 +44,8 @@ export default function LoginPage() {
       const { data } = await login(email, password)
       const roles: string[] = data.roles ?? []
       if (!roles.includes('ROLE_ADMIN')) {
-        setError('관리자 권한이 없습니다.')
+        // 관리자 권한은 메뉴 이름이라 관리자가 아닌 계정은 이 문구로 알린다 (CR-207)
+        setError(NOT_ADMIN_NOTICE)
         return
       }
       writeSavedEmail(rememberEmail ? email.trim() : null)

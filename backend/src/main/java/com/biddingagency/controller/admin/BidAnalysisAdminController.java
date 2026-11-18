@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.analysis.dto.BidAnalysisDto.Overview;
 import com.biddingagency.domain.analysis.entity.BidDecision;
 import com.biddingagency.domain.analysis.service.BidAnalysisService;
@@ -27,6 +29,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Bid Analysis", description = "CR-170 입찰 분석과 Bid/No-Bid 결정")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class BidAnalysisAdminController {
 
     private final BidAnalysisService analysisService;

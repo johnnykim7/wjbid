@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.proposal.service.EvidenceAttachService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,6 +23,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Admin - Proposal Block", description = "증빙 블록의 붙임")
+@AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class ProposalBlockAdminController {
 
     private final EvidenceAttachService evidenceAttachService;

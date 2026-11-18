@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.base.entity.MilitaryBase;
 import com.biddingagency.domain.base.service.MilitaryBaseService;
 import com.biddingagency.dto.BaseRequest;
@@ -23,6 +25,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Bases", description = "Military base list used to group opportunities by title")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.BASES)
 public class BaseAdminController {
 
     private final MilitaryBaseService baseService;

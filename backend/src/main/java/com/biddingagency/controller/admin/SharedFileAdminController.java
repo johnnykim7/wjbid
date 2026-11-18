@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.sharedfile.service.SharedFileService;
 import com.biddingagency.domain.sharedfile.service.SharedFileUploadService;
 import com.biddingagency.dto.SharedFileResponses;
@@ -29,6 +31,7 @@ import java.util.UUID;
 @RequestMapping("/admin/shared-files")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.SHARED_FILES)
 public class SharedFileAdminController {
 
     private static final int MAX_PAGE_SIZE = 100;

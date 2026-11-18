@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.reading.dto.DocumentReadingDto.Detail;
 import com.biddingagency.domain.reading.dto.DocumentReadingDto.Overview;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -23,6 +25,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Document Reading", description = "CR-169 고객 서류 읽기")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class DocumentReadingAdminController {
 
     private final DocumentReadingService readingService;

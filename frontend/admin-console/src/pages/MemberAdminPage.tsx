@@ -51,6 +51,12 @@ const ROLE_LABELS: Record<string, string> = {
   CUSTOMER: '고객',
 }
 
+/** 관리자는 등급 이름을 붙여 보인다 (CR-207) */
+function roleLabel(m: { role: string; adminGradeName?: string }) {
+  const label = ROLE_LABELS[m.role] ?? m.role
+  return m.role === 'ADMIN' && m.adminGradeName ? `${label}(${m.adminGradeName})` : label
+}
+
 const T = {
   cols: ['이메일', '회사명', '담당자', '역할', '회원', '가입일', '최근 로그인', ''],
   empty: '회원이 없습니다.',
@@ -133,6 +139,7 @@ interface Member {
   lastLoginAt: string
   member: boolean
   membershipEndsOn?: string
+  adminGradeName?: string
 }
 
 function dot(ymd: string) {
@@ -191,7 +198,7 @@ export default function MemberAdminPage() {
                     <TableCell className="text-muted-foreground">{m.companyName ?? '-'}</TableCell>
                     <TableCell className="text-muted-foreground">{m.contactPerson ?? '-'}</TableCell>
                     <TableCell>
-                      <ToneBadge tone="info">{ROLE_LABELS[m.role] ?? m.role}</ToneBadge>
+                      <ToneBadge tone="info">{roleLabel(m)}</ToneBadge>
                     </TableCell>
                     <TableCell className={m.member ? 'text-foreground' : 'text-muted-foreground'}>{membershipLabel(m)}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">
@@ -228,7 +235,7 @@ export default function MemberAdminPage() {
 }
 
 function infoValue(m: MemberDetail, key: InfoKey) {
-  if (key === 'role') return ROLE_LABELS[m.role] ?? m.role
+  if (key === 'role') return roleLabel(m)
   if (key === 'member') return membershipLabel(m)
   if (key === 'createdAt') return dot(m.createdAt.slice(0, 10))
   const v = m[key]

@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.base.service.PerformancePlaceService;
 import com.biddingagency.domain.notice.service.NoticeService;
 import com.biddingagency.domain.opportunity.dto.OpportunityAdminDto;
@@ -44,6 +46,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Admin - Opportunities", description = "원본 공고 선별 풀")
+@AdminMenuAccess(AdminMenu.OPPORTUNITIES)
 public class OpportunityAdminController {
 
     private final OpportunityService opportunityService;

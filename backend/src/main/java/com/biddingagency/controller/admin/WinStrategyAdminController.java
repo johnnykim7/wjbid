@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.strategy.dto.WinStrategyDto.Overview;
 import com.biddingagency.domain.strategy.entity.MethodChoice;
 import com.biddingagency.domain.strategy.service.WinStrategyService;
@@ -27,6 +29,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Win Strategy", description = "CR-171 수주 전략과 관리자 승인 관문")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class WinStrategyAdminController {
 
     private final WinStrategyService strategyService;

@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.rfp.dto.*;
 import com.biddingagency.domain.rfp.service.RfpSampleService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,6 +27,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Admin - RFP Samples", description = "성공 제안서 등록 + 원본 파일 보관 (CR-013)")
+@AdminMenuAccess(AdminMenu.RFP_SAMPLES)
 public class RfpSampleAdminController {
 
     private final RfpSampleService rfpSampleService;

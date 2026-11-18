@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.bid.dto.BidRequestDto;
 import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.bid.service.BidFSMService;
@@ -35,6 +37,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Bid Requests", description = "Admin bid request management")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class BidRequestAdminController {
 
     private final BidRequestService bidRequestService;
@@ -44,6 +47,7 @@ public class BidRequestAdminController {
      * Get all bid requests by state
      */
     @GetMapping
+    @AdminMenuAccess({AdminMenu.DASHBOARD, AdminMenu.BID_REQUESTS})
     @Operation(summary = "List bid requests", description = "Get bid requests filtered by state (state 없으면 전체)")
     public ResponseEntity<Page<BidRequestDto>> listBidRequests(
             @RequestParam(required = false) BidRequestState state,
@@ -57,6 +61,7 @@ public class BidRequestAdminController {
      * Get dashboard statistics
      */
     @GetMapping("/stats")
+    @AdminMenuAccess({AdminMenu.DASHBOARD, AdminMenu.BID_REQUESTS})
     @Operation(summary = "Dashboard stats", description = "Get bid request statistics by state")
     public ResponseEntity<Map<String, Long>> getStats() {
         Map<String, Long> stats = bidRequestService.getDashboardStats();

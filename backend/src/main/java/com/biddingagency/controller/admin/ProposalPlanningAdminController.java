@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.planning.dto.ProposalPlanningDto.Overview;
 import com.biddingagency.domain.planning.service.ProposalPlanningService;
 import com.biddingagency.security.CustomUserDetails;
@@ -25,6 +27,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Proposal Planning", description = "CR-172 목차와 절 기획, 목차 확정 관문")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class ProposalPlanningAdminController {
 
     private final ProposalPlanningService planningService;

@@ -11,6 +11,7 @@ import com.biddingagency.domain.event.DocumentGeneratedEvent;
 import com.biddingagency.domain.event.OpportunitiesCollectedEvent;
 import com.biddingagency.domain.event.OpportunityAnalysisCompletedEvent;
 import com.biddingagency.domain.event.OpportunityApprovedEvent;
+import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.member.service.MembershipService;
@@ -84,7 +85,7 @@ public class NotificationEventListener {
                 "newCount", String.valueOf(event.getTargetNewCount()),
                 "totalNewCount", String.valueOf(event.getNewCount()),
                 "updateCount", String.valueOf(event.getUpdatedCount()));
-        for (Member admin : memberRepository.findByRole(Member.Role.ADMIN)) {
+        for (Member admin : memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)) {
             notificationService.sendNotification(
                     NotificationType.COLLECTION_COMPLETE,
                     admin.getEmail(), admin.getId(),
@@ -139,7 +140,7 @@ public class NotificationEventListener {
         log.warn("CR-126 수집 실패 알림 발송: authFailure={} keyMissing={} lastStatus={} errors={}",
                 event.isAuthFailure(), event.isKeyMissing(), event.getLastStatus(), event.getErrorCount());
 
-        for (Member admin : memberRepository.findByRole(Member.Role.ADMIN)) {
+        for (Member admin : memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)) {
             notificationService.sendNotification(
                     NotificationType.COLLECTION_FAILED,
                     admin.getEmail(), admin.getId(),
@@ -162,7 +163,7 @@ public class NotificationEventListener {
                 "customerName", customerName,
                 "opportunityTitle", oppTitle,
                 "serviceLevel", serviceLevel);
-        for (Member admin : memberRepository.findByRole(Member.Role.ADMIN)) {
+        for (Member admin : memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)) {
             notificationService.sendNotification(
                     NotificationType.BID_REQUEST_CREATED,
                     admin.getEmail(), admin.getId(),
@@ -243,7 +244,7 @@ public class NotificationEventListener {
         Map<String, Object> vars = Map.of(
                 "customerName", customerName,
                 "opportunityTitle", oppTitle);
-        for (Member admin : memberRepository.findByRole(Member.Role.ADMIN)) {
+        for (Member admin : memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)) {
             notificationService.sendNotification(
                     NotificationType.DOCUMENT_GENERATED,
                     admin.getEmail(), admin.getId(),
@@ -263,7 +264,7 @@ public class NotificationEventListener {
         String subject = event.isSuccess()
                 ? "[Bidding Agency] 공고 사전 분석 완료"
                 : "[Bidding Agency] 공고 사전 분석 실패";
-        for (Member admin : memberRepository.findByRole(Member.Role.ADMIN)) {
+        for (Member admin : memberRepository.findAdminsWithMenu(AdminMenu.OPPORTUNITIES)) {
             notificationService.sendNotification(
                     NotificationType.OPPORTUNITY_ANALYSIS_COMPLETED,
                     admin.getEmail(), admin.getId(),
@@ -274,7 +275,7 @@ public class NotificationEventListener {
     }
 
     /**
-     * 마감 알림을 관리자 전원과 그 요청을 낸 고객에게 보낸다(BID-NOTIFY-002, CR-156).
+     * 마감 알림을 입찰 요청 관리 메뉴를 여는 관리자와 그 요청을 낸 고객에게 보낸다(BID-NOTIFY-002, CR-156, CR-207).
      * 멱등 키에 마감일과 받는 사람을 넣어, 받는 사람마다 한 번 보내고 마감이 바뀌면 새 일정으로 다시 보낸다(BIZ-012).
      */
     @Async
@@ -293,7 +294,7 @@ public class NotificationEventListener {
                 + "_" + event.getDaysRemaining() + "_";
 
         Map<UUID, Member> recipients = new LinkedHashMap<>();
-        for (Member admin : memberRepository.findByRole(Member.Role.ADMIN)) recipients.putIfAbsent(admin.getId(), admin);
+        for (Member admin : memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)) recipients.putIfAbsent(admin.getId(), admin);
         recipients.putIfAbsent(br.getMember().getId(), br.getMember());
 
         for (Member m : recipients.values()) {

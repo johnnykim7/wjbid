@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Admin - Aimbase Widget", description = "공고문 교정 채팅 위젯 토큰 프록시")
+@AdminMenuAccess(AdminMenu.NOTICES)
 public class AimbaseWidgetTokenController {
 
     private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =

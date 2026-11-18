@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.review.dto.FinalFileCheckDto;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.ApplyRequest;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.ApplyResult;
@@ -30,6 +32,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Proposal Review", description = "CR-174 전체 리뷰와 최종 파일 검사")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class ProposalReviewAdminController {
 
     private final ProposalReviewService reviewService;

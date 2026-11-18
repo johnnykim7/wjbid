@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/Layout'
+import { AdminAccessProvider } from './components/AdminAccess'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
 import MemberAdminPage from './pages/MemberAdminPage'
@@ -20,6 +21,7 @@ import RfpSamplePage from './pages/RfpSamplePage'
 import RfpSampleDetailPage from './pages/RfpSampleDetailPage'
 import InquiryAdminPage from './pages/InquiryAdminPage'
 import InquiryAdminDetailPage from './pages/InquiryAdminDetailPage'
+import AdminPermissionsPage from './pages/AdminPermissionsPage'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('adminToken')
@@ -37,7 +39,9 @@ export default function App() {
           path="/"
           element={
             <ProtectedRoute>
-              <Layout />
+              <AdminAccessProvider>
+                <Layout />
+              </AdminAccessProvider>
             </ProtectedRoute>
           }
         >
@@ -58,6 +62,7 @@ export default function App() {
           <Route path="shared-files" element={<SharedFilePage />} />
           <Route path="inquiries" element={<InquiryAdminPage />} />
           <Route path="inquiries/:id" element={<InquiryAdminDetailPage />} />
+          <Route path="admin-permissions" element={<AdminPermissionsPage />} />
           <Route path="documents/:id/edit" element={<DocumentEditPage />} />
           <Route path="documents/:id/sections" element={<ProposalTreePage />} />
         </Route>

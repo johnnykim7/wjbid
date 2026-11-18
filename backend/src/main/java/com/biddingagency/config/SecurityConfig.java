@@ -103,6 +103,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/admin/shared-files/download/*").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
 
+                        // 관리자는 여기에 더해 메뉴 권한을 본다. 고객과 같이 쓰는 입찰 경로는 입찰 요청 관리 메뉴다
+                        // (AdminMenuAccessInterceptor, CR-207)
+
                         // Bid document endpoints (admin only for editing)
                         .requestMatchers("/bid-documents/**").hasRole("ADMIN")
 

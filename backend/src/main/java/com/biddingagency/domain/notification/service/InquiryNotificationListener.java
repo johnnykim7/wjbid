@@ -2,6 +2,7 @@ package com.biddingagency.domain.notification.service;
 
 import com.biddingagency.domain.event.InquiryReceivedEvent;
 import com.biddingagency.domain.inquiry.entity.Inquiry;
+import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.notification.entity.NotificationType;
@@ -68,7 +69,7 @@ public class InquiryNotificationListener {
     }
 
     /**
-     * 받는 주소와 회원 id. 설정 주소가 하나도 쓸 만하지 않으면 관리자 전원에게 보낸다(POL-013).
+     * 받는 주소와 회원 id. 설정 주소가 하나도 쓸 만하지 않으면 1:1 문의 메뉴를 여는 관리자에게 보낸다(POL-013, CR-207 BIZ-158).
      */
     Map<String, UUID> recipients() {
         Map<String, UUID> result = new LinkedHashMap<>();
@@ -85,7 +86,7 @@ public class InquiryNotificationListener {
                             }
                         }));
         if (result.isEmpty()) {
-            for (Member admin : memberRepository.findByRole(Member.Role.ADMIN)) {
+            for (Member admin : memberRepository.findAdminsWithMenu(AdminMenu.INQUIRIES)) {
                 result.putIfAbsent(admin.getEmail(), admin.getId());
             }
         }

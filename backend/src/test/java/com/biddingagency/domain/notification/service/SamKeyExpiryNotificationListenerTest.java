@@ -1,5 +1,6 @@
 package com.biddingagency.domain.notification.service;
 
+import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.TestHelper;
 import com.biddingagency.domain.event.SamKeyExpiringEvent;
 import com.biddingagency.domain.member.entity.Member;
@@ -49,7 +50,7 @@ class SamKeyExpiryNotificationListenerTest {
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(listener, "adminConsoleUrl", "https://admin.test/admin");
-        given(memberRepository.findByRole(Member.Role.ADMIN)).willReturn(List.of(admin("a@test.com", adminA), admin("b@test.com", adminB)));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)).willReturn(List.of(admin("a@test.com", adminA), admin("b@test.com", adminB)));
     }
 
     private static Member admin(String email, UUID id) {

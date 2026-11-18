@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.sitephoto.service.SitePhotoService;
 import com.biddingagency.dto.SitePhotoResponses;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,6 +24,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Site photos", description = "Photo bundles for customer screen slots")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.SITE_PHOTOS)
 public class SitePhotoAdminController {
 
     private final SitePhotoService sitePhotoService;

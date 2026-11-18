@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.bid.service.AIWorkflowService;
 import com.biddingagency.domain.compliance.dto.CoverageResult;
 import com.biddingagency.domain.compliance.service.ComplianceService;
@@ -39,6 +41,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Proposal Tree", description = "CR-030 제안서 section 트리 관리")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class ProposalAdminController {
 
     private final ProposalService proposalService;

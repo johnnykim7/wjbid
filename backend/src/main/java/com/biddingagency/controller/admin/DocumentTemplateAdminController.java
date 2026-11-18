@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.document.entity.DocumentTemplate;
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.service.DocumentTemplateService;
@@ -20,6 +22,7 @@ import java.util.UUID;
 @RequestMapping("/admin/document-templates")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.TEMPLATES)
 public class DocumentTemplateAdminController {
 
     private final DocumentTemplateService documentTemplateService;

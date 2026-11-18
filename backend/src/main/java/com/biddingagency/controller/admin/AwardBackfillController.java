@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.integration.samgov.client.AwardBackfillService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,6 +23,7 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Award backfill", description = "Re-fetch past award notices to fill awardee and amount")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.COLLECTION)
 public class AwardBackfillController {
 
     private final AwardBackfillService backfillService;

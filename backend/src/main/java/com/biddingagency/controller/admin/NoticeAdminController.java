@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.compliance.dto.ComplianceMatrixView;
 import com.biddingagency.domain.compliance.service.ComplianceService;
 import com.biddingagency.domain.notice.dto.NoticeAdminDto;
@@ -31,6 +33,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Admin - Notices", description = "공고문 관리 (한글화 검수, 노출)")
+@AdminMenuAccess(AdminMenu.NOTICES)
 public class NoticeAdminController {
 
     private final NoticeService noticeService;
@@ -51,6 +54,8 @@ public class NoticeAdminController {
     }
 
     @GetMapping("/{id}/compliance-matrix")
+    // 입찰 상세의 분석, 수주 전략, 목차 기획 패널이 공고 요구 표를 부른다
+    @AdminMenuAccess({AdminMenu.NOTICES, AdminMenu.BID_REQUESTS})
     @Operation(summary = "컴플라이언스 매트릭스 (CR-159)", description = "공고의 매트릭스 줄과 질의 후보, 평가 항목 구조")
     public ResponseEntity<ComplianceMatrixView> getComplianceMatrix(@PathVariable UUID id) {
         return ResponseEntity.ok(complianceService.getComplianceMatrix(id));

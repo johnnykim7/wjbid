@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 /**
  * Member entity (회원)
@@ -56,6 +57,10 @@ public class Member extends BaseEntity {
     @Column(name = "role", nullable = false, length = 20)
     @Builder.Default
     private Role role = Role.CUSTOMER;
+
+    /** 관리자면 반드시 있고 고객이면 비어 있다. DB 제약 chk_members_admin_grade 가 막는다 (CR-207, BIZ-157) */
+    @Column(name = "admin_grade_id", columnDefinition = "BINARY(16)")
+    private UUID adminGradeId;
 
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
@@ -114,6 +119,18 @@ public class Member extends BaseEntity {
 
     public boolean isAdmin() {
         return role == Role.ADMIN;
+    }
+
+    /** 관리자 추가와 등급 바꾸기 (CR-207, BIZ-157) */
+    public void assignAdminGrade(UUID gradeId) {
+        this.role = Role.ADMIN;
+        this.adminGradeId = gradeId;
+    }
+
+    /** 관리자 해제. 고객으로 돌리고 등급을 비운다 (CR-207, BIZ-157) */
+    public void revokeAdmin() {
+        this.role = Role.CUSTOMER;
+        this.adminGradeId = null;
     }
 
     /**

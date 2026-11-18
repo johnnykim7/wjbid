@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.inquiry.entity.InquiryStatus;
 import com.biddingagency.domain.inquiry.service.InquiryAttachmentService;
 import com.biddingagency.domain.inquiry.service.InquiryService;
@@ -36,6 +38,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Inquiries", description = "Admin 1:1 inquiry list and answer")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.INQUIRIES)
 public class InquiryAdminController {
 
     private final InquiryService inquiryService;

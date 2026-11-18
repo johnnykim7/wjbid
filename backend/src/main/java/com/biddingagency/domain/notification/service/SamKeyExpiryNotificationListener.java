@@ -1,6 +1,7 @@
 package com.biddingagency.domain.notification.service;
 
 import com.biddingagency.domain.event.SamKeyExpiringEvent;
+import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.notification.entity.NotificationType;
@@ -15,7 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * SAM 키 교체 임박 알림 메일 (CR-203, BID-OPP-012). 템플릿 BID_SAM_KEY_EXPIRING, 관리자 전원.
+ * SAM 키 교체 임박 알림 메일 (CR-203, BID-OPP-012). 템플릿 BID_SAM_KEY_EXPIRING, SAM.gov 수집 메뉴를 여는 관리자 (CR-207).
  *
  * 멱등 키에 키 행과 남은 날을 넣어, 같은 날 두 번 확인해도 관리자당 한 통만 간다(BIZ-012).
  * 키를 바꾸면 새 행이라 새 일정으로 다시 보낸다.
@@ -45,7 +46,7 @@ public class SamKeyExpiryNotificationListener {
         vars.put("renewUrl", adminConsoleUrl + NotificationEventListener.COLLECTION_PATH);
         Map<String, Object> escaped = MailHtmlValues.escape(vars);
 
-        for (Member admin : memberRepository.findByRole(Member.Role.ADMIN)) {
+        for (Member admin : memberRepository.findAdminsWithMenu(AdminMenu.COLLECTION)) {
             if (admin.getEmail() == null || admin.getEmail().isBlank()) {
                 continue;
             }

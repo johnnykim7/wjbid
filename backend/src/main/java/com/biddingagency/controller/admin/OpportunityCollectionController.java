@@ -1,5 +1,7 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.collection.entity.CollectorRun;
 import com.biddingagency.domain.collection.repository.CollectorRunRepository;
 import com.biddingagency.domain.samkey.dto.SamKeyStatus;
@@ -31,6 +33,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 @Tag(name = "Admin - Collection", description = "SAM.gov opportunity collection management")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.COLLECTION)
 public class OpportunityCollectionController {
 
     private final OpportunityCollectionScheduler collectionScheduler;

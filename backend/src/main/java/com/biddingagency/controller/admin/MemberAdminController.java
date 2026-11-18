@@ -1,5 +1,9 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.domain.admin.AdminMenu;
+import com.biddingagency.domain.admin.repository.AdminGradeRepository;
+import com.biddingagency.domain.admin.entity.AdminGrade;
+import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.member.service.MemberService;
@@ -26,18 +30,23 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/admin/members")
 @RequiredArgsConstructor
 @Tag(name = "Admin - Members", description = "Admin member management")
 @PreAuthorize("hasRole('ADMIN')")
+@AdminMenuAccess(AdminMenu.MEMBERS)
 public class MemberAdminController {
 
     private final MemberRepository memberRepository;
     private final MemberService memberService;
     private final MembershipService membershipService;
+    private final AdminGradeRepository adminGradeRepository;
 
     @GetMapping
     @Operation(summary = "List all members")
@@ -48,14 +57,17 @@ public class MemberAdminController {
                 PageRequest.of(page, size, Sort.by("createdAt").descending()));
         Map<UUID, LocalDate> endsOn = membershipService.currentEndsOn(
                 members.getContent().stream().map(Member::getId).toList());
-        return ResponseEntity.ok(members.map(m -> MemberDto.from(m, endsOn.get(m.getId()))));
+        Map<UUID, String> gradeNames = gradeNames(members.getContent());
+        return ResponseEntity.ok(members.map(m -> MemberDto.from(m, endsOn.get(m.getId()),
+                gradeNames.get(m.getAdminGradeId()))));
     }
 
     @GetMapping("/{memberId}")
     @Operation(summary = "회원 상세 (CR-183)")
     public ResponseEntity<MemberDetailDto> getMember(@PathVariable UUID memberId) {
         MembershipService.Detail detail = membershipService.detail(memberId);
-        return ResponseEntity.ok(MemberDetailDto.from(detail.member(), detail.status()));
+        return ResponseEntity.ok(MemberDetailDto.from(detail.member(), detail.status(),
+                gradeNames(List.of(detail.member())).get(detail.member().getAdminGradeId())));
     }
 
     @PatchMapping("/{memberId}")
@@ -64,7 +76,8 @@ public class MemberAdminController {
                                                         @Valid @RequestBody UpdateMemberRequest request) {
         Member member = memberService.updateByAdmin(memberId, request.companyName(),
                 request.businessRegistrationNumber(), request.contactPerson(), request.phone(), request.address());
-        return ResponseEntity.ok(MemberDetailDto.from(member, membershipService.status(member)));
+        return ResponseEntity.ok(MemberDetailDto.from(member, membershipService.status(member),
+                gradeNames(List.of(member)).get(member.getAdminGradeId())));
     }
 
     @GetMapping("/{memberId}/memberships")
@@ -89,6 +102,17 @@ public class MemberAdminController {
     public ResponseEntity<Void> deleteMembership(@PathVariable UUID memberId, @PathVariable UUID membershipId) {
         membershipService.delete(memberId, membershipId);
         return ResponseEntity.noContent().build();
+    }
+
+    /** 관리자 회원의 등급 이름. 고객은 등급이 없어 빠진다 (CR-207) */
+    private Map<UUID, String> gradeNames(List<Member> members) {
+        Set<UUID> ids = members.stream().filter(Member::isAdmin).map(Member::getAdminGradeId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return adminGradeRepository.findAllById(ids).stream()
+                .collect(Collectors.toMap(AdminGrade::getId, AdminGrade::getName));
     }
 
     /** 길이는 표 칸과 같다. 회사명만 비울 수 없다 (CR-183) */
@@ -117,12 +141,13 @@ public class MemberAdminController {
             String createdAt,
             String lastLoginAt,
             boolean member,
-            LocalDate membershipEndsOn
+            LocalDate membershipEndsOn,
+            String adminGradeName
     ) {
         private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
         /** membershipEndsOn 은 지금 기간의 끝일. 관리자는 기간 없이 회원이다 (CR-157, BIZ-072) */
-        public static MemberDto from(Member m, LocalDate membershipEndsOn) {
+        public static MemberDto from(Member m, LocalDate membershipEndsOn, String adminGradeName) {
             return new MemberDto(
                     m.getId() != null ? m.getId().toString() : null,
                     m.getEmail(),
@@ -133,7 +158,8 @@ public class MemberAdminController {
                     m.getCreatedAt() != null ? m.getCreatedAt().format(FMT) : null,
                     m.getLastLoginAt() != null ? m.getLastLoginAt().format(FMT) : null,
                     m.isAdmin() || membershipEndsOn != null,
-                    membershipEndsOn
+                    membershipEndsOn,
+                    m.isAdmin() ? adminGradeName : null
             );
         }
     }
@@ -152,9 +178,10 @@ public class MemberAdminController {
             String createdAt,
             String lastLoginAt,
             boolean member,
-            LocalDate membershipEndsOn
+            LocalDate membershipEndsOn,
+            String adminGradeName
     ) {
-        public static MemberDetailDto from(Member m, MembershipService.Status status) {
+        public static MemberDetailDto from(Member m, MembershipService.Status status, String adminGradeName) {
             return new MemberDetailDto(
                     m.getId().toString(),
                     m.getEmail(),
@@ -168,7 +195,8 @@ public class MemberAdminController {
                     format(m.getCreatedAt()),
                     format(m.getLastLoginAt()),
                     status.member(),
-                    status.endsOn()
+                    status.endsOn(),
+                    m.isAdmin() ? adminGradeName : null
             );
         }
 
