@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.50 | 최종 수정: 2026-11-18 | 관련 CR: CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.51 | 최종 수정: 2026-11-18 | 관련 CR: CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -33,6 +33,7 @@
 - **페이징**: `Page<T>` — `{ content[], totalElements, totalPages, number, size }`
 - **에러**: `{ success: false, message, errorCode }`
 - **회원 전용 (CR-157)**: 인증 칸 `🔒 회원` 은 회원(BIZ-072)과 관리자만 부른다. 로그인한 무료회원은 403 `{ "error": "MEMBERSHIP_REQUIRED", "message": "회원 전용입니다" }`. 로그인하지 않았거나 토큰이 끝났으면 401 `{ "error": "LOGIN_REQUIRED", "message": "로그인이 필요합니다" }` 이고, 화면은 이것을 받고 토큰을 새로 받는다 (BIZ-071)
+- **관리자 메뉴 권한 (CR-207)**: 인증 칸 `🔒 ADMIN` 인 API 는 관리자 등급이 그 API 가 속한 메뉴를 열어야 부른다(BIZ-155, 속한 메뉴는 CR-207 문서 4절). 등급이 열지 않으면 403 `{ "error": "ADMIN_MENU_FORBIDDEN", "message": "이 메뉴를 쓸 권한이 없습니다", "menu": "<AdminMenu>" }`. `🔒 수퍼관리자` 는 수퍼관리자 등급만 부르고, 아니면 같은 403 에 menu `ADMIN_PERMISSIONS` 다. 관리자가 아니면 지금처럼 403 이다
 
 ---
 
@@ -788,6 +789,28 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | POST | /admin/members/{memberId}/memberships | 회원 기간 넣기 `{ startsOn, endsOn, memo }`. 201 과 넣은 줄. 끝일이 시작일보다 앞이면 400 `MEMBERSHIP_PERIOD_INVALID`, 없는 회원 404 `MEMBER_NOT_FOUND` (CR-157, BIZ-072) | 🔒 ADMIN | BID-ADMIN-002 |
 | DELETE | /admin/members/{memberId}/memberships/{membershipId} | 회원 기간 지우기. 204. 그 고객의 기간이 아니면 404 `MEMBERSHIP_NOT_FOUND` (CR-157) | 🔒 ADMIN | BID-ADMIN-002 |
 
+- **변경 (CR-207)**: 목록과 상세의 회원 줄에 `adminGradeName`(관리자면 등급 이름, 고객이면 싣지 않음)을 더한다. 역할과 등급은 이 API 로 바꾸지 않는다
+
+---
+
+## K-2. 관리자 권한 (Admin, CR-207)
+
+| 메서드 | 경로 | 설명 | 인증 | 기능 ID |
+|--------|------|------|------|---------|
+| GET | /admin/me | 로그인한 관리자의 `{ memberId, email, gradeId, gradeName, superAdmin, menus[] }`. menus 는 열 수 있는 AdminMenu 이름이고 수퍼관리자는 모든 메뉴와 ADMIN_PERMISSIONS 다. 메뉴가 없으면 빈 목록 | 🔒 ADMIN(메뉴 상관없음) | BID-ADMIN-005 |
+| GET | /admin/grades | 등급 목록, 수퍼관리자 등급이 먼저이고 나머지는 이름 순. 줄 `{ id, name, superAdmin, menus[], adminCount }`. 수퍼관리자 등급의 menus 는 빈 목록이고 화면이 "모든 메뉴" 로 보인다 | 🔒 수퍼관리자 | BID-ADMIN-005 |
+| POST | /admin/grades | 등급 만들기 `{ name, menus[] }`. 201 과 만든 줄. 이름은 앞뒤 공백을 자르고 비면 400 `ADMIN_GRADE_NAME_REQUIRED`, 50자 넘으면 400 `ADMIN_GRADE_NAME_TOO_LONG`, 겹치면 409 `ADMIN_GRADE_NAME_DUPLICATE`. menus 에 없는 값이나 ADMIN_PERMISSIONS 가 있으면 400 `ADMIN_MENU_INVALID`. 같은 메뉴가 두 번 오면 한 번으로 본다. 빈 목록도 받는다 (BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-005 |
+| PUT | /admin/grades/{gradeId} | 등급 고치기 `{ name, menus[] }`. 이름과 메뉴를 통째로 바꾼다. 검사는 POST 와 같다. 수퍼관리자 등급이면 400 `ADMIN_GRADE_SUPER_LOCKED`, 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-156) | 🔒 수퍼관리자 | BID-ADMIN-005 |
+| DELETE | /admin/grades/{gradeId} | 등급 지우기. 204. 수퍼관리자 등급이면 400 `ADMIN_GRADE_SUPER_LOCKED`, 관리자가 쓰고 있으면 409 `{ "error": "ADMIN_GRADE_IN_USE", "adminCount": N }`, 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-005 |
+| GET | /admin/admins | 관리자 목록, 이메일 순. 줄 `{ memberId, email, contactPerson, companyName, gradeId, gradeName, superAdmin, lastLoginAt }`. 시각은 회원 목록과 같은 `yyyy-MM-dd HH:mm` | 🔒 수퍼관리자 | BID-ADMIN-006 |
+| GET | /admin/admins/candidate?email= | 관리자 추가 전에 회원 찾기. 이메일은 앞뒤 공백을 자르고 대소문자를 가리지 않고 똑같은 것만 찾는다. `{ memberId, email, companyName, contactPerson, createdAt, admin, hasPassword }`. 없으면 404 `MEMBER_NOT_FOUND` | 🔒 수퍼관리자 | BID-ADMIN-006 |
+| POST | /admin/admins | 관리자 추가 `{ memberId, gradeId }`. 201 과 관리자 목록의 줄. 회원이 없으면 404 `MEMBER_NOT_FOUND`, 이미 관리자면 409 `ALREADY_ADMIN`, 비밀번호가 없으면 400 `ADMIN_PASSWORD_REQUIRED`, 등급이 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-006 |
+| PUT | /admin/admins/{memberId}/grade | 관리자 등급 바꾸기 `{ gradeId }`. 200 과 관리자 목록의 줄. 관리자가 아니면 404 `ADMIN_NOT_FOUND`, 등급이 없으면 404 `ADMIN_GRADE_NOT_FOUND`, 마지막 수퍼관리자를 다른 등급으로 바꾸면 409 `LAST_SUPER_ADMIN`. 같은 등급이면 바뀌는 것 없이 200 (BIZ-156) | 🔒 수퍼관리자 | BID-ADMIN-006 |
+| DELETE | /admin/admins/{memberId} | 관리자 해제. 204. 역할을 CUSTOMER 로, 등급을 비운다. 관리자가 아니면 404 `ADMIN_NOT_FOUND`, 마지막 수퍼관리자면 409 `LAST_SUPER_ADMIN` (BIZ-156, BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-006 |
+
+- 수퍼관리자 수를 세는 요청(등급 바꾸기, 해제)은 수퍼관리자 등급 행을 잠그고(`SELECT ... FOR UPDATE`) 센다
+- 로그인 응답(`POST /auth/login`)의 roles 는 그대로 `ROLE_ADMIN` 이다. 메뉴는 로그인 뒤 `GET /admin/me` 로 받는다
+
 ---
 
 ## L. 요금 안내 (Pricing) — Sprint 7, CR-129
@@ -1155,7 +1178,10 @@ app.aimbase:
 | Aimbase 워크플로우 호출 | 2 | CR-002 |
 | CR-194. 제출 검사와 가격 표 | 10 | CR-194 |
 | CR-174. 전체 리뷰와 최종 파일 검사 | 5 | CR-174 |
-| **합계** | **REST 166 + MCP 33 + SSE 2 + Aimbase 2** | |
+| K-2. 관리자 권한 (Admin) | 10 | CR-207 |
+| **합계** | **REST 176 + MCP 33 + SSE 2 + Aimbase 2** | |
+
+> CR-207: 관리자 권한 열을 더해 REST 176 이다.
 
 > CR-174: 리뷰 넷과 최종 파일 검사 하나를 더해 REST 166 이다. MCP 는 MCP Tool 목록 표의 줄을 다시 세어 33 이다. CR-172, CR-173 에서 더한 다섯이 이 표에 빠져 있었고 이번에 셋을 더했다.
 
