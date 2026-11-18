@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.49 | 최종 수정: 2026-11-15 | 관련 CR: CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.50 | 최종 수정: 2026-11-18 | 관련 CR: CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -210,8 +210,12 @@ PUT /admin/collection/sam-key 요청 `{ "apiKey": "SAM-..." }`. 앞뒤 공백을
 | 메서드 | 경로 | 설명 | 인증 | 기능 ID |
 |--------|------|------|------|---------|
 | GET | /admin/shared-files | 파일 목록(최근 순, 쪽 나눔)과 올리기 규칙. `q` 를 주면 파일 이름이나 올린 사람 이메일에 그 글자가 든 파일만(CR-198) | ADMIN | BID-SHARE-003 |
-| POST | /admin/shared-files | 파일 올리기. multipart `file`, `secret`(`true` 비밀자료, 생략하거나 `false` 면 일반자료, CR-199). 비밀자료는 암호화 저장 뒤 비밀번호 메일 발송, 응답에 비밀번호 한 번. 일반자료는 그대로 저장하고 메일 없음(201) | ADMIN | BID-SHARE-001 |
-| POST | /admin/shared-files/{id}/download | 파일 받기. 비밀자료는 본문 `{ password }` 가 맞으면 파일 내용. 일반자료는 본문 없이 파일 내용(보낸 비밀번호는 쓰지 않음, CR-199) | ADMIN | BID-SHARE-002 |
+| POST | /admin/shared-files/uploads | 올리기 시작(CR-206). 본문 `{ fileName, sizeBytes, secret }`(`secret` 생략하면 일반자료). 이름, 막는 확장자, 크기(0 초과, 상한 이하)를 보고 `{ uploadId, partBytes, partCount }`(201) | ADMIN | BID-SHARE-001 |
+| PUT | /admin/shared-files/uploads/{uploadId}/parts/{index} | 조각 하나(CR-206). 본문은 바이트 그대로(`application/octet-stream`). index 는 0 부터 partCount-1, 크기는 partBytes(마지막은 나머지)와 같아야 한다. 같은 번호를 다시 보내면 덮어쓴다(204) | ADMIN, 시작한 관리자 | BID-SHARE-001 |
+| POST | /admin/shared-files/uploads/{uploadId}/complete | 모으기(CR-206). 조각을 이어 붙여 비밀자료는 암호화 저장 뒤 비밀번호 메일 발송, 응답에 비밀번호 한 번. 일반자료는 그대로 저장하고 메일 없음. 실패하면 조각과 저장 파일을 지운다(201) | ADMIN, 시작한 관리자 | BID-SHARE-001 |
+| DELETE | /admin/shared-files/uploads/{uploadId} | 그만두기(CR-206). 조각을 지운다(204) | ADMIN, 시작한 관리자 | BID-SHARE-001 |
+| POST | /admin/shared-files/{id}/download-ticket | 받기 허가(CR-206). 비밀자료는 본문 `{ password }` 가 맞으면, 일반자료는 본문 없이 `{ ticket }`(200). 비밀번호 판정, 잠금, 받기 기록은 이때 한다 | ADMIN | BID-SHARE-002 |
+| GET | /admin/shared-files/download/{ticket} | 받기표로 파일 내용(CR-206). 로그인 토큰을 보지 않고 표만 본다. 표는 발급 뒤 60초 안에 한 번만 사용할 수 있다. 없거나 지났거나 사용한 표는 404 TICKET_INVALID | 받기표 | BID-SHARE-002 |
 | DELETE | /admin/shared-files/{id} | 지우기(204). 올린 사람만 | ADMIN | BID-SHARE-003 |
 | GET | /admin/shared-files/logs | 기록(최근 순, 쪽 나눔). `q` 를 주면 파일 이름이나 관리자 이메일에 그 글자가 든 기록만(CR-198) | ADMIN | BID-SHARE-004 |
 
@@ -219,7 +223,11 @@ PUT /admin/collection/sam-key 요청 `{ "apiKey": "SAM-..." }`. 앞뒤 공백을
 
 **목록 응답**: `rules`(`maxUploadMb`, `blockedExtensions[]`), `files[]`(`id`, `fileName`, `secret`(CR-199), `sizeBytes`, `uploadedByEmail`, `createdAt`, `lockedUntil`, `mine`), 쪽 정보. 비밀번호와 관련된 값은 내보내지 않는다.
 
-**올리기 응답**: `id`, `fileName`, `secret`(CR-199), `sizeBytes`, `createdAt`, `mailedTo`(가린 주소), `password`(CR-198, 4자리마다 하이픈). 서버는 비밀번호를 남기지 않아 이 응답에서 한 번만 준다. 일반자료는 `mailedTo`, `password` 가 null 이다. `Cache-Control: no-store`.
+**올리기 응답**: `id`, `fileName`, `secret`(CR-199), `sizeBytes`, `createdAt`, `mailedTo`(가린 주소), `password`(CR-198, 4자리마다 하이픈). 서버는 비밀번호를 남기지 않아 이 응답에서 한 번만 준다. 일반자료는 `mailedTo`, `password` 가 null 이다. `Cache-Control: no-store`. 모으기(complete) 응답이 이 모양이다(CR-206).
+
+**나눠 올리기(CR-206)**: 화면은 시작 응답의 `partBytes` 대로 파일을 잘라 index 순서로 보내고 모두 204 를 받으면 모으기를 부른다. 조각이 실패하면 같은 번호를 다시 보낸다. 끝내 실패하면 그만두기를 부른다. 없거나 지났거나 남이 시작한 올리기는 조각, 모으기, 그만두기 모두 404 `UPLOAD_NOT_FOUND`. 번호가 범위 밖이거나 크기가 다르면 400 `PART_INVALID`. 모으기 때 빠진 조각이 있으면 400 `PARTS_MISSING` 이고 조각을 지운다. 크기 초과는 시작에서 400 `TOO_LARGE`. 한 번에 올리기(`POST /admin/shared-files`, multipart)는 없앴다.
+
+**받기(CR-206)**: 받기 허가 응답은 `{ ticket }` 과 `Cache-Control: no-store`. 오류는 지금의 받기와 같다(틀림 400 `remainingAttempts`, 잠김 429 `retryAfterMinutes`, 비밀번호 없음 400 `PASSWORD_REQUIRED`). 받기표 주소 응답은 `application/octet-stream`, `Content-Disposition: attachment`(파일 이름), `Content-Length`(원본 무게), `X-Content-Type-Options: nosniff`. 응답 본문으로 받던 `POST /admin/shared-files/{id}/download` 는 없앴다.
 
 **올리기 오류**: 400 받지 않는 확장자, 무게 상한 넘음, 빈 파일. 502 비밀자료 메일을 보내지 못함(저장을 되돌린다, BIZ-112).
 
