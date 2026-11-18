@@ -128,7 +128,7 @@ export const INQUIRY_TEXT = {
     label: '파일',
     pick: '파일 업로드',
     rule: (maxFiles: number, maxMb: number) => `파일 ${maxFiles}개까지, 하나에 ${maxMb}MB 까지`,
-    remove: '지우기',
+    remove: '삭제',
     guest: '로그인하면 파일을 붙일 수 있습니다',
     login: '로그인',
     rulesFailed: '파일 업로드를 불러오지 못했습니다. 파일 없이 보낼 수 있습니다.',

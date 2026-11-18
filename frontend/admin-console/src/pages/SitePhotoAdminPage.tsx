@@ -55,11 +55,11 @@ const T = {
   loadFail: '불러오지 못했습니다.',
   retry: '다시 시도',
   toggleFail: '보임을 바꾸지 못했습니다.',
-  remove: '지우기',
-  confirmTitle: '사진을 지울까요?',
+  remove: '삭제',
+  confirmTitle: '사진을 삭제할까요?',
   confirm: (slotName: string) =>
-    `${slotName}에서 이 사진을 지웁니다. 고객 화면에서 바로 빠지고 되돌릴 수 없습니다. 잠시 빼 두려면 「숨김」을 쓰세요.`,
-  deleteFail: '지우지 못했습니다.',
+    `${slotName}에서 이 사진을 삭제합니다. 고객 화면에서 바로 빠지고 되돌릴 수 없습니다. 잠시 빼 두려면 「숨김」을 쓰세요.`,
+  deleteFail: '삭제하지 못했습니다.',
 }
 
 interface UploadItem {

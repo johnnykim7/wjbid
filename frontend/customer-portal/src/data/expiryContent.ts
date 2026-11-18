@@ -21,8 +21,8 @@ export const EXPIRY_TEXT = {
   showAll: '전체 보기',
   noDateYet: '만료일을 넣은 서류가 없습니다. 서류마다 만료일을 넣으면 만료 전에 메일로 알려 드립니다',
   cols: { name: '서류 이름', kind: '종류', expiresOn: '만료일', left: '남은 날', lastAlert: '마지막 알림' },
-  remove: '지우기',
-  removeAria: (name: string) => `${name} 만료일 지우기`,
+  remove: '삭제',
+  removeAria: (name: string) => `${name} 만료일 삭제`,
   pickAria: (name: string) => `${name} 만료일`,
   expired: '만료됨',
   today: 'D-day',
@@ -33,7 +33,7 @@ export const EXPIRY_TEXT = {
   loadFail: '서류를 불러오지 못했습니다',
   retry: '다시 시도',
   empty: { title: '서류함에 올린 서류가 없습니다', desc: '공통 서류함에 서류를 올리면 이곳에서 만료일을 넣고 알림을 받을 수 있습니다', action: '공통 서류함' },
-  note: { before: '만료일은 서류에 적힌 날을 넣으세요. 만료일을 고치면 알림도 새 날짜에 맞춰 다시 보냅니다. 서류 파일을 바꾸려면 ', link: '공통 서류함', after: '에서 올리세요.' },
+  note: { before: '만료일은 서류에 적힌 날을 넣으세요. 만료일을 수정하면 알림도 새 날짜에 맞춰 다시 보냅니다. 서류 파일을 바꾸려면 ', link: '공통 서류함', after: '에서 올리세요.' },
   band: { title: '새 서류를 받으셨나요?', desc: '공통 서류함에서 바꿔 올리면 공고마다 다시 올리지 않아도 됩니다', action: '공통 서류함' },
 }
 

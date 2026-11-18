@@ -78,7 +78,7 @@ const T = {
   logsNotFound: '찾는 기록이 없습니다',
   locked: '잠김',
   receive: '받기',
-  remove: '지우기',
+  remove: '삭제',
   close: '닫기',
   loadFail: '불러오지 못했습니다.',
   retry: '다시 시도',
@@ -97,9 +97,9 @@ const T = {
   wrong: (n: number) => `비밀번호가 맞지 않습니다. ${n}번 남았습니다`,
   lockedFor: (n: number) => `많이 틀려 잠겼습니다. ${n}분 뒤 다시 시도해 주세요`,
   receiveFail: '받지 못했습니다.',
-  confirmTitle: '파일을 지울까요?',
-  confirm: (name: string) => `${name} 을 지웁니다. 되돌릴 수 없습니다.`,
-  deleteFail: '지우지 못했습니다.',
+  confirmTitle: '파일을 삭제할까요?',
+  confirm: (name: string) => `${name} 을 삭제합니다. 되돌릴 수 없습니다.`,
+  deleteFail: '삭제하지 못했습니다.',
 }
 
 const ACTION_LABEL: Record<string, string> = {
@@ -107,7 +107,7 @@ const ACTION_LABEL: Record<string, string> = {
   DOWNLOAD: '받기',
   WRONG_PASSWORD: '비밀번호가 맞지 않습니다',
   LOCKED: '잠김',
-  DELETE: '지우기',
+  DELETE: '삭제',
 }
 
 interface DownloadErrorBody {

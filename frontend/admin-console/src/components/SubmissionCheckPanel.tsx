@@ -168,10 +168,10 @@ function LineDialog({
               variant="outline"
               disabled={saving}
               onClick={() =>
-                run(() => clearSubmissionLineNote(bidRequestId, line.reqId), '처리를 지우지 못했습니다')
+                run(() => clearSubmissionLineNote(bidRequestId, line.reqId), '처리를 삭제하지 못했습니다')
               }
             >
-              처리 지우기
+              처리 삭제
             </Button>
           )}
           <Button variant="outline" disabled={saving} onClick={onClose}>
@@ -451,7 +451,7 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
       const res = await clearSubmissionCondition(bidRequestId, key)
       setCheck(res.data)
     } catch (e) {
-      toast.error(errorMessage(e, '해소를 지우지 못했습니다'))
+      toast.error(errorMessage(e, '해소를 삭제하지 못했습니다'))
     }
   }
 
@@ -624,7 +624,7 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
                     </Button>
                     {c.resolved && (
                       <Button variant="outline" size="sm" onClick={() => clearCondition(c.key)}>
-                        지우기
+                        삭제
                       </Button>
                     )}
                   </div>

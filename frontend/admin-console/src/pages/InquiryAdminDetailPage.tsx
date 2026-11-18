@@ -252,7 +252,7 @@ export default function InquiryAdminDetailPage() {
                   />
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs leading-relaxed text-muted-foreground">
-                      보내면 {detail.email} 으로 메일이 가고 상태가 답변완료로 바뀝니다. 보낸 답변은 고칠 수 없습니다.
+                      보내면 {detail.email} 으로 메일이 가고 상태가 답변완료로 바뀝니다. 보낸 답변은 수정할 수 없습니다.
                     </span>
                     <Button variant="primary" onClick={send} disabled={sending || !answer.trim()} className="shrink-0">
                       {sending ? <Spinner /> : <Send />}

@@ -85,9 +85,9 @@ const T = {
   noHistory: '넣은 기간이 없습니다.',
   historyCols: ['시작일', '끝일', '메모', '넣은 관리자', '넣은 시각', ''],
   current: '지금 기간',
-  remove: '지우기',
-  confirmTitle: '회원 기간 지우기',
-  confirm: (line: MembershipLine) => `${dot(line.startsOn)} ~ ${dot(line.endsOn)} 기간을 지웁니다. 지운 기간은 되살리지 않습니다.`,
+  remove: '삭제',
+  confirmTitle: '회원 기간 삭제',
+  confirm: (line: MembershipLine) => `${dot(line.startsOn)} ~ ${dot(line.endsOn)} 기간을 삭제합니다. 삭제한 기간은 되살리지 않습니다.`,
   close: '닫기',
   loadError: '불러오지 못했습니다',
   retry: '다시 시도',
@@ -123,7 +123,7 @@ const isEditable = (key: InfoKey): key is keyof MemberEdit => key in EDIT_MAX
 const ERROR_TEXT: Record<string, string> = {
   MEMBERSHIP_PERIOD_INVALID: '끝일은 시작일과 같거나 뒤여야 합니다',
   MEMBER_NOT_FOUND: '회원이 없습니다',
-  MEMBERSHIP_NOT_FOUND: '이미 지워진 기간입니다',
+  MEMBERSHIP_NOT_FOUND: '이미 삭제된 기간입니다',
 }
 
 const MEMO_MAX = 500

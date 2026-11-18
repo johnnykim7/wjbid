@@ -237,7 +237,7 @@ dict(id='IT-07-024', flow='기지 관리', kind='정상', title='위도와 경�
 
 dict(id='IT-07-025', flow='기지 관리', kind='정상', title='찾을 낱말을 고치면 모든 공고에 바로 다시 적용된다',
      pre='관리자, 기지 Camp Humphreys(찾을 낱말 Humphreys), 제목에 Pyeongtaek 만 든 공고 2개 공고번호',
-     steps='1. 관리자 /bases 에서 Camp Humphreys 줄 [고치기] 를 누른다\n2. 찾을 낱말에 Pyeongtaek 를 더하고 [저장] 을 누른다\n3. 고객 화면 /analysis/base-map 을 연다',
+     steps='1. 관리자 /bases 에서 Camp Humphreys 줄 [수정] 를 누른다\n2. 찾을 낱말에 Pyeongtaek 를 더하고 [저장] 을 누른다\n3. 고객 화면 /analysis/base-map 을 연다',
      expect='1. Camp Humphreys 맞는 공고 수가 2 늘어난다\n'
             '2. 기지를 못 찾은 공고에서 그 공고 2개가 빠진다\n'
             '3. 고객 기지별 지도 표 Camp Humphreys 공고 수가 관리자 맞는 공고 수와 같다',
@@ -246,8 +246,8 @@ dict(id='IT-07-025', flow='기지 관리', kind='정상', title='찾을 낱말�
 
 dict(id='IT-07-026', flow='기지 관리', kind='정상', title='기지를 지우면 확인 창을 거쳐 고객 화면에서도 빠진다',
      pre='관리자, 기지 2개 이상',
-     steps='1. 관리자 /bases 에서 한 기지 줄 [지우기] 를 누른다\n2. 확인 창에서 지운다\n3. 고객 화면 /analysis/base-map 을 연다',
-     expect='1. 지우기를 누르면 확인 창이 있다\n'
+     steps='1. 관리자 /bases 에서 한 기지 줄 [삭제] 를 누른다\n2. 확인 창에서 삭제한다\n3. 고객 화면 /analysis/base-map 을 연다',
+     expect='1. 삭제를 누르면 확인 창이 있다\n'
             '2. 확인 뒤 표에서 그 기지 줄이 빠진다\n'
             '3. military_bases 그 행이 없다\n'
             '4. 고객 기지별 지도 표와 지도에 그 기지가 없다',
@@ -559,7 +559,7 @@ dict(id='IT-07-059', flow='유효기간 알림', kind='정상', title='표에서
 
 dict(id='IT-07-060', flow='유효기간 알림', kind='정상', title='표에서 만료일을 지우면 만료일 없음이 된다',
      pre='회원, 만료일이 있는 서류 1건',
-     steps='1. /documents/expiry 에서 그 서류 줄 [지우기] 를 누른다',
+     steps='1. /documents/expiry 에서 그 서류 줄 [삭제] 를 누른다',
      expect='1. PATCH 본문이 expiresOn null 이다\n'
             '2. 그 줄 만료일과 남은 날이 비고 상태가 만료일 없음이다\n'
             '3. 요약 만료일 없음이 1 는다\n'

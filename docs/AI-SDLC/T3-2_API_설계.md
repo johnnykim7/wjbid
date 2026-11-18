@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.51 | 최종 수정: 2026-11-18 | 관련 CR: CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.52 | 최종 수정: 2026-11-19 | 관련 CR: CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -165,8 +165,8 @@ PUT /admin/collection/sam-key 요청 `{ "apiKey": "SAM-..." }`. 앞뒤 공백을
 |--------|------|------|------|---------|
 | GET | /admin/bases | 기지 목록과 기지마다 지금 걸리는 공고번호 수(matchedCount) | 🔒 ADMIN | BID-MKT-010 |
 | POST | /admin/bases | 기지 추가. `nameKo`, `nameEn`, `matchTerms[]`(하나 이상), `region?`, `latitude?`, `longitude?`, `sortOrder?` | 🔒 ADMIN | BID-MKT-010 |
-| PUT | /admin/bases/{id} | 기지 고치기(같은 본문) | 🔒 ADMIN | BID-MKT-010 |
-| DELETE | /admin/bases/{id} | 기지 지우기 | 🔒 ADMIN | BID-MKT-010 |
+| PUT | /admin/bases/{id} | 기지 수정(같은 본문) | 🔒 ADMIN | BID-MKT-010 |
+| DELETE | /admin/bases/{id} | 기지 삭제 | 🔒 ADMIN | BID-MKT-010 |
 | GET | /admin/bases/unmatched | 어느 기지에도 걸리지 않은 공고(낙찰 공지 제외) 목록 줄과 건수, 최근 게시순 | 🔒 ADMIN | BID-MKT-010 |
 | POST | /admin/opportunities/award-backfill | 지난 낙찰 공지 다시 받기. 본문 `postedFrom`, `postedTo`(YYYY-MM-DD, 한 해 안) | 🔒 ADMIN | BID-MKT-008 |
 
@@ -194,7 +194,7 @@ PUT /admin/collection/sam-key 요청 `{ "apiKey": "SAM-..." }`. 앞뒤 공백을
 | GET | /admin/site-photos | 사진 자리 목록(sort_order 순)과 자리마다 모든 사진(숨긴 것 포함, 넣은 순), 올리기 규칙 | 🔒 ADMIN | BID-SITE-001 |
 | POST | /admin/site-photos | 사진 올리기. multipart `slotKey`, `file`. 줄여 저장한 뒤 사진 한 장 정보(201) | 🔒 ADMIN | BID-SITE-001 |
 | PATCH | /admin/site-photos/{id} | 보임 바꾸기. 본문 `{ visible }` | 🔒 ADMIN | BID-SITE-001 |
-| DELETE | /admin/site-photos/{id} | 지우기(204). 올린 사진이면 저장 파일도 지운다 | 🔒 ADMIN | BID-SITE-001 |
+| DELETE | /admin/site-photos/{id} | 삭제(204). 올린 사진이면 저장 파일도 삭제한다 | 🔒 ADMIN | BID-SITE-001 |
 
 **목록 응답**: `rules`(`allowedTypes[]`, `maxUploadMb`, `maxMegapixels`, `minWidth`, `saveWidth`, `saveMaxKb`, POL-039 의 지금 값), `slots[]`(`key`, `name`, `location`, `photos[]`).
 
@@ -217,7 +217,7 @@ PUT /admin/collection/sam-key 요청 `{ "apiKey": "SAM-..." }`. 앞뒤 공백을
 | DELETE | /admin/shared-files/uploads/{uploadId} | 그만두기(CR-206). 조각을 지운다(204) | ADMIN, 시작한 관리자 | BID-SHARE-001 |
 | POST | /admin/shared-files/{id}/download-ticket | 받기 허가(CR-206). 비밀자료는 본문 `{ password }` 가 맞으면, 일반자료는 본문 없이 `{ ticket }`(200). 비밀번호 판정, 잠금, 받기 기록은 이때 한다 | ADMIN | BID-SHARE-002 |
 | GET | /admin/shared-files/download/{ticket} | 받기표로 파일 내용(CR-206). 로그인 토큰을 보지 않고 표만 본다. 표는 발급 뒤 60초 안에 한 번만 사용할 수 있다. 없거나 지났거나 사용한 표는 404 TICKET_INVALID | 받기표 | BID-SHARE-002 |
-| DELETE | /admin/shared-files/{id} | 지우기(204). 올린 사람만 | ADMIN | BID-SHARE-003 |
+| DELETE | /admin/shared-files/{id} | 삭제(204). 올린 사람만 | ADMIN | BID-SHARE-003 |
 | GET | /admin/shared-files/logs | 기록(최근 순, 쪽 나눔). `q` 를 주면 파일 이름이나 관리자 이메일에 그 글자가 든 기록만(CR-198) | ADMIN | BID-SHARE-004 |
 
 **검색어 `q`(CR-198)**: 앞뒤 빈칸을 떼고 대소문자를 가리지 않는다. 100자까지만 쓴다. `%`, `_` 는 글자 그대로 찾는다. 비었으면 전체 목록.
@@ -236,7 +236,7 @@ PUT /admin/collection/sam-key 요청 `{ "apiKey": "SAM-..." }`. 앞뒤 공백을
 
 **받기 오류**: 404 파일 없음. 400 비밀자료인데 비밀번호가 없음(`PASSWORD_REQUIRED`, 틀림으로 세지 않음, CR-199). 400 비밀번호 틀림(`remainingAttempts`). 429 잠김(`retryAfterMinutes`). 500 저장 파일이 바뀌었거나 잘림. 일반자료에는 틀림과 잠김이 없다.
 
-**지우기 오류**: 403 올린 사람이 아님. 404 파일 없음.
+**삭제 오류**: 403 올린 사람이 아님. 404 파일 없음.
 
 **로그인 변경 (POST /auth/login, BID-AUTH-010)**: 잠겨 있으면 429 와 `retryAfterMinutes`. 틀림은 지금과 같이 401 이다.
 
@@ -787,7 +787,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | PATCH | /admin/members/{memberId} | 회원 정보 수정 `{ companyName, businessRegistrationNumber, contactPerson, phone, address }`. 다섯 칸을 통째로 바꾼다. companyName 은 비울 수 없고(400), 나머지는 비우면 지운다. 길이는 표 칸과 같다(회사명 255, 사업자등록번호 50, 담당자 100, 전화번호 50). 이메일과 역할은 받지 않는다. 응답은 GET 과 같은 회원 상세. 없는 회원 404 `MEMBER_NOT_FOUND` (CR-183) | 🔒 ADMIN | BID-ADMIN-002 |
 | GET | /admin/members/{memberId}/memberships | 그 고객의 회원 기간 이력, 시작일 늦은 순. 줄 `{ id, startsOn, endsOn, memo, createdByEmail, createdAt, current }`. current 는 오늘을 품은 기간이면 true (CR-157) | 🔒 ADMIN | BID-ADMIN-002 |
 | POST | /admin/members/{memberId}/memberships | 회원 기간 넣기 `{ startsOn, endsOn, memo }`. 201 과 넣은 줄. 끝일이 시작일보다 앞이면 400 `MEMBERSHIP_PERIOD_INVALID`, 없는 회원 404 `MEMBER_NOT_FOUND` (CR-157, BIZ-072) | 🔒 ADMIN | BID-ADMIN-002 |
-| DELETE | /admin/members/{memberId}/memberships/{membershipId} | 회원 기간 지우기. 204. 그 고객의 기간이 아니면 404 `MEMBERSHIP_NOT_FOUND` (CR-157) | 🔒 ADMIN | BID-ADMIN-002 |
+| DELETE | /admin/members/{memberId}/memberships/{membershipId} | 회원 기간 삭제. 204. 그 고객의 기간이 아니면 404 `MEMBERSHIP_NOT_FOUND` (CR-157) | 🔒 ADMIN | BID-ADMIN-002 |
 
 - **변경 (CR-207)**: 목록과 상세의 회원 줄에 `adminGradeName`(관리자면 등급 이름, 고객이면 싣지 않음)을 더한다. 역할과 등급은 이 API 로 바꾸지 않는다
 
@@ -800,8 +800,8 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | GET | /admin/me | 로그인한 관리자의 `{ memberId, email, gradeId, gradeName, superAdmin, menus[] }`. menus 는 열 수 있는 AdminMenu 이름이고 수퍼관리자는 모든 메뉴와 ADMIN_PERMISSIONS 다. 메뉴가 없으면 빈 목록 | 🔒 ADMIN(메뉴 상관없음) | BID-ADMIN-005 |
 | GET | /admin/grades | 등급 목록, 수퍼관리자 등급이 먼저이고 나머지는 이름 순. 줄 `{ id, name, superAdmin, menus[], adminCount }`. 수퍼관리자 등급의 menus 는 빈 목록이고 화면이 "모든 메뉴" 로 보인다 | 🔒 수퍼관리자 | BID-ADMIN-005 |
 | POST | /admin/grades | 등급 만들기 `{ name, menus[] }`. 201 과 만든 줄. 이름은 앞뒤 공백을 자르고 비면 400 `ADMIN_GRADE_NAME_REQUIRED`, 50자 넘으면 400 `ADMIN_GRADE_NAME_TOO_LONG`, 겹치면 409 `ADMIN_GRADE_NAME_DUPLICATE`. menus 에 없는 값이나 ADMIN_PERMISSIONS 가 있으면 400 `ADMIN_MENU_INVALID`. 같은 메뉴가 두 번 오면 한 번으로 본다. 빈 목록도 받는다 (BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-005 |
-| PUT | /admin/grades/{gradeId} | 등급 고치기 `{ name, menus[] }`. 이름과 메뉴를 통째로 바꾼다. 검사는 POST 와 같다. 수퍼관리자 등급이면 400 `ADMIN_GRADE_SUPER_LOCKED`, 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-156) | 🔒 수퍼관리자 | BID-ADMIN-005 |
-| DELETE | /admin/grades/{gradeId} | 등급 지우기. 204. 수퍼관리자 등급이면 400 `ADMIN_GRADE_SUPER_LOCKED`, 관리자가 쓰고 있으면 409 `{ "error": "ADMIN_GRADE_IN_USE", "adminCount": N }`, 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-005 |
+| PUT | /admin/grades/{gradeId} | 등급 수정 `{ name, menus[] }`. 이름과 메뉴를 통째로 바꾼다. 검사는 POST 와 같다. 수퍼관리자 등급이면 400 `ADMIN_GRADE_SUPER_LOCKED`, 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-156) | 🔒 수퍼관리자 | BID-ADMIN-005 |
+| DELETE | /admin/grades/{gradeId} | 등급 삭제. 204. 수퍼관리자 등급이면 400 `ADMIN_GRADE_SUPER_LOCKED`, 관리자가 쓰고 있으면 409 `{ "error": "ADMIN_GRADE_IN_USE", "adminCount": N }`, 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-005 |
 | GET | /admin/admins | 관리자 목록, 이메일 순. 줄 `{ memberId, email, contactPerson, companyName, gradeId, gradeName, superAdmin, lastLoginAt }`. 시각은 회원 목록과 같은 `yyyy-MM-dd HH:mm` | 🔒 수퍼관리자 | BID-ADMIN-006 |
 | GET | /admin/admins/candidate?email= | 관리자 추가 전에 회원 찾기. 이메일은 앞뒤 공백을 자르고 대소문자를 가리지 않고 똑같은 것만 찾는다. `{ memberId, email, companyName, contactPerson, createdAt, admin, hasPassword }`. 없으면 404 `MEMBER_NOT_FOUND` | 🔒 수퍼관리자 | BID-ADMIN-006 |
 | POST | /admin/admins | 관리자 추가 `{ memberId, gradeId }`. 201 과 관리자 목록의 줄. 회원이 없으면 404 `MEMBER_NOT_FOUND`, 이미 관리자면 409 `ALREADY_ADMIN`, 비밀번호가 없으면 400 `ADMIN_PASSWORD_REQUIRED`, 등급이 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-006 |
@@ -1209,7 +1209,7 @@ app.aimbase:
 | DELETE | `/member-documents/{id}` | 삭제(StorageService 파일도 삭제) |
 | POST | `/bid-requests/{bidRequestId}/required-document-slots/auto-fill` | 서류함에서 같은 카테고리 서류를 미충족 슬롯에 일괄 자동매칭(CR-125 2단계). CR-141: 슬롯 이름으로 서류함 분류를 찾고, 고객 올림 항목만, 그 입찰 건을 낸 회원만 |
 | GET | `/member-documents/expiry` | 서류별 만료 상태(CR-136). 응답: `alertDays[]`(POL-016, 꺼져 있으면 빈 배열), `soonDays`(가장 큰 알림 날, 꺼져 있으면 null), `today`(Asia/Seoul 날짜), `summary`(expired, soon, noDate, total), `documents[]`(id, category, categoryLabel, displayName, fileName, expiresOn, daysLeft, status, lastAlertedAt) |
-| PATCH | `/member-documents/{id}/expiry` | 만료일만 넣기·고치기·지우기(CR-136). 본문 `{"expiresOn": "YYYY-MM-DD" 또는 null}`. 응답 MemberDocumentDto |
+| PATCH | `/member-documents/{id}/expiry` | 만료일만 넣기·수정·삭제(CR-136). 본문 `{"expiresOn": "YYYY-MM-DD" 또는 null}`. 응답 MemberDocumentDto |
 
 - 응답 DTO: `MemberDocumentDto`(LAZY 폭발 방지) / `MemberDocumentVaultResponse`(fixedSlots[] + others[]).
 - 소유 검증: 타 member 문서 접근 시 403/404. auto-fill은 미충족(PENDING/MISSING) 슬롯만 대상, 이미 충족 슬롯 미덮어씀.
