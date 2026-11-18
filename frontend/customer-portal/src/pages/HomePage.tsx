@@ -265,12 +265,6 @@ export default function HomePage() {
         </div>
       </div>
 
-      <section className="band company-intro">
-        <div className="wrap">
-          <div className="bh"><small>{COMPANY_INTRO.label}</small><h2>{COMPANY_INTRO.title}</h2><p>{COMPANY_INTRO.body}</p></div>
-        </div>
-      </section>
-
       <section className="band g">
         <div className="wrap">
           <div className="bh">
@@ -354,6 +348,13 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* 단계 띠와 서비스 구역이 빠져 첫 화면 아래에 홀로 남지 않도록 맨 아래 관련 사이트 위에 둔다 (CR-209) */}
+      <section className="band g company-intro">
+        <div className="wrap">
+          <div className="bh"><small>{COMPANY_INTRO.label}</small><h2>{COMPANY_INTRO.title}</h2><p>{COMPANY_INTRO.body}</p></div>
         </div>
       </section>
 
