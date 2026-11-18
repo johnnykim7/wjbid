@@ -5,13 +5,13 @@
  * 회원 금액은 여기 두지 않는다. 요금 출처(hooks/usePricing)에서 읽는다.
  * 화면이 아직 없는 곳은 메뉴 항목 key 로 항목별 준비 안내에 보낸다(CR-133).
  */
-import { comingSoonHref, serviceHref } from '../components/layout/menu'
+import { serviceHref } from '../components/layout/menu'
 import type { SitePhotoSlot } from '../hooks/useSitePhoto'
 
 export const COMPANY_INTRO = {
   label: '회사 소개',
   title: '우진비드닷컴',
-  body: '우진비드닷컴은 (주)우진이엔씨가 운영하며, 미군납 관련 업체 등록 및 계약·입찰 행정 업무를 제공합니다.',
+  body: '우진비드닷컴은 (주)우진이엔씨에서 운영하며, 주한미군 군납 등록, 계약, 입찰, 행정 업무를 대행합니다.',
 }
 
 /** 첫 화면 공고 목록 줄 수와 "N일 안 마감" 기준 */
@@ -50,68 +50,9 @@ export const TODAY_LABEL = '오늘 확인할 것'
 
 export const FREE_BENEFITS = ['마감 전 공고 한글로 보기', '관심 공고 저장', '입찰 신청']
 
-export const FLOW = [
-  { no: 1, name: '찾기', desc: '마감 전 공고, 알림' },
-  { no: 2, name: '판단', desc: '상세 번역, 입찰 자격 진단' },
-  { no: 3, name: '준비', desc: '등록 대행, 서류함, 서류 영문 번역' },
-  { no: 4, name: '제출', desc: '제안서 자문·검토, 제출 전 검사' },
-  { no: 5, name: '낙찰 뒤', desc: '대금 청구 대행' },
-]
-
 /** 서비스 등급 꼬리표. f 무료, m 회원, c 건별, k 컨설팅 */
 export type Tier = 'f' | 'm' | 'c' | 'k'
 export const TIER_LABEL: Record<Tier, string> = { f: '무료', m: '회원', c: '건별', k: '컨설팅' }
-/** 범례 설명. 회원 설명은 금액이라 화면에서 요금 출처로 채운다 */
-export const TIER_NOTE: Record<Exclude<Tier, 'm'>, string> = { f: '누구나', c: '건마다 견적', k: '상담 후 결정' }
-
-export const SERVICE_MAP: { no: number; name: string; desc: string; items: { name: string; tiers: Tier[] }[] }[] = [
-  {
-    no: 1, name: '찾기', desc: '지금 입찰할 수 있는 공고와 곧 나올 공고를 미리 확인합니다',
-    items: [
-      { name: '마감 전 공고 목록', tiers: ['f'] },
-      { name: '기지·업종 맞춤 새 공고 알림', tiers: ['m'] },
-      { name: '카카오톡 알림', tiers: ['m'] },
-      { name: '사전 공고·수요 조사 알림', tiers: ['m'] },
-      { name: '변경 공고 모아 보기', tiers: ['m'] },
-    ],
-  },
-  {
-    no: 2, name: '판단', desc: '우리 회사가 이 공고에 참여할 수 있는지 판단합니다',
-    items: [
-      { name: '공고문 상세 번역', tiers: ['m'] },
-      { name: '참가 자격 확인', tiers: ['m'] },
-      { name: '공고별 판정', tiers: ['m'] },
-      { name: '비슷한 공고 낙찰가 범위', tiers: ['m'] },
-      { name: '기지별 발주 동향', tiers: ['f'] },
-    ],
-  },
-  {
-    no: 3, name: '준비', desc: '등록과 서류를 빠짐없이 갖춥니다',
-    items: [
-      { name: 'SAM.gov·UEI·NCAGE·PIEE 등록 대행', tiers: ['c'] },
-      { name: 'SAM 등록 만료 알림과 갱신', tiers: ['m', 'c'] },
-      { name: '회사 공통 서류함', tiers: ['m'] },
-      { name: '회사 서류 영문 번역', tiers: ['c'] },
-      { name: '팀 구성 협력사 찾기', tiers: ['m'] },
-    ],
-  },
-  {
-    no: 4, name: '제출', desc: '제출 전에 빠진 서류와 항목을 확인합니다',
-    items: [
-      { name: '제안서 자문·검토', tiers: ['c'] },
-      { name: '가격 제안서 자문', tiers: ['c'] },
-      { name: '제출 전 검사', tiers: ['m'] },
-      { name: '계약관 영문 메일·질의 대행', tiers: ['c'] },
-      { name: '현장 설명회 일정 알림', tiers: ['m'] },
-    ],
-  },
-  {
-    no: 5, name: '낙찰 뒤', desc: '계약 서류와 대금 청구를 대행합니다',
-    items: [
-      { name: '계약 서류·대금 청구 대행', tiers: ['c'] },
-    ],
-  },
-]
 
 /** 회원 혜택 카드 세 장의 예시 그림 내용. 실제 판정·예측 값이 아니다 */
 export const BENEFIT_TRANSLATE = {
@@ -159,12 +100,6 @@ export const PROMOS: { tone: string; photo: SitePhotoSlot; small: string; title:
   { tone: 'a', photo: 'HOME_PROMO_REGISTRATION', small: '등록 대행', title: 'SAM.gov·PIEE 등록을 대행합니다', desc: '처음 등록하는 회사도 순서대로', to: serviceHref('sam-registration') },
   { tone: 'b', photo: 'HOME_PROMO_SITE_VISIT', small: '현장 지원', title: '설명회 동행과 기지 출입', desc: '출입 절차부터 통역까지', to: serviceHref('site-visit') },
 ]
-
-export const HELP_LINKS = [
-  { icon: 'headset', title: '1:1 문의', desc: '궁금한 점을 남겨 주시면 답변 드립니다', to: '/support' },
-  { icon: 'chat', title: '카카오톡 알림 받기', desc: '새 공고와 마감 3일 전을 카카오톡으로', to: comingSoonHref('kakao') },
-  { icon: 'book', title: '이용 안내', desc: '가입부터 입찰 신청까지 순서대로', to: '/guide' },
-] as const
 
 export const RELATED_SITES = [
   { label: 'SAM.gov', href: 'https://sam.gov' },

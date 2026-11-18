@@ -104,9 +104,6 @@ export const FAQS: FaqItem[] = [
   },
 ]
 
-/** 홈 도움 구역에 보이는 질문 수 */
-export const HOME_FAQ_COUNT = 6
-
 /** 1:1 문의 (CR-132 접수, CR-133 속페이지 틀). 접수 결과 문구는 CR-132 가 정한 그대로다 */
 export const INQUIRY_TEXT = {
   title: '1:1 문의',
@@ -150,6 +147,7 @@ export const INQUIRY_TEXT = {
     { label: '자주 묻는 질문', to: '/faq' },
     { label: '요금 안내', to: '/pricing' },
     { label: '용어 사전', to: academyHref('glossary') },
+    { label: '이용 안내', to: '/guide' },
   ],
 }
 

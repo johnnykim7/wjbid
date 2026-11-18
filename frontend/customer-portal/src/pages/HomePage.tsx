@@ -16,9 +16,7 @@ import {
   BENEFIT_FIT,
   BENEFIT_TRANSLATE,
   COMPANY_INTRO,
-  FLOW,
   FREE_BENEFITS,
-  HELP_LINKS,
   IMAGES,
   LIST_ROWS,
   PLAN_CONSULT,
@@ -27,19 +25,10 @@ import {
   PROMOS,
   RELATED_SITES,
   SAMPLE_NOTICE,
-  SERVICE_MAP,
   SITE_STATS_ITEMS,
   TODAY_LABEL,
   SOON_DAYS,
-  TIER_LABEL,
-  TIER_NOTE,
-  type Tier,
 } from '../data/homeContent'
-import { FAQS, HOME_FAQ_COUNT, NOTICES, NOTICE_TEXT } from '../data/supportContent'
-
-/** 도움 구역은 자주 묻는 질문·공지사항 화면과 같은 목록을 읽는다 (CR-133) */
-const FAQ_TITLES = FAQS.slice(0, HOME_FAQ_COUNT).map((f) => f.q)
-const NOTICE_TITLES = NOTICES.map((n) => n.title)
 
 /** 첫 화면의 대표 문장. 큰 제목이 두 곳에 나뉘면 눈이 멈출 곳이 없어 한 번에 한 자리에만 둔다 (CR-134) */
 const HEADLINE = <>주한미군 공사·용역 입찰,<br />한글로 찾고 순서대로 준비하세요</>
@@ -47,7 +36,8 @@ const HEADLINE = <>주한미군 공사·용역 입찰,<br />한글로 찾고 순
 /*
  * 홈 (CR-127). 화면 정본 홈시안_파랑.html 의 #s0(공고 0건), #s1(공고 있음), #s2(회원)를 한 화면에서 상태로 가른다.
  * 클래스 이름은 정본과 같게 두어 wjbid-aida.css 규칙이 그대로 걸린다.
- * 맞춤 판정은 기능이 없어 같은 자리에 준비 중 안내를 둔다(사용자 2026-10-10 18:50 승인).
+ * 메뉴 띠와 고객센터에 있는 것은 홈에 다시 두지 않는다. 정본의 다섯 단계 띠, 맞춤 판정 자리, 바로가기,
+ * 서비스 구역, 도움 구역은 지웠다(CR-209, 홈이 너무 길다는 발주사 요청).
  */
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
@@ -106,7 +96,6 @@ export default function HomePage() {
   const [soon, setSoon] = useState<MarketRow[]>([])
   const [soonTotal, setSoonTotal] = useState(0)
   const [tab, setTab] = useState<'soon' | 'latest'>('soon')
-  const [helpTab, setHelpTab] = useState<'faq' | 'notice'>('faq')
   const [siteStats, setSiteStats] = useState<SiteStats | null>(null)
 
   useEffect(() => {
@@ -216,12 +205,6 @@ export default function HomePage() {
             </li>
           )}
         </ul>
-        {loaded && !failed && (
-          <div className="lft">
-            <span>한글 공고문 · SAM.gov 원문 함께 보기</span>
-            <Link to="/search">마감 전 공고 {total}건 모두 보기<Icon name="cr" /></Link>
-          </div>
-        )}
       </section>
     </div>
   )
@@ -235,18 +218,6 @@ export default function HomePage() {
           <Link to="/proposals"><b>{countText(member.bidRequestCount)}</b><span>입찰 신청</span></Link>
           <Link to="/notifications"><b className="r">{member.unreadCount}</b><span>새 알림</span></Link>
         </div>
-      </div>
-      <div className="mine">
-        <h4>입찰 자격 진단<Link to="/profile">회사 정보 고치기</Link></h4>
-        <div className="fitwait">
-          <span className="tag">준비 중</span>
-          <p>공고마다 우리 회사가 참여할 수 있는지, 무엇이 모자란지 진단하는 기능을 준비하고 있습니다.</p>
-          <p>회사 정보를 미리 넣어 두시면 기능이 열린 뒤 진단 결과를 볼 수 있습니다.</p>
-          <Link to="/profile">회사 정보 넣기<Icon name="cr" /></Link>
-        </div>
-      </div>
-      <div className="qk">
-        <Link to="/documents"><span className="fi"><Icon name="folder" /></span>서류함</Link>
       </div>
     </div>
   ) : showEmpty ? (
@@ -292,13 +263,6 @@ export default function HomePage() {
           <div>{left}</div>
           <div>{right}</div>
         </div>
-        <div className="flow">
-          {FLOW.map((s) => (
-            <a key={s.no} href="#svc">
-              <span><b><em>{s.no}</em>{s.name}</b><span>{s.desc}</span></span>
-            </a>
-          ))}
-        </div>
       </div>
 
       <section className="band company-intro">
@@ -307,34 +271,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="band g" id="svc">
-        <div className="wrap">
-          <div className="bh"><small>서비스</small><h2>입찰 단계별 서비스</h2><p>찾기부터 낙찰 뒤까지, 단계마다 필요한 것만 고르세요</p></div>
-          <div className="smap">
-            {SERVICE_MAP.map((c) => (
-              <div className="sc" key={c.no}>
-                <div className="hd2"><i>{c.no}</i><b>{c.name}</b></div>
-                <p>{c.desc}</p>
-                <ul>
-                  {c.items.map((it) => (
-                    <li key={it.name}>
-                      {it.name}<br />
-                      {it.tiers.map((t) => <Fragment key={t}><span className={`tier ${t}`}>{TIER_LABEL[t]}</span> </Fragment>)}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-          <div className="legend2">
-            {(['f', 'm', 'c', 'k'] as Tier[]).map((t) => (
-              <span key={t}><span className={`tier ${t}`}>{TIER_LABEL[t]}</span>{t === 'm' ? monthly : TIER_NOTE[t]}</span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="band">
+      <section className="band g">
         <div className="wrap">
           <div className="bh">
             <small>회원 혜택</small>
@@ -378,7 +315,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="band g">
+      <section className="band">
         <div className="wrap">
           <div className="bh"><small>요금</small><h2>무료로 시작하고, 필요하면 회원으로 바꿀 수 있습니다</h2><p>회원은 월 단위, 대행과 컨설팅은 건마다 상담합니다</p></div>
           <div className="plans">
@@ -422,35 +359,6 @@ export default function HomePage() {
 
       <section className="band last">
         <div className="wrap">
-          <div className="b2">
-            <div className="tbox">
-              <div className="tt">
-                <Button className={`wj-reset${helpTab === 'faq' ? ' on' : ''}`} onClick={() => setHelpTab('faq')}>자주 묻는 질문</Button>
-                <Button className={`wj-reset${helpTab === 'notice' ? ' on' : ''}`} onClick={() => setHelpTab('notice')}>공지사항</Button>
-                <Link className="more" to={helpTab === 'faq' ? '/faq' : '/notices'}>더 보기<Icon name="cr" /></Link>
-              </div>
-              <ul className="lst">
-                {helpTab === 'notice' && NOTICE_TITLES.length === 0 && (
-                  <li><span className="t">{NOTICE_TEXT.emptyTitle}</span></li>
-                )}
-                {(helpTab === 'faq' ? FAQ_TITLES : NOTICE_TITLES).map((t) => (
-                  <li key={t}>
-                    {helpTab === 'faq' && <span className="q">Q</span>}
-                    <Link className="t" to={helpTab === 'faq' ? '/faq' : '/notices'}>{t}</Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="help">
-              {HELP_LINKS.map((h) => (
-                <Link key={h.title} to={h.to}>
-                  <span className="fi"><Icon name={h.icon} /></span>
-                  <b>{h.title}<span>{h.desc}</span></b>
-                  <Icon name="cr" />
-                </Link>
-              ))}
-            </div>
-          </div>
           <div className="rel">
             <h4>관련 사이트</h4>
             {RELATED_SITES.map((s) => (
