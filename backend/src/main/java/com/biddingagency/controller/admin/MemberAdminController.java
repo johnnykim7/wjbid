@@ -59,7 +59,7 @@ public class MemberAdminController {
                 members.getContent().stream().map(Member::getId).toList());
         Map<UUID, String> gradeNames = gradeNames(members.getContent());
         return ResponseEntity.ok(members.map(m -> MemberDto.from(m, endsOn.get(m.getId()),
-                gradeNames.get(m.getAdminGradeId()))));
+                gradeNameOf(gradeNames, m))));
     }
 
     @GetMapping("/{memberId}")
@@ -67,7 +67,7 @@ public class MemberAdminController {
     public ResponseEntity<MemberDetailDto> getMember(@PathVariable UUID memberId) {
         MembershipService.Detail detail = membershipService.detail(memberId);
         return ResponseEntity.ok(MemberDetailDto.from(detail.member(), detail.status(),
-                gradeNames(List.of(detail.member())).get(detail.member().getAdminGradeId())));
+                gradeNameOf(gradeNames(List.of(detail.member())), detail.member())));
     }
 
     @PatchMapping("/{memberId}")
@@ -77,7 +77,7 @@ public class MemberAdminController {
         Member member = memberService.updateByAdmin(memberId, request.companyName(),
                 request.businessRegistrationNumber(), request.contactPerson(), request.phone(), request.address());
         return ResponseEntity.ok(MemberDetailDto.from(member, membershipService.status(member),
-                gradeNames(List.of(member)).get(member.getAdminGradeId())));
+                gradeNameOf(gradeNames(List.of(member)), member)));
     }
 
     @GetMapping("/{memberId}/memberships")
@@ -113,6 +113,11 @@ public class MemberAdminController {
         }
         return adminGradeRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(AdminGrade::getId, AdminGrade::getName));
+    }
+
+    /** 고객은 등급 번호가 없다. Map.of() 는 null 키로 찾으면 예외를 던져 고객 상세와 고객만 있는 목록 쪽이 500 이 났다 */
+    private static String gradeNameOf(Map<UUID, String> names, Member member) {
+        return member.getAdminGradeId() == null ? null : names.get(member.getAdminGradeId());
     }
 
     /** 길이는 표 칸과 같다. 회사명만 비울 수 없다 (CR-183) */

@@ -50,6 +50,7 @@ class AdminMeAndGradeNameTest {
 
     private final AdminGradeRepository gradeRepository = mock(AdminGradeRepository.class);
     private final MemberRepository memberRepository = mock(MemberRepository.class);
+    private final MembershipService membershipService = mock(MembershipService.class);
     private final List<AdminGrade> grades = new ArrayList<>();
     private MockMvc mvc;
 
@@ -71,7 +72,7 @@ class AdminMeAndGradeNameTest {
                         new AdminMeController(access),
                         new AdminGradeController(new AdminGradeService(gradeRepository, memberRepository)),
                         new MemberAdminController(memberRepository, mock(MemberService.class),
-                                mock(MembershipService.class), gradeRepository))
+                                membershipService, gradeRepository))
                 .addInterceptors(new AdminMenuAccessInterceptor(access))
                 .setControllerAdvice(new AdminExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
@@ -137,5 +138,37 @@ class AdminMeAndGradeNameTest {
                 .andExpect(jsonPath("$.content[0].adminGradeName").value("영업"))
                 .andExpect(jsonPath("$.content[1].email").value("c@test.com"))
                 .andExpect(jsonPath("$.content[1].adminGradeName").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("회원목록_고객만있는쪽도_열린다")
+    void 회원목록_고객만있는쪽() throws Exception {
+        AdminGrade superGrade = superGrade();
+        grades.add(superGrade);
+        loginAs(admin("super@test.com", superGrade));
+        given(memberRepository.findAll(any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(customer("c1@test.com"), customer("c2@test.com")), PageRequest.of(1, 20), 22));
+
+        mvc.perform(get("/admin/members").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].email").value("c1@test.com"))
+                .andExpect(jsonPath("$.content[0].adminGradeName").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("회원상세_고객은_등급이름없이_열린다")
+    void 회원상세_고객() throws Exception {
+        AdminGrade superGrade = superGrade();
+        grades.add(superGrade);
+        loginAs(admin("super@test.com", superGrade));
+        Member c = customer("c@test.com");
+        given(membershipService.detail(c.getId()))
+                .willReturn(new MembershipService.Detail(c, new MembershipService.Status(false, null)));
+
+        mvc.perform(get("/admin/members/" + c.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("c@test.com"))
+                .andExpect(jsonPath("$.role").value("CUSTOMER"))
+                .andExpect(jsonPath("$.adminGradeName").doesNotExist());
     }
 }
