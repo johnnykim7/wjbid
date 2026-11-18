@@ -1029,3 +1029,178 @@ dict(id='IT-12-106', flow='관리자 권한', kind='예외', title='이미 관�
      req=['BID-ADMIN-006', 'BIZ-157'], fc=['BID-ADMIN-006'], screen='관리자 /admin-permissions', src=['CR-207']),
 
 ]
+
+# CR-207 관리자 권한 서버 판정. 재료는 시딩 12-3 이고, 시딩 회원은 시험 관리자와 같은 비밀번호로 로그인한다.
+# 바꾸거나 지우는 기대결과는 시딩 행에만 건다. 이름으로 새로 만드는 등급은 같은 조회 끝에서 지우고, 남으면 시딩이 지운다
+def seed_admin(name):
+    return f'admin:seed.12-3.{name}@example.com'
+
+
+def uuid_of(col):
+    return (f"LOWER(CONCAT_WS('-', SUBSTR(HEX({col}),1,8), SUBSTR(HEX({col}),9,4), SUBSTR(HEX({col}),13,4), "
+            f"SUBSTR(HEX({col}),17,4), SUBSTR(HEX({col}),21)))")
+
+
+def forbidden(i, menu):
+    return (f"r[{i}]['status'] == 403 and r[{i}]['body'].get('error') == 'ADMIN_MENU_FORBIDDEN' "
+            f"and r[{i}]['body'].get('menu') == '{menu}'")
+
+
+GRADE_MENUS = "(SELECT GROUP_CONCAT(x.menu ORDER BY x.menu) FROM admin_grade_menus x WHERE x.grade_id = g.id)"
+MEMBER_GRADE = "SELECT m.role, HEX(m.admin_grade_id) AS g FROM members m WHERE m.id = UNHEX('{val:0:hex}')"
+GRADES = '/api/admin/grades'
+ADMINS = '/api/admin/admins'
+OK_DELETE = (200, 204)
+
+CR207_PROBES = {
+    'IT-12-081': {4: dict(steps=[('sql', "SELECT COUNT(*) AS n FROM admin_grades WHERE name = '시험 영업'"),
+                                 ('api', ADMIN, 'POST', GRADES, {'name': '시험 영업', 'menus': ['MEMBERS', 'INQUIRIES']}),
+                                 ('sql', f"SELECT {uuid_of('g.id')} AS id, g.super_admin, {GRADE_MENUS} AS menus "
+                                         "FROM admin_grades g WHERE g.name = '시험 영업'"),
+                                 ('api', ADMIN, 'DELETE', GRADES + '/{val:2:id}')],
+                          always=[3],
+                          check="r[1]['status'] == 201 and len(r[2]) == 1 and int(r[2][0]['super_admin']) == 0 "
+                                "and r[2][0]['menus'] == 'INQUIRIES,MEMBERS'")},
+    'IT-12-082': {3: dict(steps=[('key', '12.c207_grade_edit_s'),
+                                 ('api', ADMIN, 'PUT', GRADES + '/{val:0:id}', {'name': '{val:0:name} 2', 'menus': ['INQUIRIES']}),
+                                 ('sql', f"SELECT g.name, {GRADE_MENUS} AS menus FROM admin_grades g WHERE g.id = UNHEX('{{val:0:hex}}')")],
+                          check="r[1]['status'] == 200 and r[2][0]['menus'] == 'INQUIRIES' and r[2][0]['name'] == r[0][0]['name'] + ' 2'")},
+    'IT-12-083': {3: dict(steps=[('key', '12.c207_grade_del_s'),
+                                 ('api', ADMIN, 'DELETE', GRADES + '/{val:0:id}'),
+                                 ('sql', "SELECT (SELECT COUNT(*) FROM admin_grades WHERE id = UNHEX('{val:0:hex}')) AS g, "
+                                         "(SELECT COUNT(*) FROM admin_grade_menus WHERE grade_id = UNHEX('{val:0:hex}')) AS m")],
+                          check=f"r[1]['status'] in {OK_DELETE} and int(r[2][0]['g']) == 0 and int(r[2][0]['m']) == 0")},
+    'IT-12-084': {4: dict(steps=[('key', '12.c207_admin_mi'),
+                                 ('api', seed_admin('a'), 'GET', '/api/admin/members'),
+                                 ('api', seed_admin('a'), 'GET', '/api/admin/notices')],
+                          check="r[1]['status'] == 200 and " + forbidden(2, 'NOTICES'))},
+    'IT-12-085': {1: dict(steps=[('api', ADMIN, 'GET', '/api/admin/me')],
+                          check="r[0]['status'] == 200 and r[0]['body']['superAdmin'] == True "
+                                "and r[0]['body']['gradeName'] == '수퍼관리자' and len(r[0]['body']['menus']) == 13 "
+                                "and 'ADMIN_PERMISSIONS' in r[0]['body']['menus']")},
+    'IT-12-086': {1: dict(steps=[('sql', "SELECT COUNT(*) AS n, COALESCE(SUM(g.super_admin = 1), 0) AS sup FROM members m "
+                                         "LEFT JOIN admin_grades g ON g.id = m.admin_grade_id WHERE m.role = 'ADMIN'")],
+                          check="int(r[0][0]['n']) > 0 and int(r[0][0]['sup']) == int(r[0][0]['n'])"),
+                  2: dict(steps=[('sql', "SELECT COUNT(*) AS n, COALESCE(SUM(admin_grade_id IS NOT NULL), 0) AS graded "
+                                         "FROM members WHERE role = 'CUSTOMER'")],
+                          check="int(r[0][0]['n']) > 0 and int(r[0][0]['graded']) == 0"),
+                  3: dict(steps=[('sql', "SELECT COUNT(*) AS n FROM admin_grades WHERE super_admin = 1")],
+                          check="int(r[0][0]['n']) == 1")},
+    'IT-12-088': {4: dict(steps=[('key', '12.c207_cust_add_s'),
+                                 ('key', '12.c207_grade_general'),
+                                 ('api', ADMIN, 'POST', ADMINS, {'memberId': '{val:0:id}', 'gradeId': '{val:1:id}'}),
+                                 ('sql', MEMBER_GRADE)],
+                          check="r[2]['status'] in (200, 201) and r[3][0]['role'] == 'ADMIN' and r[3][0]['g'] == r[1][0]['hex']")},
+    'IT-12-089': {2: dict(steps=[('key', '12.c207_admin_m_s'),
+                                 ('key', '12.c207_grade_inq'),
+                                 ('api', ADMIN, 'PUT', ADMINS + '/{val:0:id}/grade', {'gradeId': '{val:1:id}'}),
+                                 ('sql', MEMBER_GRADE)],
+                          check="r[2]['status'] == 200 and r[3][0]['g'] == r[1][0]['hex']"),
+                  3: dict(steps=[('key', '12.c207_admin_m_s'),
+                                 ('key', '12.c207_grade_inq'),
+                                 ('api', seed_admin('b1'), 'GET', '/api/admin/me'),
+                                 ('api', ADMIN, 'PUT', ADMINS + '/{val:0:id}/grade', {'gradeId': '{val:1:id}'}),
+                                 ('api', seed_admin('b1'), 'GET', '/api/admin/members'),
+                                 ('api', seed_admin('b1'), 'GET', '/api/admin/inquiries')],
+                          check="r[2]['status'] == 200 and r[3]['status'] == 200 and " + forbidden(4, 'MEMBERS')
+                                + " and r[5]['status'] == 200")},
+    'IT-12-090': {4: dict(steps=[('key', '12.c207_admin_rel_s'),
+                                 ('api', ADMIN, 'DELETE', ADMINS + '/{val:0:id}'),
+                                 ('sql', "SELECT m.role, m.admin_grade_id IS NULL AS no_grade, (SELECT COUNT(*) FROM member_memberships x "
+                                         "WHERE x.member_id = m.id) AS ms FROM members m WHERE m.id = UNHEX('{val:0:hex}')")],
+                          need="int(r[0][0]['ms']) > 0",
+                          check=f"r[1]['status'] in {OK_DELETE} and r[2][0]['role'] == 'CUSTOMER' and int(r[2][0]['no_grade']) == 1 "
+                                "and int(r[2][0]['ms']) == int(r[0][0]['ms'])")},
+    'IT-12-091': {2: dict(steps=[('key', '12.c207_admin_mi'),
+                                 ('key', '12.c207_cust'),
+                                 ('api_all', ADMIN, '/api/admin/members')],
+                          check="[x.get('adminGradeName') for x in r[2] if x.get('email') == r[0][0]['email']] == [r[0][0]['grade']] "
+                                "and [x.get('adminGradeName') for x in r[2] if x.get('email') == r[1][0]['email']] == [None]")},
+    'IT-12-092': {2: dict(steps=[('key', '12.c207_admin_rel_again'),
+                                 ('api', seed_admin('d'), 'GET', '/api/admin/me'),
+                                 ('api', ADMIN, 'DELETE', ADMINS + '/{val:0:id}'),
+                                 ('api', seed_admin('d'), 'GET', '/api/admin/me')],
+                          check=f"r[1]['status'] == 200 and r[2]['status'] in {OK_DELETE} and r[3]['status'] == 403"),
+                  3: dict(steps=[('key', '12.c207_admin_rel_again'),
+                                 ('key', '12.c207_grade_other'),
+                                 ('api', ADMIN, 'DELETE', ADMINS + '/{val:0:id}'),
+                                 ('api', ADMIN, 'POST', ADMINS, {'memberId': '{val:0:id}', 'gradeId': '{val:1:id}'}),
+                                 ('sql', MEMBER_GRADE)],
+                          check="r[3]['status'] in (200, 201) and r[4][0]['role'] == 'ADMIN' and r[4][0]['g'] == r[1][0]['hex']")},
+    'IT-12-093': {2: dict(steps=[('sql', 'SELECT COUNT(*) AS n FROM admin_grades'),
+                                 ('api', ADMIN, 'POST', GRADES, {'name': '   ', 'menus': ['MEMBERS']}),
+                                 ('sql', 'SELECT COUNT(*) AS n FROM admin_grades')],
+                          check="r[1]['status'] == 400 and r[1]['body'].get('error') == 'ADMIN_GRADE_NAME_REQUIRED' "
+                                "and r[2][0]['n'] == r[0][0]['n']")},
+    'IT-12-094': {2: dict(steps=[('sql', "SELECT COUNT(*) AS n FROM admin_grades WHERE name = '동시 시험'"),
+                                 ('burst', ADMIN, 'POST', GRADES, 2, {'name': '동시 시험', 'menus': ['DASHBOARD']}),
+                                 ('sql', f"SELECT {uuid_of('id')} AS id FROM admin_grades WHERE name = '동시 시험'"),
+                                 ('api', ADMIN, 'DELETE', GRADES + '/{val:2:id}')],
+                          always=[2, 3],
+                          check="sorted([x['status'] for x in r[1]]) == [201, 409] "
+                                "and [x['body'].get('error') for x in r[1] if x['status'] == 409] == ['ADMIN_GRADE_NAME_DUPLICATE'] "
+                                "and len(r[2]) == 1")},
+    'IT-12-095': {1: dict(steps=[('key', '12.c207_cust_twice'),
+                                 ('key', '12.c207_grade_dup_b'),
+                                 ('api', ADMIN, 'POST', ADMINS, {'memberId': '{val:0:id}', 'gradeId': '{val:1:id}'}),
+                                 ('api', ADMIN, 'POST', ADMINS, {'memberId': '{val:0:id}', 'gradeId': '{val:1:id}'})],
+                          check="r[2]['status'] in (200, 201) and r[3]['status'] == 409 and r[3]['body'].get('error') == 'ALREADY_ADMIN'"),
+                  2: dict(steps=[('key', '12.c207_cust_twice'),
+                                 ('key', '12.c207_grade_dup_a'),
+                                 ('key', '12.c207_grade_dup_b'),
+                                 ('api', ADMIN, 'POST', ADMINS, {'memberId': '{val:0:id}', 'gradeId': '{val:2:id}'}),
+                                 ('api', ADMIN, 'POST', ADMINS, {'memberId': '{val:0:id}', 'gradeId': '{val:1:id}'}),
+                                 ('sql', MEMBER_GRADE)],
+                          check="r[4]['status'] == 409 and r[5][0]['role'] == 'ADMIN' and r[5][0]['g'] == r[2][0]['hex']"),
+                  3: dict(steps=[('key', '12.c207_grade_dup_a'),
+                                 ('api', ADMIN, 'DELETE', GRADES + '/{val:0:id}'),
+                                 ('api', ADMIN, 'DELETE', GRADES + '/{val:0:id}')],
+                          check=f"r[1]['status'] in {OK_DELETE} and r[2]['status'] == 404 "
+                                "and r[2]['body'].get('error') == 'ADMIN_GRADE_NOT_FOUND'")},
+    'IT-12-096': {3: dict(steps=[('key', '12.c207_admin_bid'),
+                                 ('key', '12.c207_bid_notice'),
+                                 ('api', seed_admin('g'), 'GET', '/api/admin/notices/{val:1:id}/compliance-matrix'),
+                                 ('api', seed_admin('g'), 'GET', '/api/admin/inquiries/counts')],
+                          check="r[2]['status'] == 200 and " + forbidden(3, 'INQUIRIES'))},
+    'IT-12-098': {1: dict(steps=[('api', 'guest', 'GET', '/api/admin/notices')],
+                          check="r[0]['status'] == 401"),
+                  2: dict(steps=[('key', '12.c207_cust'),
+                                 ('api', seed_admin('i'), 'GET', '/api/admin/notices')],
+                          check="r[1]['status'] == 403 and 'ADMIN_MENU_FORBIDDEN' not in str(r[1]['body'])"),
+                  3: dict(steps=[('key', '12.c207_admin_all'),
+                                 ('api', seed_admin('h'), 'GET', GRADES),
+                                 ('api', seed_admin('h'), 'POST', ADMINS, {})],
+                          check=forbidden(1, 'ADMIN_PERMISSIONS') + ' and ' + forbidden(2, 'ADMIN_PERMISSIONS'))},
+    'IT-12-100': {2: dict(steps=[('sql', f"SELECT {uuid_of('id')} AS id, name, updated_at FROM admin_grades WHERE super_admin = 1"),
+                                 ('api', ADMIN, 'PUT', GRADES + '/{val:0:id}', {'name': '{val:0:name}', 'menus': ['DASHBOARD']}),
+                                 ('api', ADMIN, 'DELETE', GRADES + '/{val:0:id}'),
+                                 ('sql', f"SELECT {uuid_of('g.id')} AS id, g.name, g.updated_at, {GRADE_MENUS} AS menus "
+                                         "FROM admin_grades g WHERE g.super_admin = 1")],
+                          check="r[1]['status'] == 400 and r[1]['body'].get('error') == 'ADMIN_GRADE_SUPER_LOCKED' "
+                                "and r[2]['status'] == 400 and r[2]['body'].get('error') == 'ADMIN_GRADE_SUPER_LOCKED' "
+                                "and len(r[3]) == 1 and r[3][0]['id'] == r[0][0]['id'] and r[3][0]['name'] == r[0][0]['name'] "
+                                "and r[3][0]['updated_at'] == r[0][0]['updated_at'] and r[3][0]['menus'] is None")},
+    'IT-12-101': {2: dict(steps=[('key', '12.c207_grade_in_use'),
+                                 ('api', ADMIN, 'DELETE', GRADES + '/{val:0:id}'),
+                                 ('sql', "SELECT (SELECT COUNT(*) FROM admin_grades WHERE id = UNHEX('{val:0:hex}')) AS g, "
+                                         "(SELECT COUNT(*) FROM admin_grade_menus WHERE grade_id = UNHEX('{val:0:hex}')) AS m")],
+                          need="int(r[0][0]['admins']) == 2",
+                          check="r[1]['status'] == 409 and r[1]['body'].get('error') == 'ADMIN_GRADE_IN_USE' "
+                                "and int(r[1]['body'].get('adminCount', -1)) == 2 and int(r[2][0]['g']) == 1 "
+                                "and int(r[2][0]['m']) == int(r[0][0]['menus'])")},
+    'IT-12-102': {3: dict(steps=[('key', '12.c207_admin_mn'),
+                                 ('api', seed_admin('k'), 'GET', '/api/admin/me'),
+                                 ('api', ADMIN, 'PUT', GRADES + '/{val:0:gid}', {'name': '{val:0:grade}', 'menus': ['MEMBERS']}),
+                                 ('api', seed_admin('k'), 'GET', '/api/admin/notices?page=1')],
+                          check="r[1]['status'] == 200 and r[2]['status'] == 200 and " + forbidden(3, 'NOTICES'))},
+    'IT-12-105': {2: dict(steps=[('key', '12.c207_cust_nopw'),
+                                 ('key', '12.c207_grade_general'),
+                                 ('api', ADMIN, 'POST', ADMINS, {'memberId': '{val:0:id}', 'gradeId': '{val:1:id}'}),
+                                 ('sql', MEMBER_GRADE)],
+                          check="r[2]['status'] == 400 and r[2]['body'].get('error') == 'ADMIN_PASSWORD_REQUIRED' "
+                                "and r[3][0]['role'] == 'CUSTOMER'")},
+}
+
+for _item in ITEMS:
+    if _item['id'] in CR207_PROBES:
+        _item['probe'] = CR207_PROBES[_item['id']]

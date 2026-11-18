@@ -13,12 +13,16 @@
 자리 글자는 파일 번호로 풀린다. 번호가 파일마다 달라 장면끼리 섞이지 않고, 지울 때 그 번호로만 지운다.
     [[id:TT:S]]    시딩 행 열쇠 UNHEX(...). TT 는 표 구분(01 회원 02 공고 03 입찰 건 04 공고별 서류 05 서류함 서류
                    06 읽기 07 입찰 문서 08 장 09 절 0a 요구 항목 0b 충족 매핑 0c 입찰 분석 회차 0d 미 연방 계약
-                   0e 참가 자격 답), S 는 순번
+                   0e 참가 자격 답 0f 관리자 등급 10 공고문 11 회원 기간), S 는 순번
     [[uuid:TT:S]]  같은 열쇠의 API 주소 꼴 글자
     [[sha:S]]      서류 내용 해시. 같은 내용을 두 서류에 주면 같은 번호를 쓴다
     [[email:이름]] 시딩 회원 메일
     [[notice:n]]   시딩 공고 번호
     [[now]]        서울 시각 지금. 서버가 상태 시각을 서울 시각으로 적어 DB 시간대와 상관없이 맞춘다
+
+시험이 화면이나 API 로 새로 만든 행은 시딩 번호를 갖지 않아 번호로는 지우지 못한다. 그런 행은 파일에 지울 문장을 적는다.
+지우고 넣을 때와 지울 때 시딩 행보다 먼저 돈다.
+    -- @cleanup DELETE FROM admin_grades WHERE name = '동시 시험'
 
     python3 tools/testbook/seed.py check  --target 로컬
     python3 tools/testbook/seed.py apply  --target 로컬 [--file 10-1 ...] [--item IT-10-041]
@@ -63,6 +67,7 @@ class SeedFile:
         self.items = []
         self.keys = {}
         self.files = []
+        self.extra_cleanup = []
         body = []
         with open(path, encoding='utf-8') as f:
             for line in f:
@@ -77,6 +82,8 @@ class SeedFile:
                 elif s.startswith('-- @file '):
                     _, _, dest, src = s.split()
                     self.files.append((dest, src))
+                elif s.startswith('-- @cleanup '):
+                    self.extra_cleanup.append(self.expand(s.split(None, 2)[2]))
                 elif not s.startswith('--'):
                     body.append(line)
         self.insert = self.expand(''.join(body)).strip()
@@ -112,7 +119,7 @@ class SeedFile:
         docs = f'SELECT bd.id FROM bid_documents bd WHERE bd.bid_request_id IN ({bids})'
         chapters = f'SELECT pc.id FROM proposal_chapter pc WHERE pc.document_id IN ({docs})'
         sections = f'SELECT ps.id FROM proposal_section ps WHERE ps.chapter_id IN ({chapters})'
-        return [
+        return self.extra_cleanup + [
             f'DELETE FROM proposal_review_findings WHERE review_id IN (SELECT pr.id FROM proposal_reviews pr WHERE pr.bid_request_id IN ({bids}))',
             f'DELETE FROM proposal_reviews WHERE bid_request_id IN ({bids})',
             f'DELETE FROM final_file_checks WHERE bid_request_id IN ({bids})',
@@ -139,6 +146,8 @@ class SeedFile:
             f"DELETE FROM opportunities WHERE notice_id LIKE 'SEED-{self.stem}-%'",
             f"DELETE FROM federal_contracts WHERE award_key LIKE 'SEED-{self.stem}-%'",
             f'DELETE m FROM members m WHERE {member}',
+            # 회원이 등급을 가리키므로 시딩 회원을 지운 뒤에 지운다. 등급 메뉴 행은 등급을 따라 지워진다
+            f"DELETE FROM admin_grades WHERE HEX(id) LIKE '{self.hex('0f', 0)[:12]}%'",
         ]
 
 
