@@ -346,11 +346,11 @@ test('IT-12-083 관리자가 쓰지 않는 등급을 지운다', async () => {
   if (!confirm) return noMaterial(ID, 2, '확인 창의 [삭제] 가 없다')
   await click(confirm)
   const closed = !openConfirm()
-  const toast = shown('등급을 지웠습니다')
+  const toast = shown('등급을 삭제했습니다')
   const gone = !rowOf(g.name)
   judge(ID, 2, closed && toast && gone ? 'pass' : 'fail',
-    '창이 닫히고 "등급을 지웠습니다" 가 뜨며 등급 표에서 그 줄이 사라지는지',
-    `창 ${closed ? '닫힘' : '열림'} / "등급을 지웠습니다" ${toast ? '보임' : '안 보임'} / 줄 ${gone ? '사라짐' : '남음'} / 화면 ${screenText().slice(0, 300)}`)
+    '창이 닫히고 "등급을 삭제했습니다" 가 뜨며 등급 표에서 그 줄이 사라지는지',
+    `창 ${closed ? '닫힘' : '열림'} / "등급을 삭제했습니다" ${toast ? '보임' : '안 보임'} / 줄 ${gone ? '사라짐' : '남음'} / 화면 ${screenText().slice(0, 300)}`)
 })
 
 test('IT-12-084 일반 등급 관리자는 등급이 여는 메뉴만 보고 연다', async () => {
@@ -509,8 +509,8 @@ test('IT-12-093 등급 이름이 비었거나 없는 이메일이거나 메뉴 �
   } else {
     const err = text(dialog).includes('가입한 회원이 아닙니다')
     const addBtn = addButton(dialog)
-    judge(ID, 3, err && !addBtn ? 'pass' : 'fail',
-      '결과 자리에 "가입한 회원이 아닙니다" 가 보이고 [추가] 가 없는지',
+    judge(ID, 3, err && addBtn?.disabled === true ? 'pass' : 'fail',
+      '결과 자리에 "가입한 회원이 아닙니다" 가 보이고 [추가] 가 잠겨 눌리지 않는지',
       `안내 ${err ? '보임' : '없음'} / [추가] ${addBtn ? (addBtn.disabled ? '잠긴 채 보임' : '눌리는 채 보임') : '없음'} / 창 ${text(dialog)}`)
   }
 
