@@ -84,6 +84,11 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
     testRuntimeOnly 'com.h2database:h2'
+    // 마이그레이션은 상용과 같은 MariaDB 에서만 그대로 돈다. H2 는 MySQL 문법을 다 받지 못한다
+    testImplementation 'org.testcontainers:junit-jupiter'
+    testImplementation 'org.testcontainers:mariadb'
+    // 시험 DB 가 떴는지 Testcontainers 가 MariaDB 드라이버로 확인한다
+    testRuntimeOnly 'org.mariadb.jdbc:mariadb-java-client'
 }
 
 tasks.named('test') {

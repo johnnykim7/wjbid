@@ -817,12 +817,14 @@ dict(id='IT-12-085', flow='관리자 권한', kind='정상', title='수퍼관리
      req=['BID-ADMIN-005', 'BIZ-156'], fc=['BID-ADMIN-005'], screen='관리자 공통 틀', src=['CR-207']),
 
 dict(id='IT-12-086', flow='관리자 권한', kind='정상', title='배포 때 지금 관리자는 모두 수퍼관리자가 되고 고객은 등급이 없다',
-     pre='V73 을 적용한 서버',
-     steps='1. members 와 admin_grades 를 조회한다',
-     expect='1. role ADMIN 인 회원은 모두 admin_grade_id 가 수퍼관리자 등급이다\n'
+     pre='관리자와 고객이 있는 V72 DB, V73 을 적용한 서버',
+     steps='1. V72 DB 에 V73 을 적용하고 members 와 admin_grades 를 조회한다\n'
+           '2. V73 을 적용한 서버의 members 와 admin_grades 를 조회한다',
+     expect='1. V73 적용 전에 role ADMIN 이던 회원은 적용 뒤 모두 admin_grade_id 가 수퍼관리자 등급이다\n'
             '2. role CUSTOMER 인 회원은 모두 admin_grade_id 가 NULL 이다\n'
             '3. admin_grades 에 super_admin 1 인 행이 하나다',
-     judge=['서버', '서버', '서버'],
+     judge=['단위', '서버', '서버'],
+     pair={1: [1], 2: [2], 3: [2]},
      req=['BID-ADMIN-005', 'BIZ-156'], fc=['BID-ADMIN-005'], screen='없음(데이터)', src=['CR-207']),
 
 dict(id='IT-12-087', flow='관리자 권한', kind='정상', title='관리자 알림 메일은 그 메뉴를 여는 관리자에게만 간다',
@@ -1078,10 +1080,7 @@ CR207_PROBES = {
                           check="r[0]['status'] == 200 and r[0]['body']['superAdmin'] == True "
                                 "and r[0]['body']['gradeName'] == '수퍼관리자' and len(r[0]['body']['menus']) == 13 "
                                 "and 'ADMIN_PERMISSIONS' in r[0]['body']['menus']")},
-    'IT-12-086': {1: dict(steps=[('sql', "SELECT COUNT(*) AS n, COALESCE(SUM(g.super_admin = 1), 0) AS sup FROM members m "
-                                         "LEFT JOIN admin_grades g ON g.id = m.admin_grade_id WHERE m.role = 'ADMIN'")],
-                          check="int(r[0][0]['n']) > 0 and int(r[0][0]['sup']) == int(r[0][0]['n'])"),
-                  2: dict(steps=[('sql', "SELECT COUNT(*) AS n, COALESCE(SUM(admin_grade_id IS NOT NULL), 0) AS graded "
+    'IT-12-086': {2: dict(steps=[('sql', "SELECT COUNT(*) AS n, COALESCE(SUM(admin_grade_id IS NOT NULL), 0) AS graded "
                                          "FROM members WHERE role = 'CUSTOMER'")],
                           check="int(r[0][0]['n']) > 0 and int(r[0][0]['graded']) == 0"),
                   3: dict(steps=[('sql', "SELECT COUNT(*) AS n FROM admin_grades WHERE super_admin = 1")],
