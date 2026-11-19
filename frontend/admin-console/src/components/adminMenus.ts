@@ -111,6 +111,9 @@ export function handleAuthFailure(
   } else if (status === 403 && /\/admin\/me$/.test(url)) {
     fx.clearToken()
     fx.goLogin(NOT_ADMIN_NOTICE)
+  } else if (status === 403) {
+    // 관리자에서 해제된 사람은 다른 화면 요청도 코드 없는 403 을 받는다. 내 권한을 다시 읽어 그 403 이 로그인 화면으로 보낸다
+    fx.reloadAccess()
   }
 }
 

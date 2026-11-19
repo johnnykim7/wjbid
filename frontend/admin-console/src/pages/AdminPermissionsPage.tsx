@@ -394,10 +394,10 @@ export default function AdminPermissionsPage() {
                   {grades?.map((g) => (
                     <TableRow key={g.id}>
                       <TableCell className="whitespace-nowrap font-semibold">{g.name}</TableCell>
-                      <TableCell className={g.menus.length || g.superAdmin ? '' : 'text-muted-foreground'}>
+                      <TableCell className={g.menus.length || g.superAdmin ? 'whitespace-nowrap' : 'whitespace-nowrap text-muted-foreground'}>
                         {gradeMenusText(g)}
                       </TableCell>
-                      <TableCell className="w-24 text-right font-semibold">{g.adminCount}</TableCell>
+                      <TableCell className="w-24 whitespace-nowrap text-right font-semibold">{g.adminCount}</TableCell>
                       <TableCell className="w-40 whitespace-nowrap text-right">
                         {!g.superAdmin && (
                           <>
@@ -447,15 +447,15 @@ export default function AdminPermissionsPage() {
                     return (
                       <TableRow key={a.memberId}>
                         <TableCell className="whitespace-nowrap font-medium">{a.email}</TableCell>
-                        <TableCell>{a.contactPerson || '-'}</TableCell>
-                        <TableCell>{a.companyName || '-'}</TableCell>
+                        <TableCell className="whitespace-nowrap">{a.contactPerson || '-'}</TableCell>
+                        <TableCell className="whitespace-nowrap">{a.companyName || '-'}</TableCell>
                         <TableCell className="w-48">
                           <Select
                             value={shown}
                             onValueChange={(v) => changeGrade(a, v)}
                             disabled={pending !== undefined || !grades}
                           >
-                            <SelectTrigger aria-label={`${a.email} ${T.grade}`}>
+                            <SelectTrigger aria-label={`${a.email} ${T.grade}`} className="min-w-40 whitespace-nowrap">
                               <SelectValue>{grades?.find((g) => g.id === shown)?.name ?? a.gradeName}</SelectValue>
                             </SelectTrigger>
                             {gradeOptions}

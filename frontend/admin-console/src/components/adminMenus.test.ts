@@ -72,10 +72,19 @@ describe('TC-PERM-028 권한 오류 가르기', () => {
     expect(fx.goLogin).toHaveBeenCalledWith()
   })
 
-  it('다른 화면의 코드 없는 403 과 로그인 요청 실패는 화면이 다룬다', () => {
+  it('다른 화면의 코드 없는 403 은 관리자에서 해제됐는지 내 권한을 다시 읽어 본다', () => {
     const fx = effects()
-    handleAuthFailure(403, undefined, '/admin/members', fx)
+    handleAuthFailure(403, undefined, '/admin/inquiries', fx)
+    expect(fx.reloadAccess).toHaveBeenCalledOnce()
+    expect(fx.toastError).not.toHaveBeenCalled()
+    expect(fx.clearToken).not.toHaveBeenCalled()
+    expect(fx.goLogin).not.toHaveBeenCalled()
+  })
+
+  it('로그인 요청 실패는 로그인 화면이 다룬다', () => {
+    const fx = effects()
     handleAuthFailure(401, undefined, '/auth/login', fx)
+    handleAuthFailure(403, undefined, '/auth/login', fx)
     for (const f of Object.values(fx)) expect(f).not.toHaveBeenCalled()
   })
 })
