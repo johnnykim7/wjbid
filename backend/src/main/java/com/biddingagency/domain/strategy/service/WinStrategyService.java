@@ -247,6 +247,31 @@ public class WinStrategyService {
         return out;
     }
 
+    /**
+     * BIZ-109: 절 작성, 절 검증, 제출 검사가 같은 목록을 쓴다. 승인된 지금 전략이 지금 입찰 분석 결정에 연결되고,
+     * 그 회차를 시작하기 전에 기록했으며, 조건 글이 지금 결정 조건에 그대로 있는 것만이다.
+     * 관리자 기재 조건은 결정 조건이 아니라서 제출 검사 조건과 맞지 않으므로 넘기지 않는다
+     */
+    @Transactional(readOnly = true)
+    public List<ConfirmedCondition> confirmedConditions(UUID bidRequestId) {
+        WinStrategy current = strategyRepository.findFirstByBidRequestIdOrderByStartedAtDesc(bidRequestId).orElse(null);
+        if (current == null || !current.isApproved() || !linked(current, currentAnalysis(bidRequestId))) {
+            return List.of();
+        }
+        BidAnalysisService.DecisionConditions dc = analysisService.decisionConditions(bidRequestId);
+        if (!current.getBidAnalysisId().equals(dc.analysisId())) {
+            return List.of();
+        }
+        Set<String> texts = Set.copyOf(dc.texts());
+        return appliedConfirmations(current).stream()
+                .filter(c -> texts.contains(c.getConditionText()))
+                .map(c -> new ConfirmedCondition(c.getConditionText(), c.getNote(), c.getConfirmedBy(), c.getConfirmedAt()))
+                .toList();
+    }
+
+    public record ConfirmedCondition(String condition, String note, UUID confirmedBy, LocalDateTime confirmedAt) {
+    }
+
     // ─── 입찰 분석 결정과 상태 전이 ─────────────────────────────────────
 
     /**

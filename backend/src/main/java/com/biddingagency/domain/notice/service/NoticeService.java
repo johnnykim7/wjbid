@@ -22,9 +22,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -74,7 +76,12 @@ public class NoticeService {
 
     public Notice findById(UUID noticeId) {
         return noticeRepository.findById(noticeId)
-                .orElseThrow(() -> new IllegalArgumentException("Notice not found: " + noticeId));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "공고문을 찾을 수 없습니다"));
+    }
+
+    /** 못 찾음을 값으로 다뤄야 하는 곳(MCP 조회 도구)이 쓴다 */
+    public Optional<Notice> find(UUID noticeId) {
+        return noticeRepository.findById(noticeId);
     }
 
     public List<Notice> findByOpportunityId(UUID opportunityId) {

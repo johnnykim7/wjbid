@@ -382,4 +382,17 @@ class NoticeServiceTest {
 
         assertThat(result.getPriceItemsJson()).isEqualTo(priceItems);
     }
+
+    @Test
+    @DisplayName("TC-BID-004 공고문조회_없는id_404")
+    void 공고문조회_없는id_404() {
+        UUID noticeId = UUID.randomUUID();
+        given(noticeRepository.findById(noticeId)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> noticeService.findById(noticeId))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class, e -> {
+                    assertThat(e.getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND);
+                    assertThat(e.getReason()).isEqualTo("공고문을 찾을 수 없습니다");
+                });
+    }
 }

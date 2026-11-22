@@ -46,6 +46,14 @@ export interface ConditionRow {
   text: string
   resolved: boolean
   note: NoteView | null
+  confirmation: ConfirmationView | null
+}
+
+/** 승인된 수주 전략의 고객 확인 (CR-210, BIZ-109). 제출 검사에서는 지우지 않는다 */
+export interface ConfirmationView {
+  note: string
+  confirmedBy: string | null
+  confirmedAt: string
 }
 
 export type PriceStatus = 'NOT_READY' | 'NOT_APPLICABLE' | 'INCOMPLETE' | 'COMPLETE'

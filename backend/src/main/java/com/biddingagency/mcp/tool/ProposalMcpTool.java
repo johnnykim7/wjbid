@@ -571,6 +571,7 @@ public class ProposalMcpTool {
         result.put("minWords", section.getMinWords());
         result.put("requirementRefs", section.getRequirementRefs());
         result.put("decisionConditions", bidAnalysisService.decisionConditions(bidRequest.getId()).texts());
+        result.put("conditionConfirmations", conditionConfirmations(bidRequest.getId()));
         result.put("status", section.getStatus().name());
         result.put("factorLabel", chapter.getFactorLabel());
         result.put("factorTitle", chapter.getFactorTitle());
@@ -699,6 +700,7 @@ public class ProposalMcpTool {
         result.put("minWords", section.getMinWords());
         result.put("requirementRefs", section.getRequirementRefs());
         result.put("decisionConditions", bidAnalysisService.decisionConditions(bidRequest.getId()).texts());
+        result.put("conditionConfirmations", conditionConfirmations(bidRequest.getId()));
         result.put("requirements", complianceService.sectionRequirements(chapter.getDocumentId(), section));
         result.put("generatedBody", body.toString().trim());
         result.put("blockCount", blocks.size());
@@ -708,6 +710,19 @@ public class ProposalMcpTool {
         result.put("sourceDocuments", documentReadingService.sourceDocuments(bidRequest.getId(), section.getSourceReadingIds()));
         putSectionGrounds(result, doc.getDocumentType(), bidRequest);
         return toJson(result);
+    }
+
+    /** BIZ-109: 절 작성과 절 검증이 같은 고객 확인을 받는다. 제출 검사의 결정 조건 해소와 같은 목록이다 */
+    private List<Map<String, Object>> conditionConfirmations(UUID bidRequestId) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (var c : winStrategyService.confirmedConditions(bidRequestId)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("condition", c.condition());
+            m.put("note", c.note());
+            m.put("confirmedAt", c.confirmedAt() != null ? c.confirmedAt().toString() : null);
+            out.add(m);
+        }
+        return out;
     }
 
     /** 절의 붙임과 그 쪽의 서류 사실 (CR-173 2회차). 절 검증이 증빙 블록 글을 붙인 쪽과 대조한다 */

@@ -80,4 +80,19 @@ class OpportunityAnalysisMcpToolTest {
                         org.assertj.core.groups.Tuple.tuple("0001AA", "Base Year"),
                         org.assertj.core.groups.Tuple.tuple("1001AA", "Option Year 1"));
     }
+
+    @Test
+    @DisplayName("TC-OPP-053 공고분석조회_없는공고문_NOT_FOUND응답")
+    void 공고분석조회_없는공고문_NOT_FOUND응답() throws Exception {
+        OpportunityAnalysisMcpTool tool = new OpportunityAnalysisMcpTool(noticeService, bidRequestRepository,
+                bidDocumentRepository, new ObjectMapper());
+        UUID noticeId = UUID.randomUUID();
+        given(noticeService.find(noticeId)).willReturn(java.util.Optional.empty());
+
+        String json = tool.getOpportunityAnalysis(Map.of("noticeId", noticeId.toString()));
+
+        Map<?, ?> result = new ObjectMapper().readValue(json, Map.class);
+        assertThat(result.get("status")).isEqualTo("NOT_FOUND");
+        assertThat(result.get("noticeId")).isEqualTo(noticeId.toString());
+    }
 }

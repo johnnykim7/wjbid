@@ -646,6 +646,36 @@ class ProposalMcpToolTest {
                 .isZero();
     }
 
+    @Test
+    @org.junit.jupiter.api.DisplayName("IT-10-146 1,2 TC-DOC-587 절작성입력과검증입력_고객확인실음")
+    void 절작성입력과검증입력_고객확인실음() throws Exception {
+        ProposalSection section = f.section("Quality", List.of("REQ-001"));
+        givenMatrix(req1);
+        given(proposalService.getSection(section.getId())).willReturn(section);
+        given(proposalService.getChapter(f.chapter.getId())).willReturn(f.chapter);
+        given(proposalService.getBlocks(section.getId())).willReturn(List.of());
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+        given(bidAnalysisService.decisionConditions(f.bidRequest.getId())).willReturn(
+                new com.biddingagency.domain.analysis.service.BidAnalysisService.DecisionConditions(UUID.randomUUID(), List.of("보증 확보", "인력 확보")));
+        java.time.LocalDateTime at = java.time.LocalDateTime.of(2026, 11, 22, 10, 0);
+        given(winStrategyService.confirmedConditions(f.bidRequest.getId())).willReturn(List.of(
+                new com.biddingagency.domain.strategy.service.WinStrategyService.ConfirmedCondition(
+                        "보증 확보", "고객이 이행보증서 발급을 확인함", UUID.randomUUID(), at)));
+        Map<String, Object> args = Map.of("sectionId", section.getId().toString());
+
+        com.fasterxml.jackson.databind.JsonNode context = objectMapper.readTree(tool.getSectionContext(args));
+        com.fasterxml.jackson.databind.JsonNode verify = objectMapper.readTree(tool.getSectionVerifyInput(args));
+
+        org.assertj.core.api.Assertions.assertThat(List.of(
+                context.get("conditionConfirmations").toString(),
+                verify.get("conditionConfirmations").toString(),
+                context.get("decisionConditions").toString()))
+                .containsExactly(
+                        "[{\"condition\":\"보증 확보\",\"note\":\"고객이 이행보증서 발급을 확인함\",\"confirmedAt\":\"2026-11-22T10:00\"}]",
+                        "[{\"condition\":\"보증 확보\",\"note\":\"고객이 이행보증서 발급을 확인함\",\"confirmedAt\":\"2026-11-22T10:00\"}]",
+                        "[\"보증 확보\",\"인력 확보\"]");
+    }
+
     // TC-DOC-357: 승인된 지금 수주 전략을 목차 설계 입력에 싣는다 (CR-171, BIZ-121)
     @Test
     @DisplayName("TC-DOC-357 목차설계입력_승인전략_winStrategy실림")

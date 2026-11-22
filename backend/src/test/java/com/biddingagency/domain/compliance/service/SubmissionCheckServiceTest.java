@@ -86,6 +86,7 @@ class SubmissionCheckServiceTest {
     @Mock private BidPriceService bidPriceService;
     @Mock private com.biddingagency.domain.review.service.FinalFileCheckService finalFileCheckService;
     @Mock private com.biddingagency.domain.review.service.ProposalReviewService proposalReviewService;
+    @Mock private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
     @Mock private Notice notice;
 
     private SubmissionCheckService service;
@@ -101,7 +102,7 @@ class SubmissionCheckServiceTest {
         service = new SubmissionCheckService(bidRequestService, documentRepository, clientDocumentRepository,
                 fulfillmentMapRepository, noteRepository, complianceService, proposalService, verificationLogService,
                 documentCompositionService, documentReadingService, bidAnalysisService, bidPriceService,
-                finalFileCheckService, proposalReviewService, new ObjectMapper(), Clock.systemDefaultZone());
+                finalFileCheckService, proposalReviewService, winStrategyService, new ObjectMapper(), Clock.systemDefaultZone());
         given(finalFileCheckService.latest(any())).willReturn(new com.biddingagency.domain.review.dto.FinalFileCheckDto.View(
                 UUID.randomUUID(), com.biddingagency.domain.review.entity.FinalCheckStatus.DONE, null, ANALYZED_AT,
                 false, null, List.of()));
@@ -319,6 +320,91 @@ class SubmissionCheckServiceTest {
 
         assertThat(check.conditions().get(0).resolved()).isFalse();
         assertThat(check.submittable()).isFalse();
+    }
+
+    private static final LocalDateTime CONFIRMED_AT = LocalDateTime.of(2026, 11, 20, 9, 30);
+    private static final UUID CONFIRMED_BY = UUID.randomUUID();
+
+    /** 결정 조건 둘. 첫 조건에 승인된 수주 전략의 고객 확인을 둔다 */
+    private void givenTwoConditionsFirstConfirmed() {
+        record(shall(), FulfillmentStatus.FULFILLED);
+        givenVerdict(Verdict.PASS);
+        given(bidAnalysisService.decisionConditions(bidRequestId))
+                .willReturn(new BidAnalysisService.DecisionConditions(ANALYSIS_ID, List.of("보증 확보", "인력 확보")));
+        given(winStrategyService.confirmedConditions(bidRequestId)).willReturn(List.of(
+                new com.biddingagency.domain.strategy.service.WinStrategyService.ConfirmedCondition(
+                        "보증 확보", "고객이 이행보증서 발급을 확인함", CONFIRMED_BY, CONFIRMED_AT)));
+        given(bidAnalysisService.person(CONFIRMED_BY))
+                .willReturn(new com.biddingagency.domain.analysis.dto.BidAnalysisDto.Person(CONFIRMED_BY, "운영자"));
+    }
+
+    private SubmissionCheckNote conditionNote(int index) {
+        SubmissionCheckNote note = SubmissionCheckNote.builder().bidRequestId(bidRequestId)
+                .targetType(SubmissionNoteTarget.DECISION_CONDITION).targetKey(ANALYSIS_ID + ":" + index)
+                .disposition(SubmissionDisposition.RESOLVED).reason("관리자 해소 근거")
+                .noticeAnalyzedAt(ANALYZED_AT).decidedBy("admin").decidedAt(ANALYZED_AT).build();
+        notes.add(note);
+        return note;
+    }
+
+    private static long unresolvedCount(SubmissionCheckService.Check check) {
+        return check.blockers().stream().filter(b -> b.code().equals("CONDITION_UNRESOLVED"))
+                .mapToLong(SubmissionCheckService.Blocker::count).sum();
+    }
+
+    @Test
+    @DisplayName("TC-COMP-073 결정조건_고객확인만있음_해소")
+    void 결정조건_고객확인만있음_해소() {
+        givenTwoConditionsFirstConfirmed();
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        SubmissionCheckService.ConditionRow row = check.conditions().get(0);
+        assertThat(List.<Object>of(row.resolved(), row.note() == null, row.confirmation(), unresolvedCount(check)))
+                .containsExactly(true, true, new SubmissionCheckService.ConfirmationView(
+                        "고객이 이행보증서 발급을 확인함", "운영자", CONFIRMED_AT), 1L);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-074 결정조건_근거와고객확인_둘다보임")
+    void 결정조건_근거와고객확인_둘다보임() {
+        givenTwoConditionsFirstConfirmed();
+        conditionNote(0);
+
+        SubmissionCheckService.ConditionRow row = service.check(bidRequestId).conditions().get(0);
+
+        assertThat(List.<Object>of(row.resolved(), row.note().reason(), row.confirmation().note()))
+                .containsExactly(true, "관리자 해소 근거", "고객이 이행보증서 발급을 확인함");
+    }
+
+    @Test
+    @DisplayName("TC-COMP-075 결정조건_근거지워도_고객확인으로해소남음")
+    void 결정조건_근거지워도_고객확인으로해소남음() {
+        givenTwoConditionsFirstConfirmed();
+        SubmissionCheckNote note = conditionNote(0);
+        given(noteRepository.findByBidRequestIdAndTargetTypeAndTargetKey(bidRequestId,
+                SubmissionNoteTarget.DECISION_CONDITION, ANALYSIS_ID + ":0")).willReturn(Optional.of(note));
+        org.mockito.Mockito.doAnswer(inv -> notes.remove(inv.<SubmissionCheckNote>getArgument(0)))
+                .when(noteRepository).delete(any(SubmissionCheckNote.class));
+
+        SubmissionCheckService.ConditionRow row = service.clearCondition(bidRequestId, ANALYSIS_ID + ":0").conditions().get(0);
+
+        assertThat(List.<Object>of(row.resolved(), row.note() == null, row.confirmation() != null))
+                .containsExactly(true, true, true);
+    }
+
+    @Test
+    @DisplayName("IT-11-034 4 TC-COMP-076 결정조건_앞입찰분석회차고객확인_미해결")
+    void 결정조건_앞입찰분석회차고객확인_미해결() {
+        givenTwoConditionsFirstConfirmed();
+        // 앞 입찰 분석 회차에 묶인 확인은 수주 전략 쪽 목록에서 빠진다(TC-DOC-584). 제출 검사는 그 목록만 본다
+        given(winStrategyService.confirmedConditions(bidRequestId)).willReturn(List.of());
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        SubmissionCheckService.ConditionRow row = check.conditions().get(0);
+        assertThat(List.<Object>of(row.resolved(), row.confirmation() == null, unresolvedCount(check)))
+                .containsExactly(false, true, 2L);
     }
 
     /** TC-COMP-046 과 같은 준비. 줄, 절, 결정 조건, 가격이 모두 막지 않는다 */

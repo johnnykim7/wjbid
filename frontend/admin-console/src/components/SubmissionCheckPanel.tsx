@@ -617,12 +617,17 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
                     <p className="whitespace-pre-wrap">{c.text}</p>
                     <ToneBadge tone={c.resolved ? 'success' : 'warning'}>{c.resolved ? '해소' : '미해결'}</ToneBadge>
                   </div>
-                  {c.note?.reason && <p className="text-xs text-muted-foreground">해소 근거: {c.note.reason}</p>}
+                  {c.note?.reason && (
+                    <p className="whitespace-pre-wrap text-xs text-muted-foreground">해소 근거: {c.note.reason}</p>
+                  )}
+                  {c.confirmation && (
+                    <p className="whitespace-pre-wrap text-xs text-muted-foreground">고객 확인: {c.confirmation.note}</p>
+                  )}
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setCondition(c)}>
                       해소 근거 적기
                     </Button>
-                    {c.resolved && (
+                    {c.note && (
                       <Button variant="outline" size="sm" onClick={() => clearCondition(c.key)}>
                         삭제
                       </Button>

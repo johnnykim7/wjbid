@@ -30,6 +30,12 @@ public class OpportunityAnalysisMcpTool {
     private final BidDocumentRepository bidDocumentRepository;
     private final ObjectMapper objectMapper;
 
+    // BIZ-159: 계약 뒤 제출물을 양식으로 잘못 분류하면 정부 양식 문서 설계에 잘못 들어간다
+    static final String SYSTEM_FORM_RULE =
+            "시스템양식, 입찰자가 채우거나 서명해 제안서와 함께 내는 정부 양식만(SF1449·SF30·52.212-3·52.204-24·52.204-26 등). " +
+            "계약 뒤 수행 중에 내는 자료(CDRL 자료 목록, 보고서, 계획서, 계약 뒤 기한이 붙은 제출물)는 PLATFORM_GENERATED, " +
+            "정부가 작성해 공고에 붙인 양식이나 목록(DD Form 1423 자체, 임금 결정)을 따르라는 요구도 PLATFORM_GENERATED";
+
     // ─── 도구 정의 ────────────────────────────────────────────────────────
 
     public static final List<Map<String, Object>> TOOL_DEFINITIONS = List.of(
@@ -81,7 +87,7 @@ public class OpportunityAnalysisMcpTool {
                             // CR-033: FACTOR>Subfactor 계층. Solicitation 원문의 평가축이자 제출물 골격.
                             "factors", Map.of("type", "array", "description",
                                 "평가·제출 FACTOR 트리 [{factorId(예 'I'), factorTitle(예 'TECHNICAL'), subfactors:[{subfactorId(예 'I-1'), name, description, " +
-                                "fulfillmentParty('CLIENT_UPLOAD'=고객업로드(사업자등록·업종허가·과거실적)/'PLATFORM_GENERATED'=플랫폼생성(기술·가격제안서)/'SYSTEM_FORM'=시스템양식(SF1449·SF30·52.212-3)), " +
+                                "fulfillmentParty('CLIENT_UPLOAD'=고객업로드(사업자등록·업종허가·과거실적)/'PLATFORM_GENERATED'=플랫폼생성(기술·가격제안서, 계약 뒤 제출물 약속)/'SYSTEM_FORM'=" + SYSTEM_FORM_RULE + "), " +
                                 "mandatory(boolean), format, pageLimit, sourceRef(근거 위치 예 'Addendum to 52.212-1 §4.1 Sub-Factor 1'), notes}]}]"),
                             // 하위호환: 기존 평면 슬롯. factors[]와 함께 채워 무중단 전환(CLIENT_UPLOAD subfactor를 평면화).
                             "documents", Map.of("type", "array", "description", "[하위호환] 평면 서류 목록 [{name, description, mandatory, format, pageLimit, notes}] — fulfillmentParty=CLIENT_UPLOAD 항목만 채움"),
@@ -99,7 +105,7 @@ public class OpportunityAnalysisMcpTool {
                             "lines", Map.of("type", "array", "description",
                                 "[{text(원문 그대로), translation, sourceFile, page, clause, quote(원문 인용), level('SHALL'|'SHOULD'|'MAY'), " +
                                 "verb(요구 동사), category('TECHNICAL'|'FORMAT'|'SUBMISSION'|'DEADLINE'|'ELIGIBILITY'|'OTHER'), " +
-                                "fulfillmentParty('CLIENT_UPLOAD'|'PLATFORM_GENERATED'|'SYSTEM_FORM'), factorId, factorTitle, " +
+                                "fulfillmentParty('CLIENT_UPLOAD'|'PLATFORM_GENERATED'|'SYSTEM_FORM', SYSTEM_FORM=" + SYSTEM_FORM_RULE + "), factorId, factorTitle, " +
                                 "queryCandidate(boolean), ambiguity(모호한 점), draftQuery(질의안)}]")
                         ))
                     ),
@@ -136,10 +142,8 @@ public class OpportunityAnalysisMcpTool {
     public String getOpportunityAnalysis(Map<String, Object> args) {
         UUID noticeId = UUID.fromString((String) args.get("noticeId"));
 
-        Notice notice;
-        try {
-            notice = noticeService.findById(noticeId);
-        } catch (IllegalArgumentException e) {
+        Notice notice = noticeService.find(noticeId).orElse(null);
+        if (notice == null) {
             return toJson(Map.of("noticeId", noticeId.toString(), "status", "NOT_FOUND"));
         }
 

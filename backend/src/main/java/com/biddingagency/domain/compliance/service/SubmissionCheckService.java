@@ -1,5 +1,6 @@
 package com.biddingagency.domain.compliance.service;
 
+import com.biddingagency.domain.analysis.dto.BidAnalysisDto;
 import com.biddingagency.domain.analysis.service.BidAnalysisService;
 import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.ClientDocument;
@@ -35,6 +36,7 @@ import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.domain.review.dto.FinalFileCheckDto;
 import com.biddingagency.domain.review.service.FinalFileCheckService;
 import com.biddingagency.domain.review.service.ProposalReviewService;
+import com.biddingagency.domain.strategy.service.WinStrategyService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -97,6 +99,7 @@ public class SubmissionCheckService {
     private final BidPriceService bidPriceService;
     private final FinalFileCheckService finalFileCheckService;
     private final ProposalReviewService proposalReviewService;
+    private final WinStrategyService winStrategyService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -382,14 +385,28 @@ public class SubmissionCheckService {
 
     private List<ConditionRow> conditions(UUID bidRequestId, Map<String, SubmissionCheckNote> notes) {
         BidAnalysisService.DecisionConditions current = bidAnalysisService.decisionConditions(bidRequestId);
+        Map<String, WinStrategyService.ConfirmedCondition> confirmed = new HashMap<>();
+        for (WinStrategyService.ConfirmedCondition c : winStrategyService.confirmedConditions(bidRequestId)) {
+            confirmed.putIfAbsent(c.condition(), c);
+        }
         List<ConditionRow> rows = new ArrayList<>();
         for (int i = 0; i < current.texts().size(); i++) {
             String key = conditionKey(current.analysisId(), i);
+            String text = current.texts().get(i);
             SubmissionCheckNote note = notes.get(noteKey(SubmissionNoteTarget.DECISION_CONDITION, key));
-            rows.add(new ConditionRow(key, current.texts().get(i), note != null, note == null ? null
-                    : new NoteView(note.getDisposition().name(), note.getReason(), null, note.getDecidedBy(), note.getDecidedAt())));
+            WinStrategyService.ConfirmedCondition c = confirmed.get(text);
+            // BIZ-109: 관리자 해소 근거나 승인된 수주 전략의 고객 확인 가운데 하나라도 있으면 해소다
+            rows.add(new ConditionRow(key, text, note != null || c != null,
+                    note == null ? null
+                            : new NoteView(note.getDisposition().name(), note.getReason(), null, note.getDecidedBy(), note.getDecidedAt()),
+                    c == null ? null : new ConfirmationView(c.note(), personName(c.confirmedBy()), c.confirmedAt())));
         }
         return rows;
+    }
+
+    private String personName(UUID memberId) {
+        BidAnalysisDto.Person p = bidAnalysisService.person(memberId);
+        return p == null ? null : p.name();
     }
 
     private List<String> conditionKeys(UUID bidRequestId) {
@@ -524,7 +541,11 @@ public class SubmissionCheckService {
                           String evidenceQuote, String reason, NoteView note) {
     }
 
-    public record ConditionRow(String key, String text, boolean resolved, NoteView note) {
+    public record ConditionRow(String key, String text, boolean resolved, NoteView note, ConfirmationView confirmation) {
+    }
+
+    /** 수주 전략에서 기록한 고객 확인 (CR-171 후속, BIZ-124) */
+    public record ConfirmationView(String note, String confirmedBy, LocalDateTime confirmedAt) {
     }
 
     public record NoteView(String disposition, String reason, String sourceRef, String decidedBy, LocalDateTime decidedAt) {

@@ -647,6 +647,70 @@ class WinStrategyServiceTest {
         assertThat(service.overview(bid.getId()).strategy().unappliedConfirmations()).isZero();
     }
 
+    /** 고객 확인을 기록하고 그 확인을 입력으로 받은 다음 회차를 작성 완료까지 만든다. 기록 시각을 돌려준다 */
+    private LocalDateTime confirmedThenRerunDone(String note) {
+        doneWithOpenCondition();
+        confirmLater(note);
+        LocalDateTime recordedAt = now();
+        WinStrategy next = rerunLater();
+        service.save(bid.getId(), next.getId(), Part.EVALUATION, evaluation(PASS_FAIL), List.of());
+        service.save(bid.getId(), next.getId(), Part.STRATEGY, resolvedByCustomer(), List.of());
+        return recordedAt;
+    }
+
+    @Test
+    @DisplayName("TC-DOC-582 고객확인_승인회차_시작전기록_넘김")
+    void 고객확인_승인회차_시작전기록_넘김() {
+        LocalDateTime recordedAt = confirmedThenRerunDone("고객이 이행보증서 발급을 확인함");
+        service.approve(bid.getId(), null, adminId);
+
+        assertThat(service.confirmedConditions(bid.getId()))
+                .extracting(WinStrategyService.ConfirmedCondition::condition, WinStrategyService.ConfirmedCondition::note,
+                        WinStrategyService.ConfirmedCondition::confirmedAt)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(COND, "고객이 이행보증서 발급을 확인함", recordedAt));
+    }
+
+    @Test
+    @DisplayName("IT-10-147 1 TC-DOC-583 고객확인_승인전_빈목록")
+    void 고객확인_승인전_빈목록() {
+        confirmedThenRerunDone("확인함");
+
+        assertThat(service.confirmedConditions(bid.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("IT-10-147 2 TC-DOC-584 고객확인_다른입찰분석회차_뺌")
+    void 고객확인_다른입찰분석회차_뺌() {
+        confirmedThenRerunDone("확인함");
+        service.approve(bid.getId(), null, adminId);
+        clock.advance(Duration.ofMinutes(1));
+        analysis = analysisDone();
+        analysis.decide(BidDecision.GO, null, adminId, now());
+
+        assertThat(service.confirmedConditions(bid.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("IT-10-147 3 TC-DOC-585 고객확인_회차시작뒤기록_뺌")
+    void 고객확인_회차시작뒤기록_뺌() {
+        confirmedThenRerunDone("첫 확인");
+        confirmLater("회차 시작 뒤 다시 적은 확인");
+        service.approve(bid.getId(), null, adminId);
+
+        assertThat(service.confirmedConditions(bid.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("IT-10-147 4 TC-DOC-586 고객확인_조건글이지금결정조건에없음_뺌")
+    void 고객확인_조건글이지금결정조건에없음_뺌() {
+        confirmedThenRerunDone("확인함");
+        service.approve(bid.getId(), null, adminId);
+        given(analysisService.decisionConditions(bid.getId()))
+                .willAnswer(inv -> new DecisionConditions(analysis.getId(), List.of("다른 조건")));
+
+        assertThat(service.confirmedConditions(bid.getId())).isEmpty();
+    }
+
     /** 결정을 다시 정한 시각과 회차 시작 시각을 앞 것과 가르려고 쓴다 */
     private static final class MovableClock extends Clock {
         private Instant instant;
