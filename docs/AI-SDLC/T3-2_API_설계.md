@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.52 | 최종 수정: 2026-11-19 | 관련 CR: CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.53 | 최종 수정: 2026-11-22 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1286,4 +1286,25 @@ app.aimbase:
 - `get_section_context` 응답에 `fixNotes` 를 더한다
 - 신규 워크플로우 proposal-review(입력 reviewId, bidRequestId). 서버 설정 키 `proposal-review`(기본값 proposal-review)
 - 워크플로우 proposal-write-section 지시문이 fixNotes 를 처리한다. 입력 avoidHallucinations 는 보내지 않는다
+- BE 배포 뒤 Aimbase 연결을 다시 맺는다
+
+## CR-210: 풀셋트 시험 결함 고침
+
+### 제출 검사 응답 변경
+
+- `GET /admin/bid-requests/{id}/submission-check` 의 `conditions[]` 줄에 `confirmation`(note, confirmedBy, confirmedAt, 없으면 null)을 더한다. 승인된 수주 전략의 고객 확인 가운데 지금 입찰 분석 회차에 묶였고 그 조건 글이 지금 결정 조건에 그대로 있는 것이다(BIZ-109, BIZ-124)
+- `resolved` 는 `note`(관리자 해소 근거)나 `confirmation` 가운데 하나라도 있으면 true 다. `blockers[]` 의 CONDITION_UNRESOLVED 는 둘 다 없는 조건만 센다
+- `PUT`, `DELETE .../submission-check/conditions/{key}` 는 그대로다. DELETE 는 관리자 근거만 지우고 고객 확인은 남는다
+
+### 입찰 신청과 공고문 조회
+
+- `POST /bid-requests` 의 opportunityId 로 공고문을 찾지 못하면 404 와 메시지 "공고문을 찾을 수 없습니다" 다. 입찰 건은 만들지 않는다
+- 같은 공고문 찾기를 쓰는 관리자 `GET /admin/notices/{id}`, 분석 진행 조회, 다시 생성, 강제 중단, 삭제도 없는 번호면 500 대신 404 다
+- `get_opportunity_analysis` 는 없는 번호에 지금처럼 status NOT_FOUND 를 돌려준다
+
+### MCP 도구 변경
+
+- `get_section_context`, `get_section_verify_input` 응답에 `conditionConfirmations`(condition, note, confirmedAt 목록, 없으면 빈 목록)를 더한다. 제출 검사의 `confirmation` 과 같은 목록이다. `decisionConditions` 는 그대로다
+- `save_opportunity_analysis` 의 제출물과 매트릭스 줄 fulfillmentParty 설명에 BIZ-159 를 적는다. 입력 꼴은 그대로다
+- 워크플로우 opportunity-analysis, proposal-write-section, proposal-verify-fidelity 의 지시문만 바뀐다. 입력과 응답 꼴, 단계는 그대로다
 - BE 배포 뒤 Aimbase 연결을 다시 맺는다

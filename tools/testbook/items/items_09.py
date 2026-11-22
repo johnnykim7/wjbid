@@ -410,4 +410,24 @@ dict(id='IT-09-046', flow='컴플라이언스 매트릭스', kind='정상', titl
      judge=['서버', '서버', '서버'],
      req=['BID-OPP-006'], fc=['BID-OPP-006'], screen='', pri='High'),
 
+dict(id='IT-09-047', flow='컴플라이언스 매트릭스', kind='정상', title='공고 분석은 계약 뒤 제출물 목록을 따르라는 요구를 정부 양식으로 분류하지 않고 입찰 때 내는 양식만 정부 양식으로 둔다',
+     pre='관리자 계정, 계약 뒤 제출 자료 목록(PWS 9, 첨부 4 DD Form 1423)과 입찰 때 내는 정부 양식(SF 1449, FAR 52.212-3)이 함께 있는 시험 공고문 W91QVN22R0067-SIM 과 그 공고문의 입찰 건 1건, Aimbase 공고 분석 워크플로우가 도는 상태',
+     steps='1. 관리자 화면 메뉴 [공고문 관리] 에서 그 공고문을 열고 다시 분석한다\n'
+           '2. 분석이 끝나면 관리자 토큰으로 GET /admin/notices/{id}/compliance-matrix 를 부른다\n'
+           '3. 그 입찰 건으로 정부 양식 문서의 get_proposal_design_input 을 부른다',
+     expect='1. 2단계 PWS 9 의 자료 제출 요구 줄(DD Form 1423 자료 목록대로 내라는 줄)의 fulfillmentParty 가 PLATFORM_GENERATED 다\n'
+            '2. 2단계 SF 1449 서명 칸 줄과 FAR 52.212-3 표명 줄의 fulfillmentParty 가 SYSTEM_FORM 이다\n'
+            '3. 3단계 formRequirements 에 DD Form 1423 자료 목록 줄이 없다',
+     judge=['서버', '서버', '서버'],
+     req=['BID-OPP-006'], fc=['BID-OPP-006'], screen='', pri='High'),
+
+dict(id='IT-09-048', flow='공고문 관리', kind='예외', title='관리자가 없는 공고문 번호로 상세를 부르면 404 이고 공고 분석 조회 도구는 찾지 못함을 돌려준다',
+     pre='관리자 토큰, 서버 열쇠(MCP_API_KEY)를 아는 호출자, 저장소에 없는 공고문 번호 X',
+     steps='1. GET /admin/notices/{X} 를 부른다\n'
+           '2. POST /mcp 에 tools/call 본문(name get_opportunity_analysis, noticeId X)을 보낸다',
+     expect='1. 1단계 응답이 404 와 "공고문을 찾을 수 없습니다" 다\n'
+            '2. 2단계 결과의 status 가 NOT_FOUND 이고 isError 가 없다',
+     judge=['서버', '서버'],
+     req=['BID-OPP-006'], fc=['BID-OPP-006'], screen='', pri='Medium'),
+
 ]

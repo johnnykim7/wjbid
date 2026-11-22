@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.43 | 최종 수정: 2026-11-18 | 관련 CR: CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.44 | 최종 수정: 2026-11-22 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -373,6 +373,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 - **(CR-173 4회차)** get_proposal_design_input 이 noticeFacts 를 주고, 목차 설계가 save_proposal_structure 에 submissionFormat 을 싣는다. 서버는 값마다 허용 범위(POL-046), 근거 사실 이름, 사실 글의 값을 보고 지난 값만 bid_documents.submission_format_json(V71)에 저장하며 버린 값은 formatErrors 로 돌려준다(BIZ-152)
 - **(CR-173 4회차)** 문서 PDF 와 Word 파일은 버전 내용 노드를 한 곳에서 해석한 결과(제목, 글 조각, 목록, 표, 붙임)를 그린다. PDF 는 iText 로 문서 서식(빈 값은 POL-046)대로 그리고 고객 서류 원본 쪽을 이으며 Liberation Serif, Liberation Sans, Carlito, 나눔고딕을 심는다. Word 는 POI XWPF 로 같은 해석 결과를 그리고 원래 글꼴 이름을 적는다. `GET /bid-documents/{id}/export/docx` 를 둔다(BIZ-153)
 - **(CR-173 4회차)** 최종 파일 검사는 문서 서식에 쪽수 제한이 있으면 문서 PDF 쪽수에서 빼는 쪽(표지, 붙임 쪽)을 뺀 값을 세어 FINAL_PAGE_LIMIT 을 남기고, 입력 지문에 문서 서식을 더한다(BIZ-148). Aimbase 소스는 고치지 않는다. `docs/workflows/proposal-design.steps.json` 의 design_structure 지시에 문서 서식 단락을 더해 PUT 하고 BE 배포 뒤 연결을 다시 맺는다
+- **(CR-210)** WinStrategyService 가 절 작성과 제출 검사에 넘길 고객 확인 목록을 한 곳에서 만든다(지금 회차 승인, 회차 시작 전 기록, 지금 입찰 분석 회차에 묶임, 조건 글이 지금 결정 조건에 그대로 있음). ProposalMcpTool 의 get_section_context 와 get_section_verify_input 이 conditionConfirmations 로 싣고, SubmissionCheckService 의 결정 조건 줄이 confirmation 으로 싣고 해소를 근거나 고객 확인으로 가른다. 입력 묶음(BIZ-107)은 그대로다. NoticeService.findById 는 못 찾으면 ResponseStatusException 404 를 던지고, 못 찾음을 값으로 돌려야 하는 get_opportunity_analysis 는 Optional 찾기를 쓴다. 정부 양식 분류(BIZ-159)는 opportunity-analysis 지시문과 save_opportunity_analysis 도구 설명만 고치고 서버는 글자를 보고 바꾸지 않는다. Aimbase 소스는 고치지 않는다. 작업 흐름 셋은 교체 전에 상용 현행 정의와 connection_id 를 대조하고, MCP 응답 칸이 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
 
 **핵심 검증:** 템플릿 등록 → **사전 분석 캐시 확인** → Aimbase Workflow 실행 (3파이프라인 입력) → 문서 생성 → DB 저장 → 관리자 이메일
 

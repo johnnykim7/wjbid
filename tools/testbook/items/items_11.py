@@ -274,7 +274,7 @@ dict(id='IT-11-029', flow='제출 검사', kind='정상', title='원문과 다�
      req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High'),
 
 dict(id='IT-11-030', flow='제출 검사', kind='정상', title='결정 조건은 해소 근거를 적을 때까지 미해결로 남아 제출 가능이 되지 않는다',
-     pre='관리자 계정, 결정 조건이 있는 조건부 Go 입찰 건 1건',
+     pre='관리자 계정, 결정 조건이 있는 조건부 Go 입찰 건 1건(수주 전략의 고객 확인이 없는 건)',
      steps='1. 제출 검사 영역의 결정 조건을 본다\n2. 조건 하나의 해소 근거를 비우고 저장을 부른다\n3. 조건 하나에 해소 근거를 적어 저장한다\n4. 제출 검사를 조회한다',
      expect='1. 1단계 입찰 분석의 결정 조건 글이 모두 미해결로 보인다\n'
             '2. 2단계 응답이 400 이다\n'
@@ -309,5 +309,30 @@ dict(id='IT-11-033', flow='제출 검사', kind='정상', title='제출 검사 �
             '3. 3단계 충족 기록의 건수와 내용이 1단계와 같다',
      judge=['서버', '서버', '서버'],
      req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High'),
+
+dict(id='IT-11-034', flow='제출 검사', kind='정상', title='승인된 수주 전략의 고객 확인이 있는 결정 조건은 제출 검사에서 해소로 보이고 막는 이유에서 빠진다',
+     pre='관리자 계정, 결정 조건 일부에 고객 확인을 기록하고 수주 전략을 승인한 입찰 건 1건(관리자 해소 근거 없음), 서버 단위시험 환경',
+     steps='1. 관리자 /bid-requests/{id} 제출 검사 영역의 결정 조건을 본다\n'
+           '2. 관리자 토큰으로 GET /admin/bid-requests/{id}/submission-check 를 부른다\n'
+           '3. 고객 확인이 앞 입찰 분석 회차에 묶인 입력으로 제출 검사 단위시험을 돌린다',
+     expect='1. 1단계 고객 확인이 있는 조건 줄에 해소 꼬리표와 "고객 확인: <기록한 확인 내용>" 한 줄이 보인다\n'
+            '2. 2단계 그 조건의 resolved 가 true 이고 confirmation.note 가 기록한 확인 내용이다\n'
+            '3. 2단계 blockers 의 CONDITION_UNRESOLVED 건수가 고객 확인이 없는 조건 수와 같다\n'
+            '4. 3단계 그 조건의 confirmation 이 null 이고 resolved 가 false 다',
+     judge=['가상', '서버', '서버', '단위'],
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High'),
+
+dict(id='IT-11-035', flow='제출 검사', kind='예외', title='고객 확인만 있는 결정 조건에는 삭제 단추가 없고 관리자 근거를 지워도 해소가 남는다',
+     pre='관리자 계정, IT-11-034 의 입찰 건(고객 확인만 있고 관리자 해소 근거가 없는 조건 1개)',
+     steps='1. 제출 검사 영역에서 고객 확인만 있는 조건 줄의 단추를 본다\n'
+           '2. 그 줄의 [해소 근거 적기] 로 근거를 적어 저장한다\n'
+           '3. 그 줄의 [삭제] 를 누른다\n'
+           '4. 관리자 토큰으로 GET /admin/bid-requests/{id}/submission-check 를 부른다',
+     expect='1. 1단계 그 줄에 [해소 근거 적기] 만 있고 [삭제] 가 없다\n'
+            '2. 2단계 "해소 근거: <적은 근거>" 가 "고객 확인: <확인 내용>" 위에 보이고 [삭제] 가 생긴다\n'
+            '3. 3단계 "해소 근거:" 줄만 사라지고 해소 꼬리표와 "고객 확인:" 줄은 남는다\n'
+            '4. 4단계 그 조건의 note 가 null 이고 resolved 가 true 다',
+     judge=['가상', '가상', '가상', '서버'],
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium'),
 
 ]
