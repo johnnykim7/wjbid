@@ -2648,7 +2648,7 @@ dict(id='IT-10-149', flow='목차와 절 기획', kind='정상', title='섹션 �
             '2. 2단계 두 경우 모두 "이 건의 읽은 고객 서류가 아닙니다" 와 그 서류 번호로 그 절이 거부되고 근거 서류는 그대로다\n'
             '3. 3단계 "고객 서류 <파일 이름> 을 적었지만" 사유로 그 절이 거부된다\n'
             '4. 5단계 섹션 기획서 글에 나오는 고객 서류 파일 이름마다 그 이름의 서류가 그 절의 근거 서류에 있다\n'
-            '5. 5단계 가격 절의 섹션 기획서가 임시 보관 장소나 등록 차량을 적었으면 raw_2_trash_holding_area.pdf 나 raw_1_business_registration_permits.pdf 가 가격 절의 근거 서류에 있다',
+            '5. 5단계 가격 절의 섹션 기획서가 임시 보관 장소나 등록 차량을 적었으면 가격 절의 get_section_context 응답 sourceDocuments 나 clientDocuments 에 raw_2_trash_holding_area.pdf 와 raw_1_business_registration_permits.pdf 가 있다',
      judge=['단위', '단위', '단위', '서버', '서버'],
      req=['BID-DOC-011'], fc=['BID-DOC-011'], screen='관리자 /bid-requests/{id}', pri='High'),
 
@@ -2661,6 +2661,17 @@ dict(id='IT-10-150', flow='AI 제안서 작성', kind='정상', title='절 검�
             '2. 2단계 그 문장들에 근거 서류와 회원 회사 칸에 없는 인원 수, 이름, 자격, 보유 장비가 없다\n'
             '3. 3단계 이미 가지고 있다거나 이미 하고 있다고 쓴 회사 사실 가운데 근거 서류에 없는 것은 hallucinations 에 잡혀 있다',
      judge=['합동', '합동', '합동'],
+     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='High'),
+
+dict(id='IT-10-151', flow='AI 제안서 작성', kind='정상', title='절 작성과 절 검증은 그 절 근거 서류 밖의 읽은 고객 서류 사실도 회사 사실의 근거로 받는다',
+     pre='관리자 계정, 서버 단위시험 환경, 수주 전략부터 다시 돌려 절 작성과 검증까지 끝난 Rodriguez 시험 입찰 건 1건(가격 절이 임시 보관 장소와 등록 차량을 재료로 씀), Aimbase 절 작성과 절 검증 워크플로우가 도는 상태',
+     steps='1. 근거 서류가 R1 인 절로 절 작성 입력과 절 검증 입력을 부르는 단위시험을 돌린다(그 건의 서류 R1, R2 읽음, R3 실패)\n'
+           '2. 근거 서류가 없는 절을 검증한 뒤 그 입찰에 읽은 고객 서류 하나를 더하고 제출 검사를 부르는 단위시험을 돌린다\n'
+           '3. 상용 DB 에서 그 건 가격 절의 마지막 사실 검증 기록과 절 상태를 조회한다',
+     expect='1. 1단계 두 응답의 clientDocuments 에 R2 만 있고 사실마다 category, key, value, page 만 있다\n'
+            '2. 2단계 그 절에 걸린 줄이 검증 못 함이다\n'
+            '3. 3단계 hallucinations 에 15톤 임시보관장소와 수집·운반 차량 3대를 근거 없음으로 잡은 줄이 없다',
+     judge=['단위', '단위', '서버'],
      req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='High'),
 
 ]
