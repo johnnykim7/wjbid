@@ -68,6 +68,7 @@ public class DocumentReadingService {
 
     public static final String TIMEOUT_REASON = "읽기 시간 초과";
     private static final int DESIGN_VALUE_LIMIT = 300;
+    private static final List<String> COMPACT_FACT_KEYS = List.of("category", "key", "value", "page");
     private static final Set<BidRequestState> BEFORE_ANALYSIS = EnumSet.of(
             BidRequestState.CREATED, BidRequestState.DOCS_PENDING, BidRequestState.DOCS_RECEIVED);
     private static final Set<String> CATEGORIES = Set.of(
@@ -460,6 +461,42 @@ public class DocumentReadingService {
             m.put("fileName", c.fileName);
             m.put("category", c.category);
             m.put("facts", facts(c.reading));
+            out.add(m);
+        }
+        return out;
+    }
+
+    /**
+     * get_section_context, get_section_verify_input 의 clientDocuments (CR-210 4차, BIZ-089). 이 건의 읽음인 고객 서류 가운데
+     * 근거 서류가 아닌 것이다. 섹션 기획과 수주 전략이 고객 서류의 사실을 파일 이름 없이 쓰는 일이 있어 절 작성과 검증이
+     * 회사 사실을 대조하는 범위를 이 건의 읽음 서류 전체로 넓히되, 크기를 줄이려고 사실은 종류, 이름, 값, 쪽만 싣는다
+     */
+    @Transactional
+    public List<Map<String, Object>> otherClientDocuments(UUID bidRequestId, List<String> sourceReadingIds) {
+        Set<String> sources = sourceReadingIds == null ? Set.of() : new HashSet<>(sourceReadingIds);
+        Set<String> seen = new HashSet<>();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Candidate c : collect(bidRequest(bidRequestId))) {
+            if (c.reading == null || c.reading.getStatus() != ReadingStatus.DONE) {
+                continue;
+            }
+            String id = c.reading.getId().toString();
+            if (sources.contains(id) || !seen.add(id)) {
+                continue;
+            }
+            List<Map<String, Object>> compact = new ArrayList<>();
+            for (Map<String, Object> f : facts(c.reading)) {
+                Map<String, Object> s = new LinkedHashMap<>();
+                for (String key : COMPACT_FACT_KEYS) {
+                    if (f.containsKey(key)) s.put(key, f.get(key));
+                }
+                compact.add(s);
+            }
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("readingId", id);
+            m.put("fileName", c.fileName);
+            m.put("category", c.category);
+            m.put("facts", compact);
             out.add(m);
         }
         return out;

@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -33,7 +34,7 @@ import static org.mockito.Mockito.never;
 
 /**
  * TC-PRE-001 ~ TC-PRE-006: 공고 분석의 제출 서류로 요구 항목 맞추기 (CR-141, BIZ-045, BIZ-046)
- * TC-COMP-001 ~ TC-COMP-008: 컴플라이언스 매트릭스 줄 맞추기 (CR-159, BIZ-045, BIZ-074, BIZ-075)
+ * TC-COMP-001 ~ TC-COMP-008, TC-COMP-077, TC-COMP-078: 컴플라이언스 매트릭스 줄 맞추기 (CR-159, CR-210, BIZ-045, BIZ-074, BIZ-075)
  */
 @ExtendWith(MockitoExtension.class)
 class RequirementSyncServiceTest {
@@ -366,5 +367,42 @@ class RequirementSyncServiceTest {
         ArgumentCaptor<java.util.Collection<UUID>> captor = ArgumentCaptor.forClass(java.util.Collection.class);
         then(fulfillmentMapRepository).should().deleteByRequirementItemIds(captor.capture());
         assertThat(captor.getValue()).containsExactlyInAnyOrder(req1.getId(), req2.getId());
+    }
+
+    @Test
+    @DisplayName("IT-09-050 1 TC-COMP-077 다시분석_조항표기만다름_번호와매핑유지")
+    void 다시분석_조항표기만다름_번호와매핑유지() {
+        OpportunityRequirementItem req1 = matrixRow("REQ-001", "Addendum 52.212-1 (2)", QC);
+        given(requirementRepository.findByOpportunityIdOrderBySortOrderAsc(opportunityId)).willReturn(List.of(req1));
+
+        syncService.syncFromNotice(matrixNotice(null, matrix(
+                line("Addendum 52.212-1, 2", QC, "SHALL", "TECHNICAL", "PLATFORM_GENERATED"))));
+
+        assertThat(savedItems()).isEmpty();
+        then(fulfillmentMapRepository).should(never()).deleteByRequirementItemIds(anyCollection());
+        then(opportunityRepository).should(never()).findByIdForUpdate(any());
+        assertThat(req1.getReqId()).isEqualTo("REQ-001");
+        assertThat(req1.getRequirementJson())
+                .containsEntry(RequirementSyncService.KEY_CLAUSE, "Addendum 52.212-1, 2")
+                .containsEntry(RequirementSyncService.KEY_SOURCE_KEY, RequirementSyncService.matrixKey("Addendum 52.212-1, 2", QC));
+    }
+
+    @Test
+    @DisplayName("IT-09-050 2 TC-COMP-078 다시분석_같은원문두줄_조항바뀜_이어받지않음")
+    void 다시분석_같은원문두줄_조항바뀜_이어받지않음() {
+        OpportunityRequirementItem a = matrixRow("REQ-001", "A", QC);
+        OpportunityRequirementItem b = matrixRow("REQ-002", "B", QC);
+        given(requirementRepository.findByOpportunityIdOrderBySortOrderAsc(opportunityId)).willReturn(List.of(a, b));
+        givenNumbering(2);
+
+        syncService.syncFromNotice(matrixNotice(null, matrix(
+                line("C", QC, "SHALL", "TECHNICAL", "PLATFORM_GENERATED"),
+                line("D", QC, "SHALL", "TECHNICAL", "PLATFORM_GENERATED"))));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Collection<UUID>> captor = ArgumentCaptor.forClass(java.util.Collection.class);
+        then(fulfillmentMapRepository).should().deleteByRequirementItemIds(captor.capture());
+        assertThat(captor.getValue()).containsExactlyInAnyOrder(a.getId(), b.getId());
+        assertThat(savedItems()).extracting(OpportunityRequirementItem::getReqId).containsExactly("REQ-003", "REQ-004");
     }
 }

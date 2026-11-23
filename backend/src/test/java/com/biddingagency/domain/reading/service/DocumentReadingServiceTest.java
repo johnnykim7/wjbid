@@ -482,6 +482,27 @@ class DocumentReadingServiceTest {
     }
 
     @Test
+    @DisplayName("IT-10-151 1 TC-DOC-599 다른읽은고객서류_근거서류와읽지않은서류뺌")
+    @SuppressWarnings("unchecked")
+    void 다른읽은고객서류_근거서류와읽지않은서류뺌() throws Exception {
+        bidDocument("r1.pdf", "r1");
+        bidDocument("r2.pdf", "r2");
+        bidDocument("r3.pdf", "r3");
+        DocumentReading r1 = done("r1", "r1.pdf", List.of(fact("상호", "우진")));
+        DocumentReading r2 = done("r2", "r2.pdf", List.of(fact("허용 보관량", "15톤")));
+        reading("r3", "r3.pdf", ReadingStatus.FAILED, NOW);
+        done("r9", "other-bid.pdf", List.of(fact("차량", "3대")));
+
+        List<Map<String, Object>> others = service.otherClientDocuments(bid.getId(), List.of(r1.getId().toString()));
+
+        assertThat(others).extracting(m -> m.get("readingId")).containsExactly(r2.getId().toString());
+        List<Map<String, Object>> facts = (List<Map<String, Object>>) others.get(0).get("facts");
+        assertThat(facts.get(0)).containsOnlyKeys("category", "key", "value", "page").containsEntry("value", "15톤");
+        assertThat(service.otherClientDocuments(bid.getId(), List.of())).extracting(m -> m.get("readingId"))
+                .containsExactly(r1.getId().toString(), r2.getId().toString());
+    }
+
+    @Test
     @DisplayName("다시읽기_대상줄_대기로바꿈")
     void 다시읽기_대상줄_대기로바꿈() {
         bidDocument("a.pdf", "a");

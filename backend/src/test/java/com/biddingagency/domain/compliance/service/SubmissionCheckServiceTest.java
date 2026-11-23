@@ -277,6 +277,23 @@ class SubmissionCheckServiceTest {
     }
 
     @Test
+    @DisplayName("IT-10-151 2 TC-COMP-079 제출검사_입찰의읽은서류더함_검증못함")
+    void 입찰의읽은서류더함_검증못함() {
+        ReflectionTestUtils.setField(section, "sourceReadingIds", List.of());
+        record(shall(), FulfillmentStatus.FULFILLED);
+        givenVerdict(Verdict.PASS);
+        assertThat(statusOfFirstLine()).isEqualTo("MET");
+
+        given(documentReadingService.doneReadingNames(bidRequestId)).willReturn(Map.of(UUID.randomUUID().toString(), "b.pdf"));
+        given(documentReadingService.contentsOf(any())).willReturn(Set.of("hash-2"));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(check.lines().get(0).status()).isEqualTo("UNVERIFIED");
+        assertThat(check.sections().get(0).inputChanged()).isTrue();
+    }
+
+    @Test
     @DisplayName("TC-COMP-042 줄처리_답하지않는줄_근거빠지면거절")
     void 답하지않는줄_근거없음_거절() {
         shall();

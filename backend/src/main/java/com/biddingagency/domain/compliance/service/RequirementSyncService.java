@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -137,9 +138,23 @@ public class RequirementSyncService {
                                 List<OpportunityRequirementItem> removed, List<OpportunityRequirementItem> created) {
         Map<String, OpportunityRequirementItem> existingByKey = byKey(rows, removed);
         int updated = 0;
-        Opportunity numbering = null;
+        List<DesiredLine> unmatched = new ArrayList<>();
         for (DesiredLine d : desired) {
             OpportunityRequirementItem item = existingByKey.remove(d.key());
+            if (item != null) {
+                item.syncFromMatrix(d.title(), d.translation(), d.category(), d.level(), d.json());
+                updated++;
+            } else {
+                unmatched.add(d);
+            }
+        }
+        Map<DesiredLine, OpportunityRequirementItem> sameText = takeSameText(unmatched, existingByKey);
+        if (!sameText.isEmpty()) {
+            log.info("[CR-210] 조항 표기만 달라진 줄의 번호를 이어받음: opportunity={}, lines={}", opportunity.getId(), sameText.size());
+        }
+        Opportunity numbering = null;
+        for (DesiredLine d : unmatched) {
+            OpportunityRequirementItem item = sameText.get(d);
             if (item != null) {
                 item.syncFromMatrix(d.title(), d.translation(), d.category(), d.level(), d.json());
                 updated++;
@@ -164,6 +179,38 @@ public class RequirementSyncService {
         }
         removed.addAll(existingByKey.values());
         return updated;
+    }
+
+    /**
+     * 분석이 조항 표기를 매번 다르게 적어 열쇠가 어긋나므로, 열쇠가 맞지 않은 줄은 원문이 앞과 새 쪽에 하나씩일 때 같은 줄로 본다.
+     * 같은 원문이 어느 쪽에든 둘 이상이면 어느 줄이 어느 줄인지 가를 수 없어 이어받지 않는다 (CR-210 4차, BIZ-074).
+     * 이어받은 앞 줄은 existingByKey 에서 빠진다.
+     */
+    private static Map<DesiredLine, OpportunityRequirementItem> takeSameText(List<DesiredLine> unmatched,
+                                                                            Map<String, OpportunityRequirementItem> existingByKey) {
+        Map<DesiredLine, OpportunityRequirementItem> out = new IdentityHashMap<>();
+        if (unmatched.isEmpty() || existingByKey.isEmpty()) {
+            return out;
+        }
+        Map<String, List<DesiredLine>> desiredByText = new HashMap<>();
+        for (DesiredLine d : unmatched) {
+            desiredByText.computeIfAbsent(normalize(string(d.json().get(KEY_TEXT))), k -> new ArrayList<>()).add(d);
+        }
+        Map<String, List<String>> existingKeysByText = new HashMap<>();
+        for (Map.Entry<String, OpportunityRequirementItem> e : existingByKey.entrySet()) {
+            Map<String, Object> json = e.getValue().getRequirementJson();
+            Object text = json == null ? null : json.get(KEY_TEXT);
+            if (text != null && !isBlank(text.toString())) {
+                existingKeysByText.computeIfAbsent(normalize(text.toString()), k -> new ArrayList<>()).add(e.getKey());
+            }
+        }
+        for (Map.Entry<String, List<DesiredLine>> e : desiredByText.entrySet()) {
+            List<String> keys = existingKeysByText.get(e.getKey());
+            if (e.getValue().size() == 1 && keys != null && keys.size() == 1) {
+                out.put(e.getValue().get(0), existingByKey.remove(keys.get(0)));
+            }
+        }
+        return out;
     }
 
     /** 열쇠가 없거나 겹치는 줄은 지울 줄로 보낸다 */

@@ -174,6 +174,9 @@ public class ProposalMcpTool {
                     "CR-189: documentType, noticeFacts(공고 분석 사실 [{key, value, sourceFile, anchor, page, confidence}]), " +
                     "priceItems(이 문서가 가격 항목을 받는 문서일 때만, 아니면 null), company(회원 회사 칸)를 줍니다. " +
                     "공고에 관한 수치, 장소, 기간, 가격 줄은 noticeFacts 와 priceItems 에서만 쓰고, 회사 칸은 company 와 sourceDocuments 에서만 쓰세요. " +
+                    "CR-210 4차: clientDocuments(이 입찰의 다른 읽은 고객 서류 [{readingId, fileName, category, facts[{category, key, value, page}]}], 근거 서류는 빠짐)를 줍니다. " +
+                    "섹션 기획이나 수주 전략이 고객 회사의 자원, 수치, 인력을 재료로 들었는데 sourceDocuments 에 없으면 clientDocuments 의 facts 에서 그 값을 그대로 씁니다. " +
+                    "어디에도 없는 회사 사실은 쓰지 마세요. 증빙으로 붙이는 서류는 그대로 sourceDocuments 입니다. " +
                     "CR-172: outline(목차 전략표 줄)과 plan(섹션 기획서, 없으면 null)을 줍니다. requirements 줄마다 answerForm(NARRATIVE, EVIDENCE, FORM, PRICE, NOT_ANSWERED)을 붙입니다. " +
                     "plan 이 있으면 topic.sentence 를 첫 문단에 두고 topic.subHeadings 와 mockup 순서대로 쓰세요. " +
                     "answerForm 이 NARRATIVE 인 줄은 본문으로 답하고, EVIDENCE, FORM, PRICE 인 줄은 첨부 서류, 양식, 가격 문서를 가리키는 짧은 문장을 쓰며(가격은 단가와 금액을 쓰지 않음), NOT_ANSWERED 인 줄은 쓰지 마세요. " +
@@ -284,6 +287,8 @@ public class ProposalMcpTool {
                     "생성된 본문의 각 문장이 공고 본문/첨부에 근거하는지 검증하세요 — 근거 없는 문장은 환각입니다. " +
                     "CR-159: requirements 의 reqId 마다 본문이 그 요구에 답했는지 보고 save_verification_result 의 requirementChecks 로 보내세요. " +
                     "CR-169: sourceDocuments(get_section_context 와 같은 꼴)도 근거입니다. 고객 회사에 관한 사실이 sourceDocuments 의 facts 에 없으면 환각입니다. " +
+                    "CR-210 4차: clientDocuments(get_section_context 와 같은 꼴, 이 입찰의 다른 읽은 고객 서류)도 회사 사실의 근거입니다. " +
+                    "고객 회사에 관한 사실은 company, sourceDocuments, clientDocuments 모두에 없을 때만 환각입니다. " +
                     "CR-189: noticeFacts, priceItems, company(get_section_context 와 같은 꼴)도 근거입니다. 공고에 관한 문장이 noticeFacts 나 priceItems 에 있으면 환각이 아닙니다. " +
                     "CR-172: requirements 줄마다 answerForm 을 붙입니다. NOT_ANSWERED 인 줄은 판정하지 말고, EVIDENCE, FORM, PRICE 인 줄은 가리키는 문장이 있으면 답함으로 판정하세요. " +
                     "CR-173 2회차: attachments([{reqId, fileName, pageFrom, pageTo, equivalenceReason, facts}])는 증빙 블록 뒤에 원본 그대로 붙는 고객 서류의 쪽과 그 쪽의 사실입니다. " +
@@ -592,6 +597,7 @@ public class ProposalMcpTool {
         result.put("industryType", industryType != null ? industryType.name() : null);
         result.put("referenceSamples", samples);
         result.put("sourceDocuments", documentReadingService.sourceDocuments(bidRequest.getId(), section.getSourceReadingIds()));
+        result.put("clientDocuments", documentReadingService.otherClientDocuments(bidRequest.getId(), section.getSourceReadingIds()));
         putSectionGrounds(result, doc.getDocumentType(), bidRequest);
         return toJson(result);
     }
@@ -709,6 +715,7 @@ public class ProposalMcpTool {
         result.put("opportunityText", buildOpportunityText(opp));
         result.put("referenceSamples", samples);
         result.put("sourceDocuments", documentReadingService.sourceDocuments(bidRequest.getId(), section.getSourceReadingIds()));
+        result.put("clientDocuments", documentReadingService.otherClientDocuments(bidRequest.getId(), section.getSourceReadingIds()));
         putSectionGrounds(result, doc.getDocumentType(), bidRequest);
         return toJson(result);
     }

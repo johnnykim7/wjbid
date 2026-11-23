@@ -310,6 +310,33 @@ class ProposalMcpToolTest {
     }
 
     @Test
+    @DisplayName("IT-10-151 1 TC-DOC-598 절작성검증입력_다른읽은고객서류_clientDocuments")
+    void 절작성검증입력_다른읽은고객서류_clientDocuments() throws Exception {
+        String r1 = UUID.randomUUID().toString();
+        String r2 = UUID.randomUUID().toString();
+        ProposalSection section = TestHelper.withId(ProposalSection.builder().chapterId(f.chapter.getId())
+                .title("Price").requirementRefs(List.of()).sourceReadingIds(List.of(r1)).build());
+        givenSection(section);
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+        given(documentReadingService.sourceDocuments(f.bidRequest.getId(), List.of(r1))).willReturn(List.of(Map.of(
+                "readingId", r1, "fileName", "a.pdf", "facts", List.of(Map.of("key", "상호", "value", "우진", "page", "1")))));
+        given(documentReadingService.otherClientDocuments(f.bidRequest.getId(), List.of(r1))).willReturn(List.of(Map.of(
+                "readingId", r2, "fileName", "b.pdf", "facts", List.of(Map.of("key", "허용 보관량", "value", "15톤", "page", "1")))));
+        Map<String, Object> args = Map.of("sectionId", section.getId().toString());
+
+        JsonNode context = objectMapper.readTree(tool.getSectionContext(args));
+        JsonNode verify = objectMapper.readTree(tool.getSectionVerifyInput(args));
+
+        for (JsonNode input : List.of(context, verify)) {
+            assertThat(input.get("clientDocuments")).hasSize(1);
+            assertThat(input.get("clientDocuments").get(0).get("readingId").asText()).isEqualTo(r2);
+            assertThat(input.get("clientDocuments").get(0).get("facts").get(0).get("value").asText()).isEqualTo("15톤");
+            assertThat(input.get("sourceDocuments")).hasSize(1);
+            assertThat(input.get("sourceDocuments").get(0).get("readingId").asText()).isEqualTo(r1);
+        }
+    }
+
+    @Test
     @DisplayName("TC-DOC-478 검증입력_붙임과쪽사실")
     void 검증입력_붙임과쪽사실() throws Exception {
         UUID clientDocumentId = UUID.randomUUID();

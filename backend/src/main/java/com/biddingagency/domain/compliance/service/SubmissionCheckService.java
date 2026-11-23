@@ -464,14 +464,22 @@ public class SubmissionCheckService {
         return new SharedInput(notice == null || notice.getAnalyzedAt() == null ? null : notice.getAnalyzedAt().toString(),
                 companyHash(bidRequest.getMember()),
                 analysisId == null ? null : analysisId.toString(),
-                currentContents);
+                currentContents,
+                documentReadingService.doneReadingNames(bidRequest.getId()).keySet());
     }
 
-    /** 고객이 서류를 바꿔 근거 내용이 입찰 건에서 빠져도 입력이 바뀐 것으로 잡히게 표시한다 */
+    /**
+     * 고객이 서류를 바꿔 근거 내용이 입찰 건에서 빠져도 입력이 바뀐 것으로 잡히게 표시한다.
+     * 절 작성과 검증이 이 입찰의 다른 읽은 고객 서류도 받으므로 그 서류의 내용도 묶음에 든다 (CR-210 4차, BIZ-107)
+     */
     private String bundle(SharedInput shared, ProposalSection section) {
         Set<String> hashes = new TreeSet<>();
-        if (section.getSourceReadingIds() != null && !section.getSourceReadingIds().isEmpty()) {
-            List<UUID> ids = section.getSourceReadingIds().stream().map(UUID::fromString).toList();
+        Set<String> readingIds = new TreeSet<>(shared.doneReadingIds());
+        if (section.getSourceReadingIds() != null) {
+            readingIds.addAll(section.getSourceReadingIds());
+        }
+        if (!readingIds.isEmpty()) {
+            List<UUID> ids = readingIds.stream().map(UUID::fromString).toList();
             for (String content : documentReadingService.contentsOf(ids)) {
                 hashes.add(shared.currentContents().contains(content) ? content : "removed:" + content);
             }
@@ -517,7 +525,8 @@ public class SubmissionCheckService {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
-    private record SharedInput(String noticeAnalyzedAt, String companyHash, String bidAnalysisId, Set<String> currentContents) {
+    private record SharedInput(String noticeAnalyzedAt, String companyHash, String bidAnalysisId, Set<String> currentContents,
+                               Set<String> doneReadingIds) {
     }
 
     private record LineJudgement(RequirementCheckStatus status, String reason) {
