@@ -14,6 +14,7 @@ import com.biddingagency.domain.compliance.entity.SubmissionNoteTarget;
 import com.biddingagency.domain.compliance.repository.RequirementFulfillmentMapRepository;
 import com.biddingagency.domain.compliance.repository.SubmissionCheckNoteRepository;
 import com.biddingagency.domain.document.entity.BidDocument;
+import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.repository.BidDocumentRepository;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.notice.entity.Notice;
@@ -28,6 +29,7 @@ import com.biddingagency.domain.proposal.entity.VerificationLog;
 import com.biddingagency.domain.proposal.entity.VerificationMethod;
 import com.biddingagency.domain.proposal.entity.VerificationTargetType;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.FormFillService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -87,6 +89,7 @@ class SubmissionCheckServiceTest {
     @Mock private com.biddingagency.domain.review.service.FinalFileCheckService finalFileCheckService;
     @Mock private com.biddingagency.domain.review.service.ProposalReviewService proposalReviewService;
     @Mock private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
+    @Mock private FormFillService formFillService;
     @Mock private Notice notice;
 
     private SubmissionCheckService service;
@@ -96,13 +99,15 @@ class SubmissionCheckServiceTest {
     private final List<OpportunityRequirementItem> matrix = new ArrayList<>();
     private final List<RequirementFulfillmentMap> maps = new ArrayList<>();
     private final List<SubmissionCheckNote> notes = new ArrayList<>();
+    private final List<BidDocument> documents = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         service = new SubmissionCheckService(bidRequestService, documentRepository, clientDocumentRepository,
                 fulfillmentMapRepository, noteRepository, complianceService, proposalService, verificationLogService,
                 documentCompositionService, documentReadingService, bidAnalysisService, bidPriceService,
-                finalFileCheckService, proposalReviewService, winStrategyService, new ObjectMapper(), Clock.systemDefaultZone());
+                finalFileCheckService, proposalReviewService, winStrategyService, formFillService, new ObjectMapper(),
+                Clock.systemDefaultZone());
         given(finalFileCheckService.latest(any())).willReturn(new com.biddingagency.domain.review.dto.FinalFileCheckDto.View(
                 UUID.randomUUID(), com.biddingagency.domain.review.entity.FinalCheckStatus.DONE, null, ANALYZED_AT,
                 false, null, List.of()));
@@ -123,7 +128,8 @@ class SubmissionCheckServiceTest {
         ReflectionTestUtils.setField(section, "id", UUID.randomUUID());
 
         given(bidRequestService.findByIdWithDetails(bidRequestId)).willReturn(bidRequest);
-        given(documentRepository.findByBidRequestId(bidRequestId)).willReturn(List.of(document));
+        documents.add(document);
+        given(documentRepository.findByBidRequestId(bidRequestId)).willReturn(documents);
         given(documentRepository.findById(document.getId())).willReturn(Optional.of(document));
         given(proposalService.getTree(document.getId()))
                 .willReturn(List.of(new ProposalService.ChapterWithSections(chapter, List.of(section))));
@@ -633,5 +639,132 @@ class SubmissionCheckServiceTest {
         givenLineNote("REQ-001", SubmissionDisposition.EQUIVALENT, ANALYZED_AT);
 
         assertThat(statusOfFirstLine()).isEqualTo("EQUIVALENT");
+    }
+
+    // TC-COMP-080 ~ 086: 정부 양식 문서 절에만 걸린 줄은 그 절의 결과로 가른다 (CR-210 5차, BIZ-105)
+    private ProposalSection governmentForm(String title, List<String> refs, Verdict verdict, String... sources) {
+        ProposalSection form = ProposalSection.builder().title(title).requirementRefs(refs).build();
+        ReflectionTestUtils.setField(form, "id", UUID.randomUUID());
+        ReflectionTestUtils.setField(form, "formSourceJson", new HashMap<>(Map.of("sourceFile", "Attachment_1.pdf",
+                "pageFrom", 1, "pageTo", 1, "text", title + " Name: ____ Signature: ____")));
+        List<Map<String, Object>> fills = new ArrayList<>();
+        for (String source : sources) {
+            fills.add(Map.of("anchor", "Name:", "kind", "TEXT", "value", "", "source", source));
+        }
+        ReflectionTestUtils.setField(form, "formFillsJson", fills);
+        given(verificationLogService.findLatest(VerificationTargetType.PROPOSAL_SECTION, form.getId()))
+                .willReturn(Optional.of(VerificationLog.builder().method(VerificationMethod.RULE).verdict(verdict).build()));
+        given(formFillService.currentReasons(form)).willReturn(List.of());
+        return form;
+    }
+
+    private void givenFormsDocument(ProposalSection... forms) {
+        BidDocument document = BidDocument.builder().bidRequest(bidRequest).documentType(DocumentType.GOVERNMENT_FORMS).build();
+        ReflectionTestUtils.setField(document, "id", UUID.randomUUID());
+        ProposalChapter chapter = ProposalChapter.builder().documentId(document.getId()).build();
+        ReflectionTestUtils.setField(chapter, "id", UUID.randomUUID());
+        for (ProposalSection form : forms) {
+            ReflectionTestUtils.setField(form, "chapterId", chapter.getId());
+        }
+        documents.add(document);
+        given(proposalService.getTree(document.getId()))
+                .willReturn(List.of(new ProposalService.ChapterWithSections(chapter, List.of(forms))));
+    }
+
+    private SubmissionCheckService.LineRow lineOf(SubmissionCheckService.Check check, String reqId) {
+        return check.lines().stream().filter(l -> l.reqId().equals(reqId)).findFirst().orElseThrow();
+    }
+
+    @Test
+    @DisplayName("IT-11-036 5 TC-COMP-080 제출검사_정부양식줄_양식절통과_고객칸없음_충족")
+    void 정부양식줄_고객칸없음_충족() {
+        line("REQ-030", RequirementLevel.SHALL, "SYSTEM_FORM");
+        givenFormsDocument(governmentForm("SF 1449", List.of("REQ-030"), Verdict.PASS, "COMPANY", "NOTICE"));
+        givenVerdict(Verdict.PASS);
+
+        SubmissionCheckService.LineRow row = lineOf(service.check(bidRequestId), "REQ-030");
+
+        assertThat(row.status()).isEqualTo("MET");
+        assertThat(row.reason()).isNull();
+    }
+
+    @Test
+    @DisplayName("TC-COMP-081 제출검사_정부양식줄_고객칸남음_고객작성필요_막지않음")
+    void 정부양식줄_고객칸남음_고객작성필요() {
+        givenAllClear();
+        line("REQ-030", RequirementLevel.SHALL, "SYSTEM_FORM");
+        givenFormsDocument(governmentForm("SF 1449", List.of("REQ-030"), Verdict.PASS, "COMPANY", "CLIENT"));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+        SubmissionCheckService.LineRow row = lineOf(check, "REQ-030");
+
+        assertThat(row.status()).isEqualTo("CLIENT_INPUT");
+        assertThat(row.reason()).isEqualTo("CLIENT_FIELDS_OPEN");
+        assertThat(check.blockers()).extracting(SubmissionCheckService.Blocker::code).doesNotContain("LINE_CLIENT_INPUT");
+        assertThat(check.submittable()).isTrue();
+    }
+
+    @Test
+    @DisplayName("IT-11-037 2 TC-COMP-082 제출검사_정부양식줄_채움탈락_미충족")
+    void 정부양식줄_채움탈락_미충족() {
+        line("REQ-030", RequirementLevel.SHALL, "SYSTEM_FORM");
+        givenFormsDocument(governmentForm("SF 1449", List.of("REQ-030"), Verdict.FAIL, "COMPANY"));
+        givenVerdict(Verdict.PASS);
+
+        SubmissionCheckService.LineRow row = lineOf(service.check(bidRequestId), "REQ-030");
+
+        assertThat(row.status()).isEqualTo("NOT_MET");
+        assertThat(row.reason()).isEqualTo("SECTION_FAILED");
+    }
+
+    @Test
+    @DisplayName("IT-11-037 1 TC-COMP-083 제출검사_정부양식줄_지금출처로떨어짐_검증못함")
+    void 정부양식줄_지금출처로떨어짐_검증못함() {
+        line("REQ-030", RequirementLevel.SHALL, "SYSTEM_FORM");
+        ProposalSection form = governmentForm("SF 1449", List.of("REQ-030"), Verdict.PASS, "COMPANY");
+        given(formFillService.currentReasons(form)).willReturn(List.of("\"Name:\" 의 value 가 출처 COMPANY uei 의 값에 글자 그대로 없습니다"));
+        givenFormsDocument(form);
+        givenVerdict(Verdict.PASS);
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+        SubmissionCheckService.LineRow row = lineOf(check, "REQ-030");
+
+        assertThat(check.sections()).filteredOn(r -> r.sectionId().equals(form.getId()))
+                .extracting(SubmissionCheckService.SectionRow::inputChanged).containsExactly(true);
+        assertThat(row.status()).isEqualTo("UNVERIFIED");
+        assertThat(row.reason()).isEqualTo("INPUT_CHANGED");
+        assertThat(check.blockers()).extracting(SubmissionCheckService.Blocker::code).contains("INPUT_CHANGED");
+    }
+
+    @Test
+    @DisplayName("TC-COMP-084 제출검사_정부양식줄_두절중하나고객칸_고객작성필요")
+    void 정부양식줄_두절중하나고객칸() {
+        line("REQ-030", RequirementLevel.SHALL, "SYSTEM_FORM");
+        givenFormsDocument(governmentForm("FAR 52.204-24", List.of("REQ-030"), Verdict.PASS, "COMPANY"),
+                governmentForm("FAR 52.204-26", List.of("REQ-030"), Verdict.PASS, "CLIENT"));
+        givenVerdict(Verdict.PASS);
+
+        assertThat(lineOf(service.check(bidRequestId), "REQ-030").status()).isEqualTo("CLIENT_INPUT");
+    }
+
+    @Test
+    @DisplayName("IT-11-037 4 TC-COMP-085 제출검사_정부양식줄_관리자처리먼저")
+    void 정부양식줄_관리자처리먼저() {
+        line("REQ-030", RequirementLevel.SHALL, "SYSTEM_FORM");
+        givenFormsDocument(governmentForm("SF 1449", List.of("REQ-030"), Verdict.PASS, "CLIENT"));
+        givenVerdict(Verdict.PASS);
+        givenLineNote("REQ-030", SubmissionDisposition.NOT_ANSWERED, ANALYZED_AT);
+
+        assertThat(lineOf(service.check(bidRequestId), "REQ-030").status()).isEqualTo("NOT_ANSWERED");
+    }
+
+    @Test
+    @DisplayName("IT-11-037 3 TC-COMP-086 제출검사_정부양식절과평가받는절함께_기록없음_확인안됨")
+    void 정부양식절과평가받는절함께_확인안됨() {
+        line("REQ-001", RequirementLevel.SHALL, "SYSTEM_FORM");
+        givenFormsDocument(governmentForm("SF 1449", List.of("REQ-001"), Verdict.PASS, "COMPANY"));
+        givenVerdict(Verdict.PASS);
+
+        assertThat(lineOf(service.check(bidRequestId), "REQ-001").status()).isEqualTo("NOT_CHECKED");
     }
 }

@@ -17,6 +17,7 @@ import com.biddingagency.domain.compliance.entity.SubmissionNoteTarget;
 import com.biddingagency.domain.compliance.repository.RequirementFulfillmentMapRepository;
 import com.biddingagency.domain.compliance.repository.SubmissionCheckNoteRepository;
 import com.biddingagency.domain.document.entity.BidDocument;
+import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.repository.BidDocumentRepository;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.notice.entity.Notice;
@@ -30,6 +31,7 @@ import com.biddingagency.domain.proposal.entity.VerificationMethod;
 import com.biddingagency.domain.proposal.entity.VerificationTargetType;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
 import com.biddingagency.domain.proposal.service.EvidenceAttachService;
+import com.biddingagency.domain.proposal.service.FormFillService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -78,6 +80,7 @@ public class SubmissionCheckService {
     private static final String REASON_SECTION_UNVERIFIED = "SECTION_UNVERIFIED";
     private static final String REASON_INPUT_CHANGED = "INPUT_CHANGED";
     private static final String REASON_EVIDENCE_NONE = "EVIDENCE_NONE";
+    private static final String REASON_CLIENT_FIELDS_OPEN = "CLIENT_FIELDS_OPEN";
     private static final String BLOCKER_NOT_READY = "NOT_READY";
     private static final String BLOCKER_SECTION_NOT_PASSED = "SECTION_NOT_PASSED";
     private static final String BLOCKER_INPUT_CHANGED = "INPUT_CHANGED";
@@ -100,6 +103,7 @@ public class SubmissionCheckService {
     private final FinalFileCheckService finalFileCheckService;
     private final ProposalReviewService proposalReviewService;
     private final WinStrategyService winStrategyService;
+    private final FormFillService formFillService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -114,9 +118,10 @@ public class SubmissionCheckService {
         Map<String, List<SectionRow>> sectionsByRef = new HashMap<>();
         Map<UUID, SectionRow> sectionsById = new HashMap<>();
         Map<String, PlanEvidence> evidenceByRef = new HashMap<>();
-        collectSections(bidRequest, notice, sections, sectionsByRef, sectionsById, evidenceByRef);
+        Map<UUID, Integer> formClientFields = new HashMap<>();
+        collectSections(bidRequest, notice, sections, sectionsByRef, sectionsById, evidenceByRef, formClientFields);
 
-        List<LineRow> lines = lines(bidRequest, notes, sectionsByRef, sectionsById, evidenceByRef);
+        List<LineRow> lines = lines(bidRequest, notes, sectionsByRef, sectionsById, evidenceByRef, formClientFields);
         List<ConditionRow> conditions = conditions(bidRequestId, notes);
         BidPriceService.PriceTable table = bidPriceService.adminTable(bidRequestId);
         PriceSummary price = new PriceSummary(table.status(), table.lineCount(), table.filledCount(), table.total());
@@ -230,14 +235,18 @@ public class SubmissionCheckService {
 
     private void collectSections(BidRequest bidRequest, Notice notice, List<SectionRow> sections,
                                  Map<String, List<SectionRow>> byRef, Map<UUID, SectionRow> byId,
-                                 Map<String, PlanEvidence> evidenceByRef) {
+                                 Map<String, PlanEvidence> evidenceByRef, Map<UUID, Integer> formClientFields) {
         SharedInput shared = sharedInput(bidRequest, notice);
         for (BidDocument document : documentRepository.findByBidRequestId(bidRequest.getId())) {
+            boolean forms = document.getDocumentType() == DocumentType.GOVERNMENT_FORMS;
             for (ProposalService.ChapterWithSections chapter : proposalService.getTree(document.getId())) {
                 for (ProposalSection section : chapter.sections()) {
                     SectionRow row = sectionRow(document.getId(), section, shared);
                     sections.add(row);
                     byId.put(section.getId(), row);
+                    if (forms) {
+                        formClientFields.put(section.getId(), FormFillService.clientFieldCount(section));
+                    }
                     if (section.getRequirementRefs() != null) {
                         for (String ref : new HashSet<>(section.getRequirementRefs())) {
                             byRef.computeIfAbsent(ref, r -> new ArrayList<>()).add(row);
@@ -258,7 +267,9 @@ public class SubmissionCheckService {
             Verdict verdict = latest.filter(v -> v.getMethod() == VerificationMethod.RULE)
                     .map(VerificationLog::getVerdict)
                     .orElse(Verdict.UNVERIFIED);
-            return new SectionRow(documentId, section.getId(), section.getTitle(), verdict.name(), false);
+            // CR-210 5차: 채움 검사 기록에는 입력 묶음이 없어 저장한 채움을 지금 출처 값으로 다시 검사해 바뀜을 본다
+            boolean changed = verdict == Verdict.PASS && !formFillService.currentReasons(section).isEmpty();
+            return new SectionRow(documentId, section.getId(), section.getTitle(), verdict.name(), changed);
         }
         if (latest.isEmpty() || latest.get().getMethod() != VerificationMethod.LLM) {
             return new SectionRow(documentId, section.getId(), section.getTitle(), Verdict.UNVERIFIED.name(), false);
@@ -285,7 +296,7 @@ public class SubmissionCheckService {
 
     private List<LineRow> lines(BidRequest bidRequest, Map<String, SubmissionCheckNote> notes,
                                 Map<String, List<SectionRow>> sectionsByRef, Map<UUID, SectionRow> sectionsById,
-                                Map<String, PlanEvidence> evidenceByRef) {
+                                Map<String, PlanEvidence> evidenceByRef, Map<UUID, Integer> formClientFields) {
         Map<UUID, RequirementFulfillmentMap> maps = new HashMap<>();
         for (RequirementFulfillmentMap map : fulfillmentMapRepository.findByBidRequestId(bidRequest.getId())) {
             maps.put(map.getRequirementItem().getId(), map);
@@ -299,7 +310,7 @@ public class SubmissionCheckService {
             LineJudgement judgement = note != null
                     ? new LineJudgement(RequirementCheckStatus.of(note.getDisposition()), null)
                     : evidence != null ? judgeEvidence(evidence, sectionsById.get(evidence.sectionId()))
-                    : judge(map, attached);
+                    : judge(map, attached, formClientFields);
             rows.add(new LineRow(
                     item.getReqId(),
                     ComplianceService.text(item),
@@ -357,7 +368,8 @@ public class SubmissionCheckService {
                 : new LineJudgement(RequirementCheckStatus.NOT_MET, REASON_SECTION_FAILED);
     }
 
-    private static LineJudgement judge(RequirementFulfillmentMap map, List<SectionRow> attached) {
+    private static LineJudgement judge(RequirementFulfillmentMap map, List<SectionRow> attached,
+                                       Map<UUID, Integer> formClientFields) {
         for (SectionRow section : attached) {
             if (Verdict.UNVERIFIED.name().equals(section.verdict())) {
                 return new LineJudgement(RequirementCheckStatus.UNVERIFIED, REASON_SECTION_UNVERIFIED);
@@ -366,7 +378,13 @@ public class SubmissionCheckService {
                 return new LineJudgement(RequirementCheckStatus.UNVERIFIED, REASON_INPUT_CHANGED);
             }
         }
-        if (map == null || map.getStatus() == FulfillmentStatus.PENDING) {
+        boolean unrecorded = map == null || map.getStatus() == FulfillmentStatus.PENDING;
+        // BIZ-105 (CR-210 5차): 정부 양식 문서는 충족 기록을 남기지 않아(BIZ-102) 그 절에만 걸린 줄은 절 결과로 가른다
+        if (unrecorded && !attached.isEmpty()
+                && attached.stream().allMatch(section -> formClientFields.containsKey(section.sectionId()))) {
+            return judgeForms(attached, formClientFields);
+        }
+        if (unrecorded) {
             return new LineJudgement(RequirementCheckStatus.NOT_CHECKED, null);
         }
         if (map.getStatus() == FulfillmentStatus.MISSING) {
@@ -381,6 +399,17 @@ public class SubmissionCheckService {
         return Verdict.PASS.name().equals(attached.get(0).verdict())
                 ? new LineJudgement(RequirementCheckStatus.MET, null)
                 : new LineJudgement(RequirementCheckStatus.NOT_MET, REASON_SECTION_FAILED);
+    }
+
+    /** 고객이 정할 칸은 파일에 자리표시로 남아 최종 파일 검사가 막으므로(BIZ-148) 줄에서는 막지 않는다 */
+    private static LineJudgement judgeForms(List<SectionRow> attached, Map<UUID, Integer> formClientFields) {
+        if (attached.stream().anyMatch(section -> !Verdict.PASS.name().equals(section.verdict()))) {
+            return new LineJudgement(RequirementCheckStatus.NOT_MET, REASON_SECTION_FAILED);
+        }
+        boolean clientOpen = attached.stream().anyMatch(section -> formClientFields.get(section.sectionId()) > 0);
+        return clientOpen
+                ? new LineJudgement(RequirementCheckStatus.CLIENT_INPUT, REASON_CLIENT_FIELDS_OPEN)
+                : new LineJudgement(RequirementCheckStatus.MET, null);
     }
 
     private List<ConditionRow> conditions(UUID bidRequestId, Map<String, SubmissionCheckNote> notes) {

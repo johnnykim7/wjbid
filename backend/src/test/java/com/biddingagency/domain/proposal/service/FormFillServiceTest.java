@@ -339,4 +339,20 @@ class FormFillServiceTest {
         assertThat(List.<Object>of(result.status(), section.getStatus(), findings.getAllValues().get(1).isEmpty()))
                 .containsExactly("REJECTED", SectionStatus.NEEDS_REGEN, false);
     }
+
+    @Test
+    @DisplayName("IT-11-037 5 TC-DOC-600 지금출처로다시검사_기록과상태그대로")
+    void 지금출처로다시검사_기록과상태그대로() {
+        save(fill("UEI:", "TEXT", "XBY4J73A66M4", "COMPANY", "uei"));
+        SectionStatus before = section.getStatus();
+        List<String> same = service.currentReasons(section);
+        ReflectionTestUtils.setField(f.member, "uei", "NEWUEI000001");
+
+        List<String> changed = service.currentReasons(section);
+
+        then(verificationLogService).should(org.mockito.Mockito.times(1)).recordRule(eq(VerificationTargetType.PROPOSAL_SECTION),
+                eq(section.getId()), any(), any(), eq(3));
+        assertThat(List.<Object>of(same.isEmpty(), changed.isEmpty(), section.getStatus()))
+                .containsExactly(true, false, before);
+    }
 }

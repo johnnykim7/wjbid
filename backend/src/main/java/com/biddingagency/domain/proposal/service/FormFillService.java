@@ -146,6 +146,30 @@ public class FormFillService {
         return new Result(STATUS_SAVED, List.of(), fills.size() - client, client);
     }
 
+    /**
+     * BIZ-132 (CR-210 5차): 제출 검사가 채움 뒤 출처 값이 바뀌었는지 보는 다시 검사.
+     * 조회 자리라 검증 기록을 남기지 않고 절을 다시 작성 대상으로 바꾸지 않는다
+     */
+    @Transactional(readOnly = true)
+    public List<String> currentReasons(ProposalSection section) {
+        if (!section.hasFormSource()) {
+            return List.of();
+        }
+        List<Map<String, Object>> stored = section.getFormFillsJson() == null ? List.of() : section.getFormFillsJson();
+        List<String> reasons = new ArrayList<>();
+        check(section.formSourceText(), stored, grounds(section), reasons);
+        return reasons;
+    }
+
+    /** 저장한 채움 가운데 고객이 정할 칸 수 */
+    public static int clientFieldCount(ProposalSection section) {
+        List<Map<String, Object>> stored = section.getFormFillsJson();
+        if (stored == null) {
+            return 0;
+        }
+        return (int) stored.stream().filter(f -> FormFillSource.parse(f.get("source")) == FormFillSource.CLIENT).count();
+    }
+
     private Grounds grounds(ProposalSection section) {
         ProposalChapter chapter = proposalService.getChapter(section.getChapterId());
         BidDocument document = bidDocumentService.findById(chapter.getDocumentId());

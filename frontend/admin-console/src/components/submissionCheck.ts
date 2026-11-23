@@ -11,6 +11,7 @@ export type LineStatus =
   | 'EQUIVALENCE_CHECK'
   | 'EQUIVALENT'
   | 'APPLICABILITY_UNCONFIRMED'
+  | 'CLIENT_INPUT'
 
 export type LineDisposition = 'NOT_ANSWERED' | 'EQUIVALENCE_CHECK' | 'EQUIVALENT' | 'APPLICABILITY_UNCONFIRMED'
 
@@ -139,6 +140,7 @@ export const LINE_STATUS: Record<LineStatus, { label: string; tone: StateTone }>
   EQUIVALENCE_CHECK: { label: '동등 여부 확인', tone: 'warning' },
   EQUIVALENT: { label: '동등 인정', tone: 'success' },
   APPLICABILITY_UNCONFIRMED: { label: '적용 미확인', tone: 'warning' },
+  CLIENT_INPUT: { label: '고객 작성 필요', tone: 'warning' },
 }
 
 export const LINE_DISPOSITIONS: LineDisposition[] = [
@@ -202,6 +204,8 @@ const LINE_REASON: Record<string, string> = {
   SECTION_FAILED: '이 줄을 답한 절의 사실 검증이 실패했습니다',
   SECTION_UNVERIFIED: '이 줄을 답한 절을 검증하지 못했습니다',
   INPUT_CHANGED: '검증 뒤 입력이 바뀌었습니다',
+  EVIDENCE_NONE: '붙일 증빙 서류가 없습니다',
+  CLIENT_FIELDS_OPEN: '이 줄을 답한 정부 양식에 고객이 입력할 항목이 남아 있습니다',
 }
 
 export function lineReason(reason: string | null): string | null {

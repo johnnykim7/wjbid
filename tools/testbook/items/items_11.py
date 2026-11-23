@@ -343,7 +343,7 @@ dict(id='IT-11-036', flow='제출 검사', kind='정상', title='정부 양식 �
            '4. 고객이 정할 칸이 없는 정부 양식 절에만 걸린 줄로 제출 검사 단위시험을 돌린다',
      expect='1. 1단계 7절에 걸린 SYSTEM_FORM SHALL 줄 30개의 status 가 모두 CLIENT_INPUT 이고 reason 이 CLIENT_FIELDS_OPEN 이다\n'
             '2. 1단계 blockers 에 LINE_NOT_CHECKED 와 LINE_CLIENT_INPUT 이 없다\n'
-            '3. 2단계 표에 30줄이 남고 줄마다 주황 꼬리표 "고객 작성 필요" 와 사유 "이 줄을 건 정부 양식에 고객이 정할 칸이 남아 있습니다" 가 보인다\n'
+            '3. 2단계 표에 30줄이 남고 줄마다 주황 꼬리표 "고객 작성 필요" 와 사유 "이 줄을 답한 정부 양식에 고객이 입력할 항목이 남아 있습니다" 가 보인다\n'
             '4. 3단계 blockers 에 FINAL_PLACEHOLDER 가 있고 그 걸린 자리에 정부 양식 절 제목이 있다\n'
             '5. 4단계 그 줄의 status 가 MET 이다',
      judge=['서버', '서버', '가상', '서버', '단위'],
