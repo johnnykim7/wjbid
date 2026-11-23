@@ -430,4 +430,16 @@ dict(id='IT-09-048', flow='공고문 관리', kind='예외', title='관리자가
      judge=['서버', '서버'],
      req=['BID-OPP-006'], fc=['BID-OPP-006'], screen='', pri='Medium'),
 
+dict(id='IT-09-049', flow='컴플라이언스 매트릭스', kind='정상', title='공고 분석은 제출만으로 확인되는 세금 조항을 정부 양식으로 분류하지 않고 같은 공고의 서명 양식은 정부 양식으로 둔다',
+     pre='관리자 계정, 시험 공고문 W91QVN21R0214-SIM(5152.229-4012 관세 조항 "By submission of its offer or quote, the Contractor certifies ..." 와 SF 1449 서명 칸이 함께 있음)과 그 공고문의 입찰 건 1건, Aimbase 공고 분석 워크플로우가 도는 상태',
+     steps='1. 관리자 화면 메뉴 [공고문 관리] 에서 그 공고문을 열고 다시 분석한다\n'
+           '2. 분석이 끝나면 관리자 토큰으로 GET /admin/notices/{id}/compliance-matrix 를 부른다\n'
+           '3. 그 입찰 건으로 정부 양식 문서의 get_proposal_design_input 을 부른다',
+     expect='1. 2단계 5152.229-4012 의 "By submission of its offer or quote, the Contractor certifies" 줄의 fulfillmentParty 가 PLATFORM_GENERATED 다\n'
+            '2. 2단계 그 줄의 REQ ID 가 다시 분석 전과 같다\n'
+            '3. 2단계 SF 1449 서명 칸 줄의 fulfillmentParty 가 SYSTEM_FORM 이다\n'
+            '4. 3단계 formRequirements 에 그 세금 조항 줄이 없다',
+     judge=['서버', '서버', '서버', '서버'],
+     req=['BID-OPP-006'], fc=['BID-OPP-006'], screen='', pri='High'),
+
 ]

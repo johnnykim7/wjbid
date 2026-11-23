@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.54 | 최종 수정: 2026-11-23 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.55 | 최종 수정: 2026-11-23 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1315,3 +1315,11 @@ app.aimbase:
 - `save_proposal_structure` 는 평가받는 문서의 절에 정부 양식 줄 REQ ID 가 있으면 "이 문서가 받지 않는 REQ ID" 로 전체를 거부하고, 평가받는 문서의 unassignedReqIds 에 정부 양식 줄을 넣지 않는다
 - `GET /admin/bid-requests/{id}/proposal-planning` 의 confirmBlockers 에서 REQ_UNASSIGNED 는 평가받는 문서의 정부 양식 줄을 세지 않고, 정부 양식 문서의 걸리지 않은 양식 요구 줄을 documentType GOVERNMENT_FORMS 로 낸다(BIZ-129). `POST .../proposal-planning/confirm` 의 409 사유도 같다
 - 두 도구의 설명과 워크플로우 proposal-design 지시문이 바뀐다. 입력과 응답 꼴은 그대로다. BE 배포 뒤 Aimbase 연결을 다시 맺는다
+
+### 섹션 기획의 근거 서류, 세금 조항 분류, 수행 방법 약속 (3차, 2026-11-23)
+
+- `get_section_plan_input` 응답에 `clientDocuments`(get_proposal_design_input 의 clientDocuments 와 같은 꼴: readingId, fileName, origin, category, fulfills, status, factCount, 읽음이면 facts 요약)를 더한다(BIZ-160)
+- `save_section_plans` 의 execution.readingIds 는 그 건의 읽은 고객 서류 readingId 면 된다. 저장하면 그 절의 근거 서류(source_reading_ids) 뒤에 없던 것만 순서대로 더한다. 읽은 서류가 아니거나 그 건의 서류가 아니면 그 절을 "execution.readingIds: 이 건의 읽은 고객 서류가 아닙니다: <readingId>" 로 거부한다. 기획서 글에 읽은 고객 서류의 파일 이름이 있는데 그 이름의 서류가 하나도 근거 서류나 execution.readingIds 에 없으면 "고객 서류 <fileName> 을 적었지만 readingId(<id>)가 execution.readingIds 에 없습니다" 로 거부한다. 증빙 줄의 evidence readingId 는 그 절의 근거 서류와 execution.readingIds 를 합친 것 가운데서 받는다
+- `get_document_pages` 는 그 절의 근거 서류와 그 건의 읽은 고객 서류를 받는다
+- `save_opportunity_analysis` 의 fulfillmentParty 설명에 "제출만으로 확인되는 조항처럼 채울 칸도 서명 칸도 없는 조항은 PLATFORM_GENERATED" 를 더한다(BIZ-159). 입력 꼴은 그대로다
+- 워크플로우 opportunity-analysis, proposal-section-plan, proposal-verify-fidelity 의 지시문이 바뀐다. 입력과 응답 꼴, 단계는 그대로다. BE 배포 뒤 Aimbase 연결을 다시 맺는다
