@@ -88,6 +88,7 @@ public class ProposalMcpTool {
                     "CR-169: clientDocuments(고객 서류 [{readingId, fileName, origin, category, fulfills, status, factCount, facts[{category, key, value}]}])를 보고 " +
                     "section 마다 쓸 근거 서류의 readingId 를 sourceReadingIds 로 정하세요. status=DONE 인 서류만 쓸 수 있습니다. " +
                     "CR-180: factorTree, complianceMatrix, priceItems 는 이 문서가 담을 평가 항목의 것만 옵니다. " +
+                    "CR-210: fulfillmentParty=SYSTEM_FORM 인 정부 양식 줄은 정부 양식 문서만 맡아 formRequirements 로 받고, 평가받는 문서의 complianceMatrix 에는 오지 않습니다. " +
                     "factorTree.factors 에 없는 평가 항목은 다른 문서가 담으므로 공고 본문에서 찾아 chapter 로 더하지 마세요. " +
                     "CR-189: company(회원 회사 칸 {companyName, businessRegistrationNumber, address, uei, cageCode, contactPerson, phone, email})를 줍니다. " +
                     "documentType=GOVERNMENT_FORMS 이면 formRequirements(정부 양식 요구 [{reqId, title, text, translation, clause, sourceRef, sourceFile, page}])마다 chapter 하나, section 하나로 짜세요. " +
@@ -112,7 +113,7 @@ public class ProposalMcpTool {
                     "공고가 박은 라벨·순서를 그대로 보존하세요(창작 금지). LOCKED section 이 하나라도 있으면 거부됩니다. " +
                     "CR-159: 공고에 컴플라이언스 매트릭스가 있으면 requirementRefs 는 그 reqId 만 받고, 없는 ID 가 하나라도 있으면 전체를 거부하며 그 ID 를 알려 줍니다. " +
                     "저장되면 unassignedReqIds(어느 section 에도 걸리지 않은 SHALL 이면서 PLATFORM_GENERATED 인 reqId)를 돌려줍니다. " +
-                    "CR-180: 매트릭스에 있어도 이 문서의 complianceMatrix 에 없는 reqId(다른 문서의 평가 항목 줄)가 있으면 전체를 거부합니다. " +
+                    "CR-180: 매트릭스에 있어도 이 문서의 complianceMatrix 에 없는 reqId(다른 문서의 평가 항목 줄, 정부 양식 문서가 맡는 정부 양식 줄)가 있으면 전체를 거부합니다. " +
                     "CR-169: sourceReadingIds 는 get_proposal_design_input 의 clientDocuments 가운데 status=DONE 인 readingId 만 받고, 아닌 id 가 있으면 전체를 거부하며 unknownReadingIds 로 알려 줍니다. " +
                     "저장되면 unusedReadingIds(어느 section 에도 걸리지 않은 읽음 서류)를 돌려줍니다. " +
                     "CR-172: unassignedReqIds 는 이 문서가 담당하는 매트릭스 줄 전부(level, fulfillmentParty 무관) 가운데 어느 section 에도 걸리지 않은 reqId 입니다. 모두 걸어 다시 저장하세요. " +
@@ -374,7 +375,7 @@ public class ProposalMcpTool {
             result.put("priceItems", null);
         }
         result.put("complianceMatrix", evaluated ? complianceService.designInputLines(opp.getId()).stream()
-                .filter(line -> composition.owns(documentType, (String) line.get("factorId")))
+                .filter(line -> composition.ownsLine(documentType, (String) line.get("factorId"), (String) line.get("fulfillmentParty")))
                 .toList() : List.of());
         result.put("clientDocuments", documentReadingService.designInputDocuments(bidRequest.getId()));
         result.put("company", company(bidRequest.getMember()));

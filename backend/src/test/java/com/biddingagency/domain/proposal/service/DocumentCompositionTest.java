@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * TC-DOC-292 ~ TC-DOC-296: 공고가 요구하는 문서 구성 (CR-180, BIZ-096)
  * TC-DOC-306 ~ TC-DOC-308: 정부 양식 요구가 있으면 구성 맨 끝에 정부 양식 문서 (CR-189, BIZ-102)
+ * TC-DOC-588 ~ TC-DOC-589: 정부 양식 줄은 정부 양식 문서만 맡는다 (CR-210, BIZ-096)
  */
 class DocumentCompositionTest {
 
@@ -130,5 +131,32 @@ class DocumentCompositionTest {
                 tree(null, factor("F1", null)), FALLBACK, formsRequired);
 
         assertThat(composition.documents()).containsExactly(COVER_LETTER, TECHNICAL_PROPOSAL, GOVERNMENT_FORMS);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-588 문서구성_정부양식줄_평가항목있든없든_정부양식문서가맡음")
+    void 정부양식줄_평가항목있든없든_정부양식문서가맡음() {
+        DocumentComposition composition = DocumentComposition.of(groundMaintenance(false), FALLBACK, true);
+
+        assertThat(List.of(
+                composition.ownerOfLine(null, "SYSTEM_FORM"),
+                composition.ownerOfLine("F3", "SYSTEM_FORM"),
+                composition.ownerOfLine(null, "PLATFORM_GENERATED"),
+                composition.ownerOfLine("F3", "PLATFORM_GENERATED")))
+                .containsExactly(GOVERNMENT_FORMS, GOVERNMENT_FORMS, TECHNICAL_PROPOSAL, PRICING_SUMMARY);
+        assertThat(List.of(
+                composition.ownsLine(TECHNICAL_PROPOSAL, null, "SYSTEM_FORM"),
+                composition.ownsLine(PRICING_SUMMARY, "F3", "SYSTEM_FORM"),
+                composition.ownsLine(GOVERNMENT_FORMS, null, "SYSTEM_FORM")))
+                .containsExactly(false, false, true);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-589 문서구성_정부양식문서없는구성_양식줄은평가항목대로")
+    void 정부양식문서없는구성_양식줄은평가항목대로() {
+        DocumentComposition composition = DocumentComposition.of(groundMaintenance(false), FALLBACK, false);
+
+        assertThat(List.of(composition.ownerOfLine(null, "SYSTEM_FORM"), composition.ownerOfLine("F3", "SYSTEM_FORM")))
+                .containsExactly(TECHNICAL_PROPOSAL, PRICING_SUMMARY);
     }
 }

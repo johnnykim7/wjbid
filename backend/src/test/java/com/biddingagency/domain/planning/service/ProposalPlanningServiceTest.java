@@ -57,6 +57,7 @@ import static org.mockito.Mockito.never;
 /**
  * TC-DOC-372, 373, 379, 381 ~ 388, 390 ~ 394, 403, 413, 414, 423:
  * 기획 회차, 목차 확정 관문, 다시 기획, 섹션 기획서 저장 (CR-172, BID-DOC-011, BIZ-125 ~ 130)
+ * TC-DOC-592: 정부 양식 문서의 걸리지 않은 양식 줄도 목차 확정을 막는다 (CR-210, BIZ-129)
  */
 @ExtendWith(MockitoExtension.class)
 class ProposalPlanningServiceTest {
@@ -318,6 +319,21 @@ class ProposalPlanningServiceTest {
         Overview overview = service.overview(bid.getId());
 
         assertThat(List.<Object>of(overview.confirmable(), overview.confirmBlockers())).containsExactly(true, List.of());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-592 목차확정_정부양식문서걸리지않은양식줄_막음")
+    void 목차확정_정부양식문서걸리지않은양식줄_막음() {
+        BidDocument forms = TestHelper.withId(BidDocument.builder().bidRequest(bid).documentType(DocumentType.GOVERNMENT_FORMS).build());
+        givenDocument(forms, List.of(TestHelper.withId(ProposalSection.builder().title("52.204-24").build())));
+        lenient().when(documentCompositionService.compose(bid.getOpportunity().getId())).thenReturn(DocumentComposition.of(
+                null, List.of(DocumentType.COVER_LETTER, DocumentType.TECHNICAL_PROPOSAL), true));
+        given(complianceService.unassignedReqIds(forms.getId())).willReturn(List.of("REQ-016"));
+        given(complianceService.unassignedReqIds(technical.getId())).willReturn(List.of());
+        confirmable();
+
+        assertThat(blockers()).extracting(ConfirmBlocker::reason, ConfirmBlocker::documentType, ConfirmBlocker::targets)
+                .containsExactly(tuple(BlockerReason.REQ_UNASSIGNED, DocumentType.GOVERNMENT_FORMS, List.of("REQ-016")));
     }
 
     // ─── 다시 기획 (BIZ-130) ────────────────────────────────────────────

@@ -423,11 +423,11 @@ public class ComplianceService {
         }
         DocumentComposition composition = documentCompositionService.compose(opportunityId);
         List<String> others = requirementRefs.stream()
-                .filter(ref -> !composition.owns(document.getDocumentType(), factorIdOf(known.get(ref))))
+                .filter(ref -> !ownsLine(composition, document.getDocumentType(), known.get(ref)))
                 .distinct().sorted().toList();
         if (!others.isEmpty()) {
             throw new IllegalArgumentException("이 문서(" + document.getDocumentType().name() + ")가 받지 않는 REQ ID: "
-                    + String.join(", ", others) + ". 다른 문서의 평가 항목 줄입니다. "
+                    + String.join(", ", others) + ". 다른 문서의 평가 항목 줄이거나 정부 양식 문서가 맡는 정부 양식 줄입니다. "
                     + "대응 REQ ID 는 get_proposal_design_input 의 complianceMatrix 에 있는 reqId 만 쓸 수 있습니다");
         }
     }
@@ -453,7 +453,7 @@ public class ComplianceService {
         }
         DocumentComposition composition = documentCompositionService.compose(opportunityId);
         return matrixLines(opportunityId).stream()
-                .filter(item -> composition.owns(document.getDocumentType(), factorIdOf(item)))
+                .filter(item -> ownsLine(composition, document.getDocumentType(), item))
                 .map(OpportunityRequirementItem::getReqId)
                 .filter(reqId -> !mapped.contains(reqId))
                 .toList();
@@ -564,7 +564,7 @@ public class ComplianceService {
         DocumentComposition composition = documentCompositionService.compose(bidRequest.getOpportunity().getId());
         List<OpportunityRequirementItem> targets = lines.stream()
                 .filter(ComplianceService::isCoverageTarget)
-                .filter(item -> composition.owns(document.getDocumentType(), factorIdOf(item)))
+                .filter(item -> ownsLine(composition, document.getDocumentType(), item))
                 .toList();
         List<CoverageResult.Missing> missing = targets.stream()
                 .filter(item -> !fulfilled.contains(item.getId()))
@@ -580,6 +580,10 @@ public class ComplianceService {
 
     private static String factorIdOf(OpportunityRequirementItem item) {
         return json(item, RequirementSyncService.KEY_FACTOR_ID);
+    }
+
+    private static boolean ownsLine(DocumentComposition composition, DocumentType documentType, OpportunityRequirementItem item) {
+        return composition.ownsLine(documentType, factorIdOf(item), json(item, RequirementSyncService.KEY_FULFILLMENT_PARTY));
     }
 
     private Map<String, OpportunityRequirementItem> matrixByReqId(UUID opportunityId) {

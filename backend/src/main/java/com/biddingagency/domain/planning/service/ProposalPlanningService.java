@@ -367,12 +367,15 @@ public class ProposalPlanningService {
                 blockers.add(new ConfirmBlocker(BlockerReason.DOCUMENT_EMPTY, type, List.of()));
                 continue;
             }
+            // BIZ-129: 정부 양식 줄은 정부 양식 문서만 맡으므로 그 문서의 걸리지 않은 양식 줄도 확정을 막는다
+            if (type.isEvaluated() || type == DocumentType.GOVERNMENT_FORMS) {
+                List<String> unassigned = complianceService.unassignedReqIds(document.get().getId());
+                if (!unassigned.isEmpty()) {
+                    blockers.add(new ConfirmBlocker(BlockerReason.REQ_UNASSIGNED, type, unassigned));
+                }
+            }
             if (!type.isEvaluated()) {
                 continue;
-            }
-            List<String> unassigned = complianceService.unassignedReqIds(document.get().getId());
-            if (!unassigned.isEmpty()) {
-                blockers.add(new ConfirmBlocker(BlockerReason.REQ_UNASSIGNED, type, unassigned));
             }
             List<String> noOutline = sections.stream().filter(s -> !s.hasOutline()).map(ProposalPlanningService::label).toList();
             if (!noOutline.isEmpty()) {

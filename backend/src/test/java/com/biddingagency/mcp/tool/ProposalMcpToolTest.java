@@ -68,6 +68,7 @@ import static org.mockito.Mockito.never;
  * TC-DOC-288, 289, TC-COMP-028, 029: 평가받지 않는 문서는 평가 항목과 대응 REQ ID 를 받지 않는다 (CR-178, BIZ-095)
  * TC-DOC-298 ~ 301, TC-COMP-032, 033: 문서마다 자기 평가 항목과 그 항목의 줄만 받는다 (CR-180, BIZ-096)
  * TC-DOC-554, 557, 558, 581: 목차 저장의 문서 서식과 설계 입력의 공고 사실 (CR-173 4회차, BIZ-152)
+ * TC-DOC-590, 591: 정부 양식 줄은 평가받는 문서가 받지도 걸지도 않는다 (CR-210, BIZ-096, BIZ-102)
  */
 @ExtendWith(MockitoExtension.class)
 class ProposalMcpToolTest {
@@ -425,16 +426,40 @@ class ProposalMcpToolTest {
 
     /** F1 줄 10, F2 줄 3, 평가 항목 없는 줄 2 */
     private void givenComposedNotice(String factorTreeJson) {
+        givenComposedNotice(f.notice(factorTreeJson));
+    }
+
+    private void givenComposedNotice(Notice notice, OpportunityRequirementItem... extraLines) {
         List<OpportunityRequirementItem> lines = new ArrayList<>();
         for (int i = 1; i <= 15; i++) {
             lines.add(f.shallPlatformOf(String.format("REQ-%03d", i), i <= 10 ? "F1" : i <= 13 ? "F2" : null));
         }
+        lines.addAll(List.of(extraLines));
         lenient().when(requirementRepository.findByOpportunityIdAndReqIdIsNotNullOrderBySortOrderAsc(f.opportunityId()))
                 .thenReturn(lines);
         lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
         lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
-                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(f.notice(factorTreeJson)));
+                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(notice));
     }
+
+    /** 기본 15줄에 정부 양식 줄 REQ-016(평가 항목 없음), REQ-017(F1)을 더한 공고. 공고 매트릭스에도 양식 줄이 있어 구성에 정부 양식 문서가 든다 */
+    private void givenFormsNotice() {
+        Notice notice = Notice.builder().opportunity(f.opportunity).generationStatus(NoticeGenerationStatus.COMPLETED)
+                .factorTreeJsonRaw(ComplianceFixture.COMPOSED_TREE).priceItemsJsonRaw("{\"items\":[{\"clin\":\"0001\"}]}")
+                .complianceMatrixJsonRaw("{\"lines\":[{\"reqId\":\"REQ-016\",\"fulfillmentParty\":\"SYSTEM_FORM\"}]}")
+                .build();
+        givenComposedNotice(notice, formLine("REQ-016", null), formLine("REQ-017", "F1"));
+    }
+
+    private OpportunityRequirementItem formLine(String reqId, String factorId) {
+        OpportunityRequirementItem item = f.line(reqId, RequirementLevel.SHALL, FulfillmentParty.SYSTEM_FORM,
+                "The offeror shall complete 52.204-24 for " + reqId + ".");
+        item.getRequirementJson().put(RequirementSyncService.KEY_FACTOR_ID, factorId);
+        return item;
+    }
+
+    private static final List<String> TECHNICAL_OWN = List.of("REQ-001", "REQ-002", "REQ-003", "REQ-004", "REQ-005",
+            "REQ-006", "REQ-007", "REQ-008", "REQ-009", "REQ-010", "REQ-014", "REQ-015");
 
     private JsonNode composedInput(BidDocument document) throws Exception {
         return objectMapper.readTree(tool.getProposalDesignInput(Map.of("documentId", document.getId().toString())));
@@ -524,7 +549,35 @@ class ProposalMcpToolTest {
 
         assertThat(result.get("unassignedReqIds").size()).isZero();
     }
-    private static final String FACTS = "[{\"key\":\"Location\",\"value\":\"Camp Casey\"},"
+
+    @Test
+    @DisplayName("TC-DOC-590 평가받는문서설계입력_양식줄뺌")
+    void 평가받는문서설계입력_양식줄뺌() throws Exception {
+        givenFormsNotice();
+
+        JsonNode input = composedInput(f.document);
+
+        assertThat(texts(input.get("complianceMatrix"), "reqId")).isEqualTo(TECHNICAL_OWN);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-591 평가받는문서_양식줄걸면거부_걸리지않은줄에안셈")
+    void 평가받는문서_양식줄걸면거부_걸리지않은줄에안셈() throws Exception {
+        givenFormsNotice();
+        Map<String, Object> withForm = structureArgs(List.of("REQ-001", "REQ-016"));
+
+        assertThatThrownBy(() -> tool.saveProposalStructure(withForm))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("이 문서(TECHNICAL_PROPOSAL)가 받지 않는 REQ ID: REQ-016.");
+        then(proposalService).should(never()).saveStructure(any(), any());
+
+        givenSavedStructure(f.section("Quality", TECHNICAL_OWN));
+        JsonNode result = objectMapper.readTree(tool.saveProposalStructure(structureArgs(TECHNICAL_OWN)));
+
+        assertThat(result.get("unassignedReqIds").size()).isZero();
+    }
+
+    private static final String FACTS ="[{\"key\":\"Location\",\"value\":\"Camp Casey\"},"
             + "{\"key\":\"Area\",\"value\":\"843.50 Acre\"},{\"key\":\"Period\",\"value\":\"Base + 4 Option Years\"}]";
 
     private void givenGroundsNotice(String factorTreeJson) {

@@ -82,13 +82,28 @@ public record DocumentComposition(List<DocumentType> documents, DocumentType pri
                 .toList();
     }
 
-    /** 매트릭스 줄의 factorId(평가 항목이나 하위 항목 ID)가 담기는 문서 종류 */
+    /** 평가 항목이나 하위 항목 ID 가 담기는 문서 종류 */
     public DocumentType ownerOf(String factorId) {
         return factorId == null ? primary : factorOwners.getOrDefault(factorId.trim(), primary);
     }
 
     public boolean owns(DocumentType documentType, String factorId) {
         return documentType != null && documentType == ownerOf(factorId);
+    }
+
+    /**
+     * 매트릭스 줄 하나를 맡는 문서 종류. 정부 양식 줄을 평가 항목대로 나누면 정부 양식 문서와 평가받는 문서가 같은 줄을 함께 맡게 되어,
+     * 답할 절이 없는 평가받는 문서의 목차 확정이 막힌다(BIZ-096, BIZ-102)
+     */
+    public DocumentType ownerOfLine(String factorId, String fulfillmentParty) {
+        if (isSystemForm(fulfillmentParty) && documents.contains(DocumentType.GOVERNMENT_FORMS)) {
+            return DocumentType.GOVERNMENT_FORMS;
+        }
+        return ownerOf(factorId);
+    }
+
+    public boolean ownsLine(DocumentType documentType, String factorId, String fulfillmentParty) {
+        return documentType != null && documentType == ownerOfLine(factorId, fulfillmentParty);
     }
 
     /** 가격 항목을 받는 문서. 가격 요약이 구성에 없으면 첫 평가받는 문서 */
@@ -124,7 +139,11 @@ public record DocumentComposition(List<DocumentType> documents, DocumentType pri
 
     private static boolean isSystemForm(Map<String, Object> item) {
         Object party = item.get(KEY_FULFILLMENT_PARTY);
-        return party != null && FulfillmentParty.fromAnalysis(party.toString()) == FulfillmentParty.SYSTEM_FORM;
+        return party != null && isSystemForm(party.toString());
+    }
+
+    private static boolean isSystemForm(String party) {
+        return party != null && FulfillmentParty.fromAnalysis(party) == FulfillmentParty.SYSTEM_FORM;
     }
 
     private static void putOwner(Map<String, DocumentType> owners, Object id, DocumentType owner) {
