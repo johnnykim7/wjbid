@@ -7,9 +7,13 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -151,6 +155,15 @@ public class ProposalSection extends BaseEntity {
         guardNotLocked();
         this.planJson = plan;
         this.plannedAt = now;
+    }
+
+    /** BIZ-160: 섹션 기획서가 재료의 근거로 건 읽은 고객 서류를 절 작성과 절 검증이 받도록 근거 서류 뒤에 더한다 */
+    public void addSourceReadings(Collection<String> readingIds) {
+        guardNotLocked();
+        Set<String> merged = new LinkedHashSet<>(sourceReadingIds == null ? List.of() : sourceReadingIds);
+        if (merged.addAll(readingIds)) {
+            this.sourceReadingIds = new ArrayList<>(merged);
+        }
     }
 
     public boolean hasPlan() {

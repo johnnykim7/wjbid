@@ -54,7 +54,8 @@ public class ProposalPlanningMcpTool {
                     "targets(sectionIds 의 절마다 requirements(get_section_context 와 같은 꼴, 줄마다 answerFormDefault)와 sourceDocuments(근거 고객 서류, " +
                     "서류마다 attachable(PDF 나 그림이라 쪽으로 붙일 수 있음)과 totalPages(쪽수))), " +
                     "winStrategy(승인된 수주 전략), priorPlans(같은 문서에서 앞서 저장한 섹션 기획서의 sectionStrategy 와 topic, 겹치지 않게 쓰세요), " +
-                    "instruction(다시 기획 지시, 없으면 null), company(회원 회사 칸), noticeSummary(공고문 요약)를 줍니다. " +
+                    "instruction(다시 기획 지시, 없으면 null), company(회원 회사 칸), noticeSummary(공고문 요약), " +
+                    "clientDocuments(이 건의 고객 서류 전부, get_proposal_design_input 의 clientDocuments 와 같은 꼴. 절의 근거 서류에 없는 서류를 재료로 쓰면 그 readingId 를 execution.readingIds 에 적습니다)를 줍니다. " +
                     "sectionIds 에 이 문서의 절이 아닌 id 가 있으면 거부합니다.",
             "inputSchema", Map.of(
                 "type", "object",
@@ -71,9 +72,11 @@ public class ProposalPlanningMcpTool {
                     "검사: checklist 의 reqId 가 그 절의 대응 REQ ID 와 빠짐도 더함도 없이 같다. answerForm 은 NARRATIVE, EVIDENCE, FORM, PRICE, NOT_ANSWERED 가운데 하나이고 " +
                     "answerFormDefault 와 다르면 reason 이 있으며, NOT_ANSWERED 면 reason 과 sourceRef(공고 원문 근거)가 있다. topic.sentence 가 있다. " +
                     "graphic.type 은 AS_IS_TO_BE, VERSUS, PROCESS, TIMELINE, STRUCTURE, PARALLEL, NONE 가운데 하나이고 NONE 이 아니면 title 과 caption(Action Caption)이 있다. " +
-                    "mockup 은 1쪽 이상이고 outline.pages 이하다. execution.readingIds 는 그 절의 sourceDocuments 의 readingId 만 쓴다. " +
+                    "mockup 은 1쪽 이상이고 outline.pages 이하다. execution.readingIds 는 clientDocuments 가운데 status DONE 인 readingId 다. " +
+                    "기획서 글에 고객 서류의 파일 이름을 적으면 그 서류의 readingId 가 sourceDocuments 나 execution.readingIds 에 있다. " +
+                    "저장하면 execution.readingIds 가운데 sourceDocuments 에 없던 서류가 그 절의 근거 서류에 더해져 절 작성과 절 검증이 받는다(CR-210 3차). " +
                     "CR-173 2회차: answerForm 이 EVIDENCE 인 줄은 evidence([{readingId, pageFrom, pageTo}], 붙일 근거 서류와 쪽 범위)가 있어야 하고 다른 줄은 두지 않는다. " +
-                    "붙일 서류가 없으면 evidence 는 빈 배열이고 reason 이 있다. readingId 는 그 절의 sourceDocuments 가운데 attachable 인 것이고 쪽 범위는 1 이상, totalPages 이하다. " +
+                    "붙일 서류가 없으면 evidence 는 빈 배열이고 reason 이 있다. readingId 는 그 절의 sourceDocuments 나 execution.readingIds 의 서류 가운데 attachable 인 것이고 쪽 범위는 1 이상, totalPages 이하다. " +
                     "원문이 요구한 서류와 다른 서류로 답하면 equivalenceReason 에 그 이유를 적는다. " +
                     "입찰 건의 지금 기획 회차가 기획 중이 아니면 전부 거부합니다. " +
                     "응답은 saved(저장한 sectionId), rejected([{sectionId, reasons}], 사유대로 고쳐 다시 저장하세요), remaining(이 문서에서 아직 섹션 기획서가 없는 sectionId)입니다.",
@@ -94,14 +97,14 @@ public class ProposalPlanningMcpTool {
         Map.of(
             "name", "get_document_pages",
             "description", "절의 근거 고객 서류 하나의 쪽 글을 읽습니다 (CR-173 2회차). 증빙 줄에 붙일 쪽 범위를 정할 때 씁니다. " +
-                    "readingId 는 그 절의 sourceDocuments 의 readingId 이고 PDF 나 그림 서류만 읽습니다. 한 번에 20쪽까지 읽습니다. " +
+                    "readingId 는 그 절의 sourceDocuments 나 clientDocuments 가운데 status DONE 인 readingId 이고 PDF 나 그림 서류만 읽습니다. 한 번에 20쪽까지 읽습니다. " +
                     "응답은 fileName, totalPages, pages[{page, text(그 쪽의 글, 스캔 쪽은 빈 글), facts(서류 읽기가 그 쪽에서 뽑은 사실)}]이고, " +
                     "읽지 못하면 error 만 줍니다. 읽기만 합니다.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
                     "sectionId", Map.of("type", "string", "description", "ProposalSection UUID"),
-                    "readingId", Map.of("type", "string", "description", "그 절의 근거 서류 readingId"),
+                    "readingId", Map.of("type", "string", "description", "그 절의 근거 서류나 이 건의 읽은 고객 서류 readingId"),
                     "pageFrom", Map.of("type", "integer", "description", "읽을 첫 쪽(1부터)"),
                     "pageTo", Map.of("type", "integer", "description", "읽을 끝 쪽")
                 ),
@@ -186,6 +189,7 @@ public class ProposalPlanningMcpTool {
         result.put("instruction", planningService.currentInstruction(bidRequest.getId()));
         result.put("company", ProposalMcpTool.company(bidRequest.getMember()));
         result.put("noticeSummary", notice != null && notice.getSummaryJson() != null ? notice.getSummaryJson() : Map.of());
+        result.put("clientDocuments", documentReadingService.designInputDocuments(bidRequest.getId()));
         return toJson(result);
     }
 
@@ -206,8 +210,11 @@ public class ProposalPlanningMcpTool {
         ProposalSection section = proposalService.getSection(sectionId);
         BidDocument document = bidDocumentService.findById(proposalService.getChapter(section.getChapterId()).getDocumentId());
         String readingId = args.get("readingId") == null ? null : args.get("readingId").toString().trim();
-        DocumentPagesService.Pages read = documentPagesService.pages(document.getBidRequest().getId(),
-                section.getSourceReadingIds(), readingId, args.get("pageFrom"), args.get("pageTo"));
+        UUID bidRequestId = document.getBidRequest().getId();
+        Set<String> readable = new LinkedHashSet<>(section.getSourceReadingIds() == null ? List.of() : section.getSourceReadingIds());
+        readable.addAll(documentReadingService.doneReadingNames(bidRequestId).keySet());
+        DocumentPagesService.Pages read = documentPagesService.pages(bidRequestId,
+                List.copyOf(readable), readingId, args.get("pageFrom"), args.get("pageTo"));
         log.info("MCP get_document_pages: sectionId={}, reading={}, pages={}~{}, error={}", sectionId, readingId,
                 args.get("pageFrom"), args.get("pageTo"), read.error());
         Map<String, Object> result = new LinkedHashMap<>();

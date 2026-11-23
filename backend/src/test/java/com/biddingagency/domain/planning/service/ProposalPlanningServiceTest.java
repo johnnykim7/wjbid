@@ -1,6 +1,7 @@
 package com.biddingagency.domain.planning.service;
 
 import com.biddingagency.domain.reading.service.DocumentPagesService;
+import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.TestHelper;
 import com.biddingagency.domain.analysis.service.BidAnalysisService;
 import com.biddingagency.domain.bid.entity.BidRequest;
@@ -58,6 +59,7 @@ import static org.mockito.Mockito.never;
  * TC-DOC-372, 373, 379, 381 ~ 388, 390 ~ 394, 403, 413, 414, 423:
  * 기획 회차, 목차 확정 관문, 다시 기획, 섹션 기획서 저장 (CR-172, BID-DOC-011, BIZ-125 ~ 130)
  * TC-DOC-592: 정부 양식 문서의 걸리지 않은 양식 줄도 목차 확정을 막는다 (CR-210, BIZ-129)
+ * TC-DOC-593, 594: 섹션 기획서의 execution.readingIds 를 절의 근거 서류에 더한다 (CR-210 3차, BIZ-160)
  */
 @ExtendWith(MockitoExtension.class)
 class ProposalPlanningServiceTest {
@@ -74,6 +76,7 @@ class ProposalPlanningServiceTest {
     @Mock private BidAnalysisService analysisService;
     @Mock private AIWorkflowService aiWorkflowService;
     @Mock private DocumentPagesService documentPagesService;
+    @Mock private DocumentReadingService documentReadingService;
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-11T00:00:00Z"), SEOUL);
     private final LocalDateTime now = LocalDateTime.now(clock);
@@ -91,7 +94,7 @@ class ProposalPlanningServiceTest {
     void setUp() {
         service = new ProposalPlanningService(planningRepository, bidRequestRepository, bidDocumentService, proposalService,
                 complianceService, documentCompositionService, winStrategyService, analysisService, aiWorkflowService,
-                documentPagesService, clock);
+                documentPagesService, documentReadingService, clock);
         lenient().when(documentPagesService.pageInfo(any(), any())).thenReturn(SectionPlanValidatorTest.FILES);
         Opportunity opp = TestHelper.withId(Opportunity.builder().build());
         bid = TestHelper.withId(BidRequest.builder().opportunity(opp).state(BidRequestState.GENERATING)
@@ -389,8 +392,12 @@ class ProposalPlanningServiceTest {
     // ─── 섹션 기획서 저장 (BIZ-128) ─────────────────────────────────────
 
     private ProposalSection plannable(String label) {
+        return plannable(label, SectionPlanValidatorTest.READINGS);
+    }
+
+    private ProposalSection plannable(String label, List<String> sourceReadingIds) {
         ProposalSection s = TestHelper.withId(ProposalSection.builder().subfactorLabel(label).title("Quality " + label)
-                .requirementRefs(SectionPlanValidatorTest.REFS).sourceReadingIds(SectionPlanValidatorTest.READINGS)
+                .requirementRefs(SectionPlanValidatorTest.REFS).sourceReadingIds(sourceReadingIds)
                 .outlineJson(outline()).build());
         technicalSections.add(s);
         List<Map<String, Object>> requirements = new ArrayList<>();
@@ -431,6 +438,41 @@ class ProposalPlanningServiceTest {
 
         assertThat(((Map<String, Object>) ((List<?>) s.getPlanJson().get("checklist")).get(2)).get("evidence"))
                 .isEqualTo(List.of(Map.of("readingId", "R-1", "fileName", "registration.pdf", "pageFrom", 2, "pageTo", 3)));
+    }
+
+    @Test
+    @DisplayName("IT-10-149 1 TC-DOC-593 섹션기획_다른읽은서류_저장하고절근거서류에더함")
+    void 섹션기획_다른읽은서류_저장하고절근거서류에더함() {
+        round(PlanningStatus.RUNNING);
+        ProposalSection s = plannable("1.1", List.of());
+        given(documentReadingService.doneReadingNames(bid.getId())).willReturn(SectionPlanValidatorTest.DONE);
+
+        Map<String, Object> result = service.saveSectionPlans(technical.getId(), List.of(entry(s, SectionPlanValidatorTest.fullPlan())));
+
+        assertThat(List.<Object>of(result.get("saved"), s.getSourceReadingIds()))
+                .containsExactly(List.of(s.getId().toString()), List.of("R-1"));
+    }
+
+    @Test
+    @DisplayName("IT-10-149 2 TC-DOC-594 섹션기획_읽지않은서류다른건서류_거부")
+    @SuppressWarnings("unchecked")
+    void 섹션기획_읽지않은서류다른건서류_거부() {
+        round(PlanningStatus.RUNNING);
+        ProposalSection reading = plannable("1.1", List.of());
+        ProposalSection other = plannable("1.2", List.of());
+        given(documentReadingService.doneReadingNames(bid.getId())).willReturn(SectionPlanValidatorTest.DONE);
+        Map<String, Object> readingPlan = SectionPlanValidatorTest.fullPlan();
+        ((Map<String, Object>) readingPlan.get("execution")).put("readingIds", List.of("R-1", "R-READING"));
+        Map<String, Object> otherPlan = SectionPlanValidatorTest.fullPlan();
+        ((Map<String, Object>) otherPlan.get("execution")).put("readingIds", List.of("R-1", "X-OTHER-BID"));
+
+        Map<String, Object> result = service.saveSectionPlans(technical.getId(),
+                List.of(entry(reading, readingPlan), entry(other, otherPlan)));
+
+        assertThat(List.<Object>of(((List<Map<String, Object>>) result.get("rejected")).stream().map(r -> r.get("reasons")).toList(),
+                reading.getSourceReadingIds(), other.getSourceReadingIds(), reading.hasPlan()))
+                .containsExactly(List.of(List.of("execution.readingIds: 이 건의 읽은 고객 서류가 아닙니다: R-READING"),
+                        List.of("execution.readingIds: 이 건의 읽은 고객 서류가 아닙니다: X-OTHER-BID")), List.of(), List.of(), false);
     }
 
     @Test

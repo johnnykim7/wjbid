@@ -34,7 +34,8 @@ public class OpportunityAnalysisMcpTool {
     static final String SYSTEM_FORM_RULE =
             "시스템양식, 입찰자가 채우거나 서명해 제안서와 함께 내는 정부 양식만(SF1449·SF30·52.212-3·52.204-24·52.204-26 등). " +
             "계약 뒤 수행 중에 내는 자료(CDRL 자료 목록, 보고서, 계획서, 계약 뒤 기한이 붙은 제출물)는 PLATFORM_GENERATED, " +
-            "정부가 작성해 공고에 붙인 양식이나 목록(DD Form 1423 자체, 임금 결정)을 따르라는 요구도 PLATFORM_GENERATED";
+            "정부가 작성해 공고에 붙인 양식이나 목록(DD Form 1423 자체, 임금 결정)을 따르라는 요구도 PLATFORM_GENERATED, " +
+            "제출만으로 확인되는 조항(By submission of its offer ... certifies)처럼 채울 칸도 서명 칸도 없는 조항도 PLATFORM_GENERATED";
 
     // ─── 도구 정의 ────────────────────────────────────────────────────────
 

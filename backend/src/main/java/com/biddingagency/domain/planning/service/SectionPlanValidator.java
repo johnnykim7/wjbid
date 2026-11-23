@@ -8,6 +8,7 @@ import java.util.*;
 
 /**
  * 섹션 기획서 저장 검사 (CR-172, BIZ-127, BIZ-128). 증빙 줄의 붙일 서류와 쪽도 본다 (CR-173 2회차, BIZ-136).
+ * execution.readingIds 는 그 건의 읽은 고객 서류면 되고 저장하면 절의 근거 서류에 더해진다 (CR-210 3차, BIZ-160).
  * 어긋난 곳마다 경로(예: checklist[1].reason)와 사유를 돌려준다. 비어 있으면 저장할 수 있다.
  * 기획 중인 지금 회차의 문서인지는 서비스가 본다.
  */
@@ -21,27 +22,52 @@ public final class SectionPlanValidator {
      * @param requirementRefs   그 절의 대응 REQ ID
      * @param defaults          대응 REQ ID 별 답의 형태 기본값. 매트릭스에 없는 번호는 들지 않는다
      * @param sourceReadingIds  그 절의 근거 서류 readingId
+     * @param doneReadings      그 건의 읽음인 고객 서류 readingId 와 파일 이름
      * @param pages             목차 전략표의 배분 페이지. 목차 전략표가 없으면 null
      * @param files             증빙 줄이 가리킨 근거 서류의 붙일 수 있는지와 쪽수
      */
     public static List<String> validate(Map<String, Object> plan, List<String> requirementRefs,
                                         Map<String, AnswerForm> defaults, List<String> sourceReadingIds,
-                                        Integer pages, Map<String, PageInfo> files) {
+                                        Map<String, String> doneReadings, Integer pages, Map<String, PageInfo> files) {
         List<String> reasons = new ArrayList<>();
         if (plan == null || plan.isEmpty()) {
             reasons.add("plan: 섹션 기획서가 비어 있습니다");
             return reasons;
         }
-        checklist(plan.get("checklist"), requirementRefs, defaults, sourceReadingIds, files, reasons);
+        Map<String, String> done = doneReadings == null ? Map.of() : doneReadings;
+        Set<String> sources = new LinkedHashSet<>(sourceReadingIds == null ? List.of() : sourceReadingIds);
+        List<String> outside = new ArrayList<>();
+        Set<String> usable = new LinkedHashSet<>(sources);
+        for (String id : executionReadingIds(plan)) {
+            if (sources.contains(id) || done.containsKey(id)) {
+                usable.add(id);
+            } else if (!outside.contains(id)) {
+                outside.add(id);
+            }
+        }
+        checklist(plan.get("checklist"), requirementRefs, defaults, usable, files, reasons);
         topic(plan.get("topic"), reasons);
         graphic(plan.get("graphic"), reasons);
         mockup(plan.get("mockup"), pages, reasons);
-        readings(plan.get("execution"), sourceReadingIds, reasons);
+        if (!outside.isEmpty()) {
+            reasons.add("execution.readingIds: 이 건의 읽은 고객 서류가 아닙니다: " + String.join(", ", outside));
+        }
+        citedFiles(plan, usable, done, reasons);
         return reasons;
     }
 
+    /** 섹션 기획서의 execution.readingIds. 저장하면 이 가운데 절의 근거 서류에 없던 것을 더한다 */
+    public static List<String> executionReadingIds(Map<String, Object> plan) {
+        Object ids = map(map(plan).get("execution")).get("readingIds");
+        if (!(ids instanceof List<?> list)) {
+            return List.of();
+        }
+        return list.stream().filter(Objects::nonNull).map(Object::toString).map(String::trim)
+                .filter(id -> !id.isEmpty()).distinct().toList();
+    }
+
     private static void checklist(Object raw, List<String> requirementRefs, Map<String, AnswerForm> defaults,
-                                  List<String> sourceReadingIds, Map<String, PageInfo> files, List<String> reasons) {
+                                  Set<String> usable, Map<String, PageInfo> files, List<String> reasons) {
         List<Map<String, Object>> rows = maps(raw);
         Set<String> expected = new LinkedHashSet<>(requirementRefs == null ? List.of() : requirementRefs);
         Set<String> seen = new LinkedHashSet<>();
@@ -63,7 +89,7 @@ public final class SectionPlanValidator {
             }
             AnswerForm form = answerForm(row, p, defaults.get(reqId), reasons);
             if (form != null) {
-                evidence(row, p, form, sourceReadingIds, files, reasons);
+                evidence(row, p, form, usable, files, reasons);
             }
         }
         List<String> missing = expected.stream().filter(id -> !seen.contains(id)).toList();
@@ -95,7 +121,7 @@ public final class SectionPlanValidator {
     }
 
     /** BIZ-136: 증빙 줄은 붙일 근거 서류와 쪽 범위를 두고, 붙일 서류가 없으면 빈 배열과 reason 을 둔다 */
-    private static void evidence(Map<String, Object> row, String p, AnswerForm form, List<String> sourceReadingIds,
+    private static void evidence(Map<String, Object> row, String p, AnswerForm form, Set<String> usable,
                                  Map<String, PageInfo> files, List<String> reasons) {
         Object raw = row.get("evidence");
         if (form != AnswerForm.EVIDENCE) {
@@ -115,14 +141,14 @@ public final class SectionPlanValidator {
             }
             return;
         }
-        Set<String> allowed = new HashSet<>(sourceReadingIds == null ? List.of() : sourceReadingIds);
         Map<String, PageInfo> known = files == null ? Map.of() : files;
         for (int j = 0; j < items.size(); j++) {
             Map<String, Object> item = map(items.get(j));
             String q = p + ".evidence[" + j + "]";
             String readingId = text(item.get("readingId"));
-            if (readingId == null || !allowed.contains(readingId)) {
-                reasons.add(q + ".readingId: 이 절의 근거 서류가 아닙니다: " + readingId);
+            if (readingId == null || !usable.contains(readingId)) {
+                reasons.add(q + ".readingId: 이 절의 근거 서류가 아닙니다: " + readingId
+                        + ". 이 건의 읽은 고객 서류면 execution.readingIds 에도 적으세요");
                 continue;
             }
             PageInfo file = known.get(readingId);
@@ -191,16 +217,56 @@ public final class SectionPlanValidator {
         }
     }
 
-    private static void readings(Object raw, List<String> sourceReadingIds, List<String> reasons) {
-        Object ids = map(raw).get("readingIds");
-        if (!(ids instanceof List<?> list)) {
+    /**
+     * BIZ-160: 기획서 글에 읽은 고객 서류의 파일 이름이 있으면 그 이름의 서류 하나는 근거 서류나 execution.readingIds 에 있어야 한다.
+     * 글로만 옮기면 절 작성과 절 검증이 그 서류를 받지 못해 회사 사실의 근거가 없어진다
+     */
+    private static void citedFiles(Map<String, Object> plan, Set<String> usable, Map<String, String> done,
+                                   List<String> reasons) {
+        if (done.isEmpty()) {
             return;
         }
-        Set<String> allowed = new HashSet<>(sourceReadingIds == null ? List.of() : sourceReadingIds);
-        List<String> outside = list.stream().filter(Objects::nonNull).map(Object::toString)
-                .filter(id -> !allowed.contains(id)).distinct().toList();
-        if (!outside.isEmpty()) {
-            reasons.add("execution.readingIds: 이 절의 근거 서류가 아닙니다: " + String.join(", ", outside));
+        Map<String, List<String>> idsByName = new LinkedHashMap<>();
+        done.forEach((id, name) -> {
+            if (name != null && !name.isBlank()) {
+                idsByName.computeIfAbsent(name, k -> new ArrayList<>()).add(id);
+            }
+        });
+        List<String> texts = new ArrayList<>();
+        strings(plan, texts);
+        idsByName.forEach((name, ids) -> {
+            if (ids.stream().noneMatch(usable::contains) && texts.stream().anyMatch(t -> mentions(t, name))) {
+                reasons.add("고객 서류 " + name + " 을 적었지만 readingId(" + String.join(", ", ids)
+                        + ")가 execution.readingIds 에 없습니다");
+            }
+        });
+    }
+
+    /** 파일 이름이 다른 이름 속 일부가 아니라 따로 적혔는지. 이름 뒤의 문장 끝 마침표는 경계로 본다 */
+    static boolean mentions(String text, String name) {
+        for (int i = text.indexOf(name); i >= 0; i = text.indexOf(name, i + 1)) {
+            int end = i + name.length();
+            boolean left = i == 0 || !(nameChar(text.charAt(i - 1)) || text.charAt(i - 1) == '.');
+            boolean right = end == text.length() || !nameChar(text.charAt(end))
+                    && !(text.charAt(end) == '.' && end + 1 < text.length() && nameChar(text.charAt(end + 1)));
+            if (left && right) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean nameChar(char c) {
+        return c < 128 && (Character.isLetterOrDigit(c) || c == '_' || c == '-');
+    }
+
+    private static void strings(Object raw, List<String> out) {
+        if (raw instanceof String s) {
+            out.add(s);
+        } else if (raw instanceof Map<?, ?> m) {
+            m.values().forEach(v -> strings(v, out));
+        } else if (raw instanceof Collection<?> c) {
+            c.forEach(v -> strings(v, out));
         }
     }
 

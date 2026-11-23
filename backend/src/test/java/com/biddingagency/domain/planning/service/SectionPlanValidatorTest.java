@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * TC-DOC-403 ~ 412, 415, 416: 섹션 기획서 저장 검사와 답의 형태 기본값 (CR-172, BIZ-127, BIZ-128)
  * TC-DOC-464 ~ 470: 증빙 줄의 붙일 서류와 쪽 (CR-173 2회차, BIZ-136)
+ * TC-DOC-595, 596: 기획서 글이 적은 고객 서류는 execution.readingIds 에 있어야 한다 (CR-210 3차, BIZ-160)
  */
 class SectionPlanValidatorTest {
 
@@ -27,6 +28,16 @@ class SectionPlanValidatorTest {
     static final Map<String, PageInfo> FILES = Map.of(
             "R-1", new PageInfo("R-1", UUID.randomUUID(), "registration.pdf", true, 3, null),
             "R-2", new PageInfo("R-2", UUID.randomUUID(), "plan.docx", false, null, null));
+    /** 그 건의 읽음인 고객 서류. R-9 는 근거 서류가 아닌 읽은 서류 */
+    static final Map<String, String> DONE = orderedMap("R-1", "registration.pdf", "R-2", "plan.docx", "R-9", "holding.pdf");
+
+    static Map<String, String> orderedMap(String... pairs) {
+        Map<String, String> m = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            m.put(pairs[i], pairs[i + 1]);
+        }
+        return m;
+    }
 
     /** 7요소를 모두 채운 기획서. 대응 REQ ID 는 REFS, 답의 형태는 기본값 그대로 */
     static Map<String, Object> fullPlan() {
@@ -65,7 +76,16 @@ class SectionPlanValidatorTest {
     }
 
     private static List<String> validate(Map<String, Object> plan) {
-        return SectionPlanValidator.validate(plan, REFS, DEFAULTS, READINGS, 2, FILES);
+        return validate(plan, DONE);
+    }
+
+    private static List<String> validate(Map<String, Object> plan, Map<String, String> done) {
+        return SectionPlanValidator.validate(plan, REFS, DEFAULTS, READINGS, done, 2, FILES);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> execution(Map<String, Object> plan) {
+        return (Map<String, Object>) plan.get("execution");
     }
 
     @SuppressWarnings("unchecked")
@@ -168,12 +188,12 @@ class SectionPlanValidatorTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-412 기획서저장_다른절근거서류_거부")
+    @DisplayName("TC-DOC-412 기획서저장_읽은고객서류아님_거부")
     void 다른절근거서류_거부() {
         Map<String, Object> plan = fullPlan();
         ((Map<String, Object>) plan.get("execution")).put("readingIds", List.of("R-1", "R-OTHER"));
 
-        assertThat(validate(plan)).containsExactly("execution.readingIds: 이 절의 근거 서류가 아닙니다: R-OTHER");
+        assertThat(validate(plan)).containsExactly("execution.readingIds: 이 건의 읽은 고객 서류가 아닙니다: R-OTHER");
     }
 
     @Test
@@ -225,7 +245,8 @@ class SectionPlanValidatorTest {
         Map<String, Object> plan = fullPlan();
         checklist(plan).get(2).put("evidence", List.of(evidence("R-OTHER", 1, 1)));
 
-        assertThat(validate(plan)).containsExactly("checklist[2].evidence[0].readingId: 이 절의 근거 서류가 아닙니다: R-OTHER");
+        assertThat(validate(plan)).containsExactly("checklist[2].evidence[0].readingId: 이 절의 근거 서류가 아닙니다: R-OTHER"
+                + ". 이 건의 읽은 고객 서류면 execution.readingIds 에도 적으세요");
     }
 
     @Test
@@ -255,5 +276,43 @@ class SectionPlanValidatorTest {
         checklist(plan).get(2).put("equivalenceReason", "원문의 국세청 등록 대신 보령시 건설업 등록증으로 답한다");
 
         assertThat(validate(plan)).isEmpty();
+    }
+
+    // ─── 기획서 글이 적은 고객 서류 (CR-210 3차, BIZ-160) ─────────────────
+
+    @Test
+    @DisplayName("IT-10-149 3 TC-DOC-595 섹션기획_서류이름만적음_거부_이름경계")
+    void 서류이름만적음_거부_이름경계() {
+        Map<String, String> done = new LinkedHashMap<>(DONE);
+        done.put("R-7", "raw_2_trash_holding_area.pdf");
+        Map<String, Object> named = fullPlan();
+        execution(named).put("materials", List.of("출처 고객 서류 raw_2_trash_holding_area.pdf에 있는 15톤 임시 보관 장소를 쓴다",
+                "근거: raw_2_trash_holding_area.pdf."));
+        execution(named).put("readingIds", List.of());
+        Map<String, Object> inside = fullPlan();
+        execution(inside).put("materials", List.of("옛 파일 old_raw_2_trash_holding_area.pdf.bak 은 쓰지 않는다"));
+        execution(inside).put("readingIds", List.of());
+
+        assertThat(List.of(validate(named, done), validate(inside, done))).containsExactly(
+                List.of("고객 서류 raw_2_trash_holding_area.pdf 을 적었지만 readingId(R-7)가 execution.readingIds 에 없습니다"),
+                List.of());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-596 섹션기획_같은이름서류둘_하나만걸어도통과")
+    void 같은이름서류둘_하나만걸어도통과() {
+        Map<String, String> done = new LinkedHashMap<>(DONE);
+        done.put("R-4", "raw_3_past_performance_list.pdf");
+        done.put("R-5", "raw_3_past_performance_list.pdf");
+        Map<String, Object> linked = fullPlan();
+        execution(linked).put("materials", List.of("raw_3_past_performance_list.pdf 의 실적 3건을 표로 쓴다"));
+        execution(linked).put("readingIds", List.of("R-5"));
+        Map<String, Object> unlinked = fullPlan();
+        execution(unlinked).put("materials", List.of("raw_3_past_performance_list.pdf 의 실적 3건을 표로 쓴다"));
+        execution(unlinked).put("readingIds", List.of());
+
+        assertThat(List.of(validate(linked, done), validate(unlinked, done))).containsExactly(
+                List.of(),
+                List.of("고객 서류 raw_3_past_performance_list.pdf 을 적었지만 readingId(R-4, R-5)가 execution.readingIds 에 없습니다"));
     }
 }

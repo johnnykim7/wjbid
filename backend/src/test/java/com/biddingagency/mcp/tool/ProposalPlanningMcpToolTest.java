@@ -33,7 +33,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
 
-/** TC-DOC-417, 418: 절 기획 입력 (CR-172, BID-DOC-011, BIZ-125) */
+/**
+ * TC-DOC-417, 418: 절 기획 입력 (CR-172, BID-DOC-011, BIZ-125)
+ * TC-DOC-597: 절 기획 입력의 고객 서류 목록과 더한 서류의 쪽 글 읽기 (CR-210 3차, BIZ-160)
+ */
 @ExtendWith(MockitoExtension.class)
 class ProposalPlanningMcpToolTest {
 
@@ -93,5 +96,25 @@ class ProposalPlanningMcpToolTest {
         assertThatThrownBy(() -> input(fourth.getId().toString(), other.getId().toString()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(other.getId().toString());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-597 섹션기획입력_고객서류목록_쪽글읽기더한서류받음")
+    void 섹션기획입력_고객서류목록_쪽글읽기더한서류받음() throws Exception {
+        List<Map<String, Object>> docs = List.of(Map.of("readingId", "R-2", "fileName", "holding.pdf", "status", "DONE"));
+        given(documentReadingService.designInputDocuments(f.bidRequest.getId())).willReturn(docs);
+        given(documentReadingService.doneReadingNames(f.bidRequest.getId())).willReturn(Map.of("R-2", "holding.pdf"));
+        given(proposalService.getSection(fourth.getId())).willReturn(fourth);
+        given(proposalService.getChapter(f.chapter.getId())).willReturn(f.chapter);
+        given(documentPagesService.pages(f.bidRequest.getId(), List.of("R-2"), "R-2", 1, 1)).willReturn(
+                new DocumentPagesService.Pages("holding.pdf", 2, List.of(Map.of("page", 1, "text", "15 ton holding area")), null));
+
+        JsonNode clientDocuments = input(fourth.getId().toString()).get("clientDocuments");
+        JsonNode pages = objectMapper.readTree(tool.getDocumentPages(Map.of(
+                "sectionId", fourth.getId().toString(), "readingId", "R-2", "pageFrom", 1, "pageTo", 1)));
+
+        assertThat(List.<Object>of(objectMapper.convertValue(clientDocuments, List.class), pages.has("error"),
+                pages.get("pages").get(0).get("text").asText()))
+                .containsExactly(docs, false, "15 ton holding area");
     }
 }

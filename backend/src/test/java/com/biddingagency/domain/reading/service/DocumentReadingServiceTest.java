@@ -455,6 +455,18 @@ class DocumentReadingServiceTest {
     }
 
     @Test
+    @DisplayName("TC-DOC-594 섹션기획범위_이건의읽음인서류만")
+    void 섹션기획범위_이건의읽음인서류만() throws Exception {
+        bidDocument("a.pdf", "a");
+        bidDocument("b.pdf", "b");
+        DocumentReading read = done("a", "a.pdf", List.of());
+        reading("b", "b.pdf", ReadingStatus.READING, NOW);
+        done("c", "other-bid.pdf", List.of());
+
+        assertThat(service.doneReadingNames(bid.getId())).containsExactly(Map.entry(read.getId().toString(), "a.pdf"));
+    }
+
+    @Test
     @DisplayName("TC-DOC-235 절정보_근거서류사실전체")
     @SuppressWarnings("unchecked")
     void 절정보_근거서류사실전체() throws Exception {

@@ -29,6 +29,7 @@ import com.biddingagency.domain.proposal.service.DocumentCompositionService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.reading.service.DocumentPagesService;
 import com.biddingagency.domain.reading.service.DocumentPagesService.PageInfo;
+import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.domain.strategy.service.WinStrategyService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -67,6 +68,7 @@ public class ProposalPlanningService {
     private final BidAnalysisService analysisService;
     private final AIWorkflowService aiWorkflowService;
     private final DocumentPagesService documentPagesService;
+    private final DocumentReadingService documentReadingService;
     private final Clock clock;
 
     public ProposalPlanningService(ProposalPlanningRepository planningRepository,
@@ -79,6 +81,7 @@ public class ProposalPlanningService {
                                    BidAnalysisService analysisService,
                                    @Lazy AIWorkflowService aiWorkflowService,
                                    DocumentPagesService documentPagesService,
+                                   DocumentReadingService documentReadingService,
                                    Clock clock) {
         this.planningRepository = planningRepository;
         this.bidRequestRepository = bidRequestRepository;
@@ -90,6 +93,7 @@ public class ProposalPlanningService {
         this.analysisService = analysisService;
         this.aiWorkflowService = aiWorkflowService;
         this.documentPagesService = documentPagesService;
+        this.documentReadingService = documentReadingService;
         this.clock = clock;
     }
 
@@ -246,6 +250,8 @@ public class ProposalPlanningService {
 
         Map<String, PageInfo> files = refusal != null ? Map.of()
                 : documentPagesService.pageInfo(bidRequestId, evidenceReadingIds(plans));
+        Map<String, String> doneReadings = refusal != null ? Map.of()
+                : documentReadingService.doneReadingNames(bidRequestId);
 
         List<String> saved = new ArrayList<>();
         List<Map<String, Object>> rejected = new ArrayList<>();
@@ -261,11 +267,13 @@ public class ProposalPlanningService {
                 reasons = List.of("잠긴 절입니다");
             } else {
                 reasons = SectionPlanValidator.validate(map(entry.get("plan")), section.getRequirementRefs(),
-                        answerFormDefaults(documentId, section), section.getSourceReadingIds(),
+                        answerFormDefaults(documentId, section), section.getSourceReadingIds(), doneReadings,
                         pagesOf(section.getOutlineJson()), files);
             }
             if (reasons.isEmpty()) {
-                section.savePlan(normalized(map(entry.get("plan")), files), now());
+                Map<String, Object> plan = map(entry.get("plan"));
+                section.savePlan(normalized(plan, files), now());
+                section.addSourceReadings(SectionPlanValidator.executionReadingIds(plan));
                 saved.add(sectionId);
             } else {
                 Map<String, Object> r = new LinkedHashMap<>();

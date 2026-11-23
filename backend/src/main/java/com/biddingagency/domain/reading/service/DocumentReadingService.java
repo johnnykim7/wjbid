@@ -406,6 +406,21 @@ public class DocumentReadingService {
         return out;
     }
 
+    /**
+     * 이 건의 읽음인 고객 서류 readingId 와 파일 이름 (CR-210 3차, BIZ-160). 섹션 기획이 절의 근거 서류로 더하는 범위이고,
+     * 같은 이름의 서류가 여럿이면 모두 넣는다
+     */
+    @Transactional
+    public Map<String, String> doneReadingNames(UUID bidRequestId) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Candidate c : collect(bidRequest(bidRequestId))) {
+            if (c.reading != null && c.reading.getStatus() == ReadingStatus.DONE) {
+                out.put(c.reading.getId().toString(), c.fileName);
+            }
+        }
+        return out;
+    }
+
     /** BIZ-088: 근거 서류는 이 건 후보 가운데 읽음인 것만. 아니면 저장 전체를 거부한다 */
     @Transactional
     public void requireReadableSources(UUID bidRequestId, Collection<String> sourceReadingIds) {
@@ -667,13 +682,7 @@ public class DocumentReadingService {
     }
 
     private Set<String> doneReadingIds(UUID bidRequestId) {
-        Set<String> out = new LinkedHashSet<>();
-        for (Candidate c : collect(bidRequest(bidRequestId))) {
-            if (c.reading != null && c.reading.getStatus() == ReadingStatus.DONE) {
-                out.add(c.reading.getId().toString());
-            }
-        }
-        return out;
+        return new LinkedHashSet<>(doneReadingNames(bidRequestId).keySet());
     }
 
     private Overview toOverview(BidRequest bidRequest, List<Candidate> candidates) {
