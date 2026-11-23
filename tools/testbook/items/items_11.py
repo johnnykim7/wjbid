@@ -1,5 +1,28 @@
 # 영역 11 컴플라이언스 시험항목. 근거는 T1-1 기능요구사항 명세서 v1.19, T1-3 업무 규칙, T1-5 상태 정의, T3-1 데이터 모델, T3-2 API 설계, T3-3, T3-4 화면 설계다.
 
+ADMIN = 'admin:smoke-admin@example.com'
+
+
+def uuid_of(col):
+    """바이너리 열쇠를 API 주소 꼴로 바꾼다. 조회 실행기가 INSERT, REPLACE 낱말을 막아 SUBSTR 로 잇는다"""
+    return (f"LOWER(CONCAT_WS('-', SUBSTR(HEX({col}),1,8), SUBSTR(HEX({col}),9,4), SUBSTR(HEX({col}),13,4), "
+            f"SUBSTR(HEX({col}),17,4), SUBSTR(HEX({col}),21,12)))")
+
+
+# Rodriguez 2회차 시험 공고의 입찰 건. 번호를 박지 않고 시험 공고 번호로 고른다(CR-210 5차)
+ROD2_BID = ('sql', f"SELECT {uuid_of('br.id')} AS id, HEX(br.id) AS hex FROM bid_requests br "
+                   "JOIN opportunities o ON o.id = br.opportunity_id WHERE o.notice_id = 'W91QVN21R0214-SIM2' "
+                   "ORDER BY br.created_at DESC LIMIT 1")
+ROD2_FORMS = ('sql', "SELECT s.title, s.requirement_refs AS refs FROM bid_documents d "
+                     "JOIN proposal_chapter c ON c.document_id = d.id JOIN proposal_section s ON s.chapter_id = c.id "
+                     "WHERE d.bid_request_id = UNHEX('{val:0:hex}') AND d.document_type = 'GOVERNMENT_FORMS' "
+                     "AND s.form_source_json IS NOT NULL")
+ROD2_CHECK = ('api', ADMIN, 'GET', '/api/admin/bid-requests/{val:0:id}/submission-check')
+FORM_REFS = "set(sum([loads(x['refs']) for x in r[1]], []))"
+FORM_LINES = f"[l for l in r[2]['body']['lines'] if l['reqId'] in {FORM_REFS}]"
+FORM_HITS = ("[h for f in r[3]['body']['finalCheck']['files'] if f.get('documentType') == 'GOVERNMENT_FORMS' "
+             "for h in f['hits'] if h['code'] == 'FINAL_PLACEHOLDER']")
+
 ITEMS = [
 
 dict(id='IT-11-001', flow='고객 서류 충족 매핑', kind='정상', title='고객이 요구 서류를 올리면 고객 서류 충족 매핑이 생기고 빼면 매핑만 지워진다',
@@ -346,7 +369,22 @@ dict(id='IT-11-036', flow='제출 검사', kind='정상', title='정부 양식 �
             '3. 2단계 표에 30줄이 남고 줄마다 주황 꼬리표 "고객 작성 필요" 와 사유 "이 줄을 답한 정부 양식에 고객이 입력할 항목이 남아 있습니다" 가 보인다\n'
             '4. 3단계 blockers 에 FINAL_PLACEHOLDER 가 있고 그 걸린 자리에 정부 양식 절 제목이 있다\n'
             '5. 4단계 그 줄의 status 가 MET 이다',
-     judge=['서버', '서버', '가상', '서버', '단위'],
+     judge=['서버', '서버', '합동', '서버', '단위'],
+     probe={1: dict(steps=[ROD2_BID, ROD2_FORMS, ROD2_CHECK],
+                    need='len(r[1]) > 0',
+                    check=f"r[2]['status'] == 200 and len(r[1]) == 7 and len({FORM_LINES}) == 30 and all("
+                          f"l['fulfillmentParty'] == 'SYSTEM_FORM' and l['status'] == 'CLIENT_INPUT' "
+                          f"and l['reason'] == 'CLIENT_FIELDS_OPEN' for l in {FORM_LINES})"),
+            2: dict(steps=[ROD2_BID, ROD2_CHECK],
+                    check="r[1]['status'] == 200 and not ({'LINE_NOT_CHECKED', 'LINE_CLIENT_INPUT'} "
+                          "& set([b['code'] for b in r[1]['body']['blockers']]))"),
+            4: dict(steps=[ROD2_BID, ROD2_FORMS, ('api', ADMIN, 'POST', '/api/admin/bid-requests/{val:0:id}/final-check'),
+                           ROD2_CHECK],
+                    need='len(r[1]) > 0',
+                    check=f"r[2]['status'] == 200 and r[3]['status'] == 200 "
+                          f"and any(b['code'] == 'FINAL_PLACEHOLDER' for b in r[3]['body']['blockers']) "
+                          f"and len({FORM_HITS}) > 0 "
+                          f"and all(h['sectionTitle'] in [x['title'] for x in r[1]] for h in {FORM_HITS})")},
      req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High'),
 
 dict(id='IT-11-037', flow='제출 검사', kind='예외', title='정부 양식 절이 떨어졌거나 채움 뒤 출처 값이 바뀌었거나 다른 문서 절에도 걸린 줄은 충족으로 치지 않는다',

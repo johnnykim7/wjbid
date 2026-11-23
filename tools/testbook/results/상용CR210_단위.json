@@ -1,0 +1,69 @@
+{
+ "run": "상용CR210",
+ "results": {
+  "WJBID_11036": {
+   "testId": "WJBID_11036",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 1/5개",
+   "date": "2026-11-24",
+   "at": "2026-11-24 08:03:17",
+   "tester": "단위시험",
+   "evidence": {
+    "4": {
+     "q": "SubmissionCheckServiceTest IT-11-036 5 TC-COMP-080 제출검사_정부양식줄_양식절통과_고객칸없음_충족",
+     "r": "통과",
+     "at": "2026-11-24 08:03:17"
+    }
+   }
+  },
+  "WJBID_11037": {
+   "testId": "WJBID_11037",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 5/5개",
+   "date": "2026-11-24",
+   "at": "2026-11-24 08:03:19",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "SubmissionCheckServiceTest IT-11-037 1 TC-COMP-083 제출검사_정부양식줄_지금출처로떨어짐_검증못함",
+     "r": "통과",
+     "at": "2026-11-24 08:03:17"
+    },
+    "1": {
+     "q": "SubmissionCheckServiceTest IT-11-037 2 TC-COMP-082 제출검사_정부양식줄_채움탈락_미충족",
+     "r": "통과",
+     "at": "2026-11-24 08:03:17"
+    },
+    "2": {
+     "q": "SubmissionCheckServiceTest IT-11-037 3 TC-COMP-086 제출검사_정부양식절과평가받는절함께_기록없음_확인안됨",
+     "r": "통과",
+     "at": "2026-11-24 08:03:17"
+    },
+    "3": {
+     "q": "SubmissionCheckServiceTest IT-11-037 4 TC-COMP-085 제출검사_정부양식줄_관리자처리먼저",
+     "r": "통과",
+     "at": "2026-11-24 08:03:17"
+    },
+    "4": {
+     "q": "FormFillServiceTest IT-11-037 5 TC-DOC-600 지금출처로다시검사_기록과상태그대로",
+     "r": "통과",
+     "at": "2026-11-24 08:03:19"
+    }
+   }
+  }
+ }
+}
