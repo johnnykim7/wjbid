@@ -2624,4 +2624,17 @@ dict(id='IT-10-147', flow='결정 조건 전달', kind='예외', title='승인 �
      judge=['단위', '단위', '단위', '단위'],
      req=['BID-DOC-009'], fc=['BID-DOC-009'], screen='', pri='Medium'),
 
+dict(id='IT-10-148', flow='목차와 절 기획', kind='정상', title='평가 항목이 없는 정부 양식 줄이 있는 공고도 기술 제안서에 양식 줄을 걸지 않고 목차를 확정한다',
+     pre='관리자 계정, 시험 공고문 W91QVN21R0214-SIM(맡는 쪽 SYSTEM_FORM 인 매트릭스 줄 26개, 모두 평가 항목 없음)의 GENERATING 입찰 건 1건, '
+         '기획 회차가 확정 전, Aimbase 목차 설계 워크플로우가 도는 상태',
+     steps='1. 관리자 화면 메뉴 [입찰 요청] 에서 그 건을 열고 목차와 절 기획 영역의 [다시 기획] 을 지시 없이 확인한다\n'
+           '2. 확정 대기가 되면 관리자 토큰으로 GET /admin/bid-requests/{id}/proposal-planning 을 부른다\n'
+           '3. 목차와 절 기획 영역의 [목차 확정] 을 누른다',
+     expect='1. 2단계 기술 제안서 문서의 절 requirementRefs 에 맡는 쪽이 SYSTEM_FORM 인 줄의 REQ ID 가 하나도 없다\n'
+            '2. 2단계 정부 양식 문서의 절 requirementRefs 를 모으면 SYSTEM_FORM 줄 26개의 REQ ID 가 모두 있다\n'
+            '3. 2단계 confirmBlockers 에 reason 이 REQ_UNASSIGNED 인 사유가 없다\n'
+            '4. 3단계 뒤 영역 머리 상태가 "확정" 이다',
+     judge=['서버', '서버', '서버', '가상'],
+     req=['BID-DOC-011'], fc=['BID-DOC-011'], screen='관리자 /bid-requests/{id}', pri='High'),
+
 ]

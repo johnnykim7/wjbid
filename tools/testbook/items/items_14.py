@@ -580,4 +580,18 @@ dict(id='IT-14-057', flow='영문 본문 도구', kind='예외', title='save_sec
      judge=['서버', '서버', '서버', '서버', '서버'],
      req=['BID-MCP-004'], fc=['BID-DOC-001'], screen='', pri='High'),
 
+dict(id='IT-14-058', flow='목차와 절 기획 도구', kind='정상', title='평가받는 문서의 목차 설계 입력과 걸리지 않은 줄에는 정부 양식 줄이 없고 그 줄을 걸면 목차 저장이 거부된다',
+     pre='서버 열쇠(MCP_API_KEY)를 아는 호출자, 기획 중 회차가 있는 GENERATING 입찰 건 1건의 기술 제안서 문서와 정부 양식 문서. '
+         '그 공고 매트릭스에 평가 항목이 없는 SYSTEM_FORM 줄 A, 가격 평가 항목의 SYSTEM_FORM 줄 B, PLATFORM_GENERATED 줄이 있다',
+     steps='1. 기술 제안서 문서로 get_proposal_design_input 을 부른다\n'
+           '2. 절마다 outline 을 넣고 1단계 complianceMatrix 의 reqId 를 모두 걸어 기술 제안서 문서로 save_proposal_structure 를 보낸다\n'
+           '3. 2단계 절 하나에 줄 A 의 REQ ID 를 더해 다시 보낸다\n'
+           '4. 정부 양식 문서로 get_proposal_design_input 을 부른다',
+     expect='1. 1단계 complianceMatrix 에 fulfillmentParty 가 SYSTEM_FORM 인 줄이 없고 PLATFORM_GENERATED 줄은 있다\n'
+            '2. 2단계 응답 unassignedReqIds 가 빈 목록이다\n'
+            '3. 3단계 응답이 거부이고 사유에 "받지 않는 REQ ID" 와 줄 A 의 REQ ID 가 있다\n'
+            '4. 4단계 formRequirements 에 줄 A 와 줄 B 의 reqId 가 둘 다 있다',
+     judge=['서버', '서버', '서버', '서버'],
+     req=['BID-MCP-004'], fc=['BID-DOC-011'], screen='', pri='High'),
+
 ]
