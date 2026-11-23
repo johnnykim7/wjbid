@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.56 | 최종 수정: 2026-11-23 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.57 | 최종 수정: 2026-11-24 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1330,3 +1330,9 @@ app.aimbase:
 - `get_section_context`, `get_section_verify_input` 응답에 `clientDocuments` 를 더한다. 꼴은 sourceDocuments 와 같고 사실은 category, key, value, page 만 싣는다. 그 절의 근거 서류와 읽지 않은 서류는 싣지 않는다(BIZ-089)
 - `GET /admin/bid-requests/{id}/submission-check` 의 절 검증 입력 묶음(sourceReadingHashes)은 그 절의 근거 서류와 이 입찰의 읽은 고객 서류의 내용 해시다(BIZ-107). 응답 꼴은 그대로다
 - 두 도구의 설명과 워크플로우 proposal-write-section, proposal-verify-fidelity 의 지시문이 바뀐다. 입력 꼴과 단계는 그대로다. BE 배포 뒤 Aimbase 연결을 다시 맺는다
+
+### 정부 양식 줄 판정 (5차, 2026-11-24)
+
+- `GET /admin/bid-requests/{id}/submission-check` 의 `lines[].status` 에 `CLIENT_INPUT`(고객 작성 필요), `reason` 에 `CLIENT_FIELDS_OPEN` 을 더한다. 충족 기록이 없거나 확인 전인 줄이 정부 양식 문서 절에만 걸리면 그 절로 가른다(BIZ-105). CLIENT_INPUT 은 `blockers` 에 세지 않는다
+- `sections[]` 가운데 양식 원문이 있는 절은 저장한 채움을 지금 출처 값으로 다시 검사해 떨어지면 `inputChanged` 가 true 다(BIZ-132). 이 조회는 검증 기록을 남기지 않는다. 응답 꼴은 그대로다
+- MCP 도구와 워크플로우는 그대로다. 관리자 화면이 모르는 줄 상태를 받으면 요구 줄 표를 그리지 못하므로 관리자 화면(fe)을 be 보다 먼저 또는 함께 배포한다

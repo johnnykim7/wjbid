@@ -335,4 +335,33 @@ dict(id='IT-11-035', flow='제출 검사', kind='예외', title='고객 확인�
      judge=['가상', '가상', '가상', '서버'],
      req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium'),
 
+dict(id='IT-11-036', flow='제출 검사', kind='정상', title='정부 양식 문서 절에만 걸린 요구 줄은 그 절의 결과로 가르고 고객이 정할 칸이 남으면 고객 작성 필요로 보이며 제출을 막지 않는다',
+     pre='관리자 계정, Rodriguez 2회차 입찰 건(정부 양식 문서 절 7개 모두 채움 검사 통과, 7절 모두 고객이 정할 칸 남음, 배포 전 LINE_NOT_CHECKED 30건이 모두 그 7절에 걸린 SYSTEM_FORM 줄), 서버 단위시험 환경',
+     steps='1. 관리자 토큰으로 GET /admin/bid-requests/{id}/submission-check 를 부른다\n'
+           '2. 관리자 /bid-requests/{id} 제출 검사 영역의 요구 줄 표에서 상태 거르기를 "고객 작성 필요" 로 둔다\n'
+           '3. 같은 영역에서 [최종 파일 검사] 를 누르고 끝난 뒤 제출 검사를 다시 부른다\n'
+           '4. 고객이 정할 칸이 없는 정부 양식 절에만 걸린 줄로 제출 검사 단위시험을 돌린다',
+     expect='1. 1단계 7절에 걸린 SYSTEM_FORM SHALL 줄 30개의 status 가 모두 CLIENT_INPUT 이고 reason 이 CLIENT_FIELDS_OPEN 이다\n'
+            '2. 1단계 blockers 에 LINE_NOT_CHECKED 와 LINE_CLIENT_INPUT 이 없다\n'
+            '3. 2단계 표에 30줄이 남고 줄마다 주황 꼬리표 "고객 작성 필요" 와 사유 "이 줄을 건 정부 양식에 고객이 정할 칸이 남아 있습니다" 가 보인다\n'
+            '4. 3단계 blockers 에 FINAL_PLACEHOLDER 가 있고 그 걸린 자리에 정부 양식 절 제목이 있다\n'
+            '5. 4단계 그 줄의 status 가 MET 이다',
+     judge=['서버', '서버', '가상', '서버', '단위'],
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High'),
+
+dict(id='IT-11-037', flow='제출 검사', kind='예외', title='정부 양식 절이 떨어졌거나 채움 뒤 출처 값이 바뀌었거나 다른 문서 절에도 걸린 줄은 충족으로 치지 않는다',
+     pre='서버 단위시험 환경',
+     steps='1. 채움 검사 통과 뒤 지금 출처 값으로 다시 검사하면 사유가 나오는 양식 절에 걸린 줄로 제출 검사 단위시험을 돌린다\n'
+           '2. 마지막 채움 검사가 FAIL 인 양식 절에 걸린 줄로 돌린다\n'
+           '3. 정부 양식 절과 평가받는 문서 절에 함께 걸리고 충족 기록이 없는 줄로 돌린다\n'
+           '4. 고객이 정할 칸이 남은 양식 절에 걸리고 관리자 줄 처리(답하지 않는 줄)가 있는 줄로 돌린다\n'
+           '5. 저장한 채움을 지금 출처 값으로 다시 검사하는 단위시험을 돌린다',
+     expect='1. 1단계 그 절의 inputChanged 가 true 이고 줄 status 가 UNVERIFIED, reason 이 INPUT_CHANGED 다\n'
+            '2. 2단계 줄 status 가 NOT_MET 이고 reason 이 SECTION_FAILED 다\n'
+            '3. 3단계 줄 status 가 NOT_CHECKED 다\n'
+            '4. 4단계 줄 status 가 NOT_ANSWERED 다\n'
+            '5. 5단계 다시 검사 뒤 검증 기록 저장 호출이 0번이고 절 상태가 그대로다',
+     judge=['단위', '단위', '단위', '단위', '단위'],
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], pri='High'),
+
 ]
