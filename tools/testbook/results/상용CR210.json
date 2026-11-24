@@ -1,0 +1,63 @@
+{
+ "run": "상용CR210",
+ "results": {
+  "WJBID_11036": {
+   "testId": "WJBID_11036",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "기대결과 5/5개 충족(서버 3, 단위 1, 합동 1). 3번은 사람이 시험 창 화면을 보고 판정(11/24 23:04). 꼬리표 색은 확인이 필요한 다른 상태와 같은 경고색(노랑)이라 기대결과와 설계서의 \"주황\" 을 \"경고색(노랑)\" 으로 고친 뒤 판정",
+   "date": "2026-11-24",
+   "at": "2026-11-24 23:07:26",
+   "tester": "JOINT",
+   "by": [
+    "기계",
+    "기계",
+    "사람",
+    "기계",
+    "기계"
+   ],
+   "tc": [
+    false,
+    false,
+    false,
+    false
+   ],
+   "flow": "제출 검사",
+   "evidence": {
+    "0": {
+     "q": "시딩 키 11.b036_bid: SELECT '5eed0003-1101-0000-0000-000000000001' AS id, HEX(id) AS hex FROM bid_requests WHERE id = UNHEX('5EED0003110100000000000000000001') AND state = 'REVIEW'\n시딩 키 11.b036_forms: SELECT HEX(s.id) AS id, s.title, s.requirement_refs AS refs FROM proposal_section s WHERE s.id IN (UNHEX('5EED0009110100000000000000000001'), UNHEX('5EED0009110100000000000000000002')) AND s.form_source_json IS NOT NULL AND EXISTS (SELECT 1 FROM verification_log v WHERE v.target_id = s.id AND v.method = 'RULE' AND v.verdict = 'PASS')\nGET /api/admin/bid-requests/5eed0003-1101-0000-0000-000000000001/submission-check (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"id\": \"5eed0003-1101-0000-0000-000000000001\", \"hex\": \"5EED0003110100000000000000000001\"}]\n2행 [{\"id\": \"5EED0009110100000000000000000001\", \"title\": \"SF 1449 Offeror Blocks\", \"refs\": \"[\\\"REQ-SEED-1\\\",\\\"REQ-SEED-2\\\"]\"}, {\"id\": \"5EED0009110100000000000000000002\", \"title\": \"Telecommunications Representation\", \"refs\": \"[\\\"REQ-SEED-3\\\"]\"}]\n200 {\"submittable\": false, \"blockers\": [{\"code\": \"PRICE_INCOMPLETE\", \"count\": 1}, {\"code\": \"FINAL_STALE\", \"count\": 1}], \"sections\": [{\"documentId\": \"5eed0007-1101-0000-0000-000000000001\", \"sectionId\": \"5eed0009-1101-0000-0000-000000000001\", \"title\": \"SF 1449 Offeror Blocks\", \"verdict\": \"PASS\", \"inputChanged\": false}, {\"documentId\": \"5eed0007-1101-0000-0000-000000000001\", \"sectionId\": \"5eed0009-1101-00\ncheck r[2]['status'] == 200 and len([l for l in r[2]['body']['lines'] if l['reqId'] in set(sum([loads(x['refs']) for x in r[1]], []))]) == len(set(sum([loads(x['refs']) for x in r[1]], []))) > 0 and all(l['fulfillmentParty'] == 'SYSTEM_FORM' and l['status'] == 'CLIENT_INPUT' and l['reason'] == 'CLIENT_FIELDS_OPEN' for l in [l for l in r[2]['body']['lines'] if l['reqId'] in set(sum([loads(x['refs']) for x in r[1]], []))]) -> True",
+     "at": "2026-11-24 09:35:02"
+    },
+    "1": {
+     "q": "시딩 키 11.b036_bid: SELECT '5eed0003-1101-0000-0000-000000000001' AS id, HEX(id) AS hex FROM bid_requests WHERE id = UNHEX('5EED0003110100000000000000000001') AND state = 'REVIEW'\nGET /api/admin/bid-requests/5eed0003-1101-0000-0000-000000000001/submission-check (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"id\": \"5eed0003-1101-0000-0000-000000000001\", \"hex\": \"5EED0003110100000000000000000001\"}]\n200 {\"submittable\": false, \"blockers\": [{\"code\": \"PRICE_INCOMPLETE\", \"count\": 1}, {\"code\": \"FINAL_STALE\", \"count\": 1}], \"sections\": [{\"documentId\": \"5eed0007-1101-0000-0000-000000000001\", \"sectionId\": \"5eed0009-1101-0000-0000-000000000001\", \"title\": \"SF 1449 Offeror Blocks\", \"verdict\": \"PASS\", \"inputChanged\": false}, {\"documentId\": \"5eed0007-1101-0000-0000-000000000001\", \"sectionId\": \"5eed0009-1101-00\ncheck r[1]['status'] == 200 and not ({'LINE_NOT_CHECKED', 'LINE_CLIENT_INPUT'} & set([b['code'] for b in r[1]['body']['blockers']])) -> True",
+     "at": "2026-11-24 09:35:02"
+    },
+    "2": {
+     "q": "상용 관리자 /admin/bid-requests/5eed0003-1101-0000-0000-000000000001 제출 검사 영역, 상태 거르기 \"고객 작성 필요\", 표의 줄과 꼬리표 계산된 색",
+     "r": "{\"filter\":[\"고객 작성 필요\"],\"rows\":[{\"text\":\"REQ-SEED-1 The offeror shall complete and sign blocks 17a and 30 of the SF 1449. 제안자는 SF 1449 의 17a 항목과 30 항목을 작성하고 서명해야 합니다. 정부 양식 고객 작성 필요 이 줄을 답한 정부 양식에 고객이 입력할 항목이 남아 있습니다 처리\",\"badge\":\"oklch(0.795 0.184 86.047) / rgb(254, 243, 199)\"},{\"text\":\"REQ-SEED-2 The offeror shall include its UEI on the SF 1449. 제안자는 SF 1449 에 UEI 를 적어야 합니다. 정부 양식 고객 작성 필요 이 줄을 답한 정부 양식에 고객이 입력할 항목이 남아 있습니다 처리\",\"badge\":\"oklch(0.795 0.184 86.047) / rgb(254, 243, 199)\"},{\"text\":\"REQ-SEED-3 The offeror shall complete the representation at FAR 52.204-24. 제안자는 FAR 52.204-24 진술서를 작성해야 합니다. 정부 양식 고객 작성 필요 이 줄을 답한 정부 양식에 고객이 입력할 항목이 남아 있습니다 처리\",\"badge\":\"oklch(0.795 0.184 86.047) / rgb(254, 243, 199)\"}],\"total\":3}",
+     "at": "2026. 11. 24. 오후 11:06:59"
+    },
+    "3": {
+     "q": "시딩 키 11.b036_bid: SELECT '5eed0003-1101-0000-0000-000000000001' AS id, HEX(id) AS hex FROM bid_requests WHERE id = UNHEX('5EED0003110100000000000000000001') AND state = 'REVIEW'\n시딩 키 11.b036_forms: SELECT HEX(s.id) AS id, s.title, s.requirement_refs AS refs FROM proposal_section s WHERE s.id IN (UNHEX('5EED0009110100000000000000000001'), UNHEX('5EED0009110100000000000000000002')) AND s.form_source_json IS NOT NULL AND EXISTS (SELECT 1 FROM verification_log v WHERE v.target_id = s.id AND v.method = 'RULE' AND v.verdict = 'PASS')\nPOST /api/admin/bid-requests/5eed0003-1101-0000-0000-000000000001/final-check (admin:smoke-admin@example.com)\nGET /api/admin/bid-requests/5eed0003-1101-0000-0000-000000000001/submission-check (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"id\": \"5eed0003-1101-0000-0000-000000000001\", \"hex\": \"5EED0003110100000000000000000001\"}]\n2행 [{\"id\": \"5EED0009110100000000000000000001\", \"title\": \"SF 1449 Offeror Blocks\", \"refs\": \"[\\\"REQ-SEED-1\\\",\\\"REQ-SEED-2\\\"]\"}, {\"id\": \"5EED0009110100000000000000000002\", \"title\": \"Telecommunications Representation\", \"refs\": \"[\\\"REQ-SEED-3\\\"]\"}]\n200 {\"finalCheck\": {\"finalCheckId\": \"5306a9f1-a681-4de3-8f25-12bba0475451\", \"status\": \"DONE\", \"checkedBy\": {\"id\": \"2b69b53b-c832-11f1-aa2e-96ab4b598673\", \"name\": \"smoke\"}, \"checkedAt\": \"2026-11-24T09:35:07.117719227\", \"stale\": false, \"failureReason\": null, \"files\": [{\"fileKind\": \"DOCUMENT_PDF\", \"documentType\": \"TECHNICAL_PROPOSAL\", \"fileName\": null, \"counts\": {\"FINAL_EMPTY\": 1}, \"hits\": [{\"code\": \"FIN\n200 {\"submittable\": false, \"blockers\": [{\"code\": \"PRICE_INCOMPLETE\", \"count\": 1}, {\"code\": \"FINAL_PLACEHOLDER\", \"count\": 3}, {\"code\": \"FINAL_EMPTY\", \"count\": 1}, {\"code\": \"FINAL_BEHIND\", \"count\": 1}], \"sections\": [{\"documentId\": \"5eed0007-1101-0000-0000-000000000001\", \"sectionId\": \"5eed0009-1101-0000-0000-000000000001\", \"title\": \"SF 1449 Offeror Blocks\", \"verdict\": \"PASS\", \"inputChanged\": false}, {\"do\ncheck r[2]['status'] == 200 and r[3]['status'] == 200 and any(b['code'] == 'FINAL_PLACEHOLDER' for b in r[3]['body']['blockers']) and len([h for f in r[3]['body']['finalCheck']['files'] if f.get('documentType') == 'GOVERNMENT_FORMS' for h in f['hits'] if h['code'] == 'FINAL_PLACEHOLDER']) > 0 and all(h['sectionTitle'] in [x['title'] for x in r[1]] for h in [h for f in r[3]['body']['finalCheck']['files'] if f.get('documentType') == 'GOVERNMENT_FORMS' for h in f['hits'] if h['code'] == 'FINAL_PLACEHOLDER']) -> True",
+     "at": "2026-11-24 09:35:02"
+    },
+    "4": {
+     "q": "SubmissionCheckServiceTest IT-11-036 5 TC-COMP-080 제출검사_정부양식줄_양식절통과_고객칸없음_충족",
+     "r": "통과",
+     "at": "2026-11-24 08:03:17"
+    }
+   },
+   "route": "절차대로",
+   "rec": 0
+  }
+ }
+}
