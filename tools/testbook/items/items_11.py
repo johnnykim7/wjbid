@@ -2,22 +2,10 @@
 
 ADMIN = 'admin:smoke-admin@example.com'
 
-
-def uuid_of(col):
-    """바이너리 열쇠를 API 주소 꼴로 바꾼다. 조회 실행기가 INSERT, REPLACE 낱말을 막아 SUBSTR 로 잇는다"""
-    return (f"LOWER(CONCAT_WS('-', SUBSTR(HEX({col}),1,8), SUBSTR(HEX({col}),9,4), SUBSTR(HEX({col}),13,4), "
-            f"SUBSTR(HEX({col}),17,4), SUBSTR(HEX({col}),21,12)))")
-
-
-# Rodriguez 2회차 시험 공고의 입찰 건. 번호를 박지 않고 시험 공고 번호로 고른다(CR-210 5차)
-ROD2_BID = ('sql', f"SELECT {uuid_of('br.id')} AS id, HEX(br.id) AS hex FROM bid_requests br "
-                   "JOIN opportunities o ON o.id = br.opportunity_id WHERE o.notice_id = 'W91QVN21R0214-SIM2' "
-                   "ORDER BY br.created_at DESC LIMIT 1")
-ROD2_FORMS = ('sql', "SELECT s.title, s.requirement_refs AS refs FROM bid_documents d "
-                     "JOIN proposal_chapter c ON c.document_id = d.id JOIN proposal_section s ON s.chapter_id = c.id "
-                     "WHERE d.bid_request_id = UNHEX('{val:0:hex}') AND d.document_type = 'GOVERNMENT_FORMS' "
-                     "AND s.form_source_json IS NOT NULL")
-ROD2_CHECK = ('api', ADMIN, 'GET', '/api/admin/bid-requests/{val:0:id}/submission-check')
+# 시딩 11-1 의 정부 양식 입찰 건과 그 양식 절(CR-210 5차). 풀셋트 시험 건은 다시 쓰면 절과 줄이 바뀌어 재료로 쓰지 않는다
+FORMS_BID = ('key', '11.b036_bid')
+FORMS_SECTIONS = ('key', '11.b036_forms')
+FORMS_CHECK = ('api', ADMIN, 'GET', '/api/admin/bid-requests/{val:0:id}/submission-check')
 FORM_REFS = "set(sum([loads(x['refs']) for x in r[1]], []))"
 FORM_LINES = f"[l for l in r[2]['body']['lines'] if l['reqId'] in {FORM_REFS}]"
 FORM_HITS = ("[h for f in r[3]['body']['finalCheck']['files'] if f.get('documentType') == 'GOVERNMENT_FORMS' "
@@ -359,28 +347,26 @@ dict(id='IT-11-035', flow='제출 검사', kind='예외', title='고객 확인�
      req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium'),
 
 dict(id='IT-11-036', flow='제출 검사', kind='정상', title='정부 양식 문서 절에만 걸린 요구 줄은 그 절의 결과로 가르고 고객이 정할 칸이 남으면 고객 작성 필요로 보이며 제출을 막지 않는다',
-     pre='관리자 계정, Rodriguez 2회차 입찰 건(정부 양식 문서 절 7개 모두 채움 검사 통과, 7절 모두 고객이 정할 칸 남음, 배포 전 LINE_NOT_CHECKED 30건이 모두 그 7절에 걸린 SYSTEM_FORM 줄), 서버 단위시험 환경',
+     pre='관리자 계정, 시딩 11-1 입찰 건(관리자 검토 상태, 정부 양식 문서 절 2개 모두 마지막 채움 검사 통과, 두 절 모두 고객이 정할 칸 남음, SYSTEM_FORM SHALL 줄 3개가 충족 기록 없이 그 두 절에만 걸림), 서버 단위시험 환경',
      steps='1. 관리자 토큰으로 GET /admin/bid-requests/{id}/submission-check 를 부른다\n'
            '2. 관리자 /bid-requests/{id} 제출 검사 영역의 요구 줄 표에서 상태 거르기를 "고객 작성 필요" 로 둔다\n'
            '3. 같은 영역에서 [최종 파일 검사] 를 누르고 끝난 뒤 제출 검사를 다시 부른다\n'
            '4. 고객이 정할 칸이 없는 정부 양식 절에만 걸린 줄로 제출 검사 단위시험을 돌린다',
-     expect='1. 1단계 7절에 걸린 SYSTEM_FORM SHALL 줄 30개의 status 가 모두 CLIENT_INPUT 이고 reason 이 CLIENT_FIELDS_OPEN 이다\n'
+     expect='1. 1단계 두 양식 절에 적힌 요구 번호마다 SYSTEM_FORM SHALL 줄이 하나씩 있고 그 줄의 status 가 모두 CLIENT_INPUT, reason 이 CLIENT_FIELDS_OPEN 이다\n'
             '2. 1단계 blockers 에 LINE_NOT_CHECKED 와 LINE_CLIENT_INPUT 이 없다\n'
-            '3. 2단계 표에 30줄이 남고 줄마다 주황 꼬리표 "고객 작성 필요" 와 사유 "이 줄을 답한 정부 양식에 고객이 입력할 항목이 남아 있습니다" 가 보인다\n'
+            '3. 2단계 표에 1단계의 그 줄만 남고 줄마다 주황 꼬리표 "고객 작성 필요" 와 사유 "이 줄을 답한 정부 양식에 고객이 입력할 항목이 남아 있습니다" 가 보인다\n'
             '4. 3단계 blockers 에 FINAL_PLACEHOLDER 가 있고 그 걸린 자리에 정부 양식 절 제목이 있다\n'
             '5. 4단계 그 줄의 status 가 MET 이다',
      judge=['서버', '서버', '합동', '서버', '단위'],
-     probe={1: dict(steps=[ROD2_BID, ROD2_FORMS, ROD2_CHECK],
-                    need='len(r[1]) > 0',
-                    check=f"r[2]['status'] == 200 and len(r[1]) == 7 and len({FORM_LINES}) == 30 and all("
+     probe={1: dict(steps=[FORMS_BID, FORMS_SECTIONS, FORMS_CHECK],
+                    check=f"r[2]['status'] == 200 and len({FORM_LINES}) == len({FORM_REFS}) > 0 and all("
                           f"l['fulfillmentParty'] == 'SYSTEM_FORM' and l['status'] == 'CLIENT_INPUT' "
                           f"and l['reason'] == 'CLIENT_FIELDS_OPEN' for l in {FORM_LINES})"),
-            2: dict(steps=[ROD2_BID, ROD2_CHECK],
+            2: dict(steps=[FORMS_BID, FORMS_CHECK],
                     check="r[1]['status'] == 200 and not ({'LINE_NOT_CHECKED', 'LINE_CLIENT_INPUT'} "
                           "& set([b['code'] for b in r[1]['body']['blockers']]))"),
-            4: dict(steps=[ROD2_BID, ROD2_FORMS, ('api', ADMIN, 'POST', '/api/admin/bid-requests/{val:0:id}/final-check'),
-                           ROD2_CHECK],
-                    need='len(r[1]) > 0',
+            4: dict(steps=[FORMS_BID, FORMS_SECTIONS, ('api', ADMIN, 'POST', '/api/admin/bid-requests/{val:0:id}/final-check'),
+                           FORMS_CHECK],
                     check=f"r[2]['status'] == 200 and r[3]['status'] == 200 "
                           f"and any(b['code'] == 'FINAL_PLACEHOLDER' for b in r[3]['body']['blockers']) "
                           f"and len({FORM_HITS}) > 0 "
