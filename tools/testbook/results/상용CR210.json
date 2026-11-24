@@ -58,6 +58,49 @@
    },
    "route": "절차대로",
    "rec": 0
+  },
+  "WJBID_09050": {
+   "testId": "WJBID_09050",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "기대결과 3/3개 충족(단위 2, 3번은 상용 Casey 공고를 관리자 공고문 관리 재생성으로 다시 분석하고 DB 를 전후 대조, 창 없는 브라우저). 원문이 같고 앞과 새 쪽에 하나씩인 79줄 모두 번호 그대로, 그중 조항 표기 바뀐 16줄 포함",
+   "date": "2026-11-24",
+   "at": "2026-11-24 23:27:40",
+   "tester": "JOINT",
+   "by": [
+    "기계",
+    "기계",
+    "사람"
+   ],
+   "tc": [
+    false,
+    false,
+    false
+   ],
+   "flow": "컴플라이언스 매트릭스",
+   "evidence": {
+    "0": {
+     "q": "RequirementSyncServiceTest IT-09-050 1 TC-COMP-077 다시분석_조항표기만다름_번호와매핑유지",
+     "r": "통과",
+     "at": "2026-11-24 23:27:21"
+    },
+    "1": {
+     "q": "RequirementSyncServiceTest IT-09-050 2 TC-COMP-078 다시분석_같은원문두줄_조항바뀜_이어받지않음",
+     "r": "통과",
+     "at": "2026-11-24 23:27:21"
+    },
+    "2": {
+     "q": "상용 DB opportunity_requirement_items(Casey 공고 713654bf) req_id, 원문을 다시 분석 전(23:1x) 과 후(23:25:52) 로 떠서 대조, requirement_fulfillment_maps 도 대조",
+     "r": "before 118 after 147\nsame text one-to-one pairs 79 kept REQ ID 79 REQ ID changed 0\n  of kept: clause changed 16 party changed 6\ntexts with two or more lines on a side 0\nREQ IDs kept 79 gone 39 new 68 new max REQ-279\ntexts only before 39 only after 68\nCLAUSE REQ-128 'Factor A Subfactor 3' -> 'Addendum 52.212-1 §3.1 Subfactor 3'\nCLAUSE REQ-129 'Factor A Subfactor 4' -> 'Addendum 52.212-1 §3.1 Subfactor 4'\nCLAUSE REQ-130 'Factor B' -> 'Addendum 52.212-1 §3.2'\nCLAUSE REQ-131 'Factor C' -> 'Addendum 52.212-1 §3.3'\nCLAUSE REQ-133 'Factor C' -> 'Addendum 52.212-1 §3.3'\nfulfillment maps: kept REQ IDs before 54 after 54 same map ids 54, gone REQ IDs maps 5 removed, REQ-less items maps 5 both sides\nnotice e074683d COMPLETED 2026-11-24 23:25:52, last_req_no 211 -> 279\n",
+     "at": "2026. 11. 24. 오후 11:27:40"
+    }
+   },
+   "route": "절차대로",
+   "rec": 0
   }
  }
 }
