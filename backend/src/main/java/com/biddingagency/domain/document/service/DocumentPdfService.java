@@ -45,6 +45,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -122,7 +123,15 @@ public class DocumentPdfService {
         return out;
     }
 
-    /** 표지, 글 조각, 붙임 쪽을 차례로 잇는다. 붙임 뒤의 글은 새 쪽에서 시작한다 */
+    /** 이 PDF 에 이미 이은 고객 서류의 한 쪽 */
+    private record SourcePage(UUID documentId, int page) {
+    }
+
+    /**
+     * 표지, 글 조각, 붙임 쪽을 차례로 잇는다. 붙임 뒤의 글은 새 쪽에서 시작한다.
+     * 증빙 줄마다 붙임 자리가 따로 있어 같은 서류 쪽을 여러 자리가 쓰므로, 같은 쪽은 처음 자리에만 잇고
+     * 뒤 자리에는 앞에 이은 쪽을 가리키는 한 줄을 둔다. 낙찰 제안서도 증빙 쪽을 한 번만 싣는다(BIZ-137)
+     */
     private byte[] merge(DocumentExportSource.Source source, List<PageKind> kinds) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (PdfDocument target = new PdfDocument(new PdfWriter(out))) {
@@ -131,17 +140,41 @@ public class DocumentPdfService {
                 append(merger, target, titlePdf(source), PageKind.TITLE, kinds);
             }
             List<Block> pending = new ArrayList<>();
+            Map<SourcePage, Integer> placed = new HashMap<>();
             for (Block block : source.blocks()) {
                 if (block instanceof Attachment a) {
-                    if (!pending.isEmpty()) {
-                        append(merger, target, bodyPdf(pending, source.format(), target.getNumberOfPages() == 0),
-                                PageKind.BODY, kinds);
-                        pending.clear();
+                    if (a.pageFrom() < 1 || a.pageTo() < a.pageFrom()) {
+                        // 틀린 쪽 범위의 사유는 잇는 쪽이 낸다
+                        documentPagesService.copyInto(merger, a.documentId(), a.fileName(), a.pageFrom(), a.pageTo());
                     }
-                    int before = target.getNumberOfPages();
-                    documentPagesService.copyInto(merger, a.documentId(), a.fileName(), a.pageFrom(), a.pageTo());
-                    for (int i = before; i < target.getNumberOfPages(); i++) {
-                        kinds.add(PageKind.ATTACHMENT);
+                    int p = a.pageFrom();
+                    while (p <= a.pageTo()) {
+                        boolean seen = placed.containsKey(new SourcePage(a.documentId(), p));
+                        int q = p;
+                        while (q < a.pageTo() && placed.containsKey(new SourcePage(a.documentId(), q + 1)) == seen) {
+                            q++;
+                        }
+                        if (seen) {
+                            List<Integer> at = new ArrayList<>();
+                            for (int page = p; page <= q; page++) {
+                                at.add(placed.get(new SourcePage(a.documentId(), page)));
+                            }
+                            pending.add(new Para(List.of(new Run(RenderStyle.attachedEarlierLine(a.fileName(), p, q, at),
+                                    false, false, false, false)), DocumentRenderModel.Align.LEFT));
+                        } else {
+                            if (!pending.isEmpty()) {
+                                append(merger, target, bodyPdf(pending, source.format(), target.getNumberOfPages() == 0),
+                                        PageKind.BODY, kinds);
+                                pending.clear();
+                            }
+                            int before = target.getNumberOfPages();
+                            documentPagesService.copyInto(merger, a.documentId(), a.fileName(), p, q);
+                            for (int i = before; i < target.getNumberOfPages(); i++) {
+                                kinds.add(PageKind.ATTACHMENT);
+                                placed.put(new SourcePage(a.documentId(), p + i - before), i + 1);
+                            }
+                        }
+                        p = q + 1;
                     }
                 } else {
                     pending.add(block);

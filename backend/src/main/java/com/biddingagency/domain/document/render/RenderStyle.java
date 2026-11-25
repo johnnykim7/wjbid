@@ -4,6 +4,8 @@ import com.biddingagency.domain.document.format.EffectiveFormat;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -58,6 +60,30 @@ public final class RenderStyle {
     public static String attachmentLine(String fileName, int from, int to) {
         String pages = from == to ? "page " + from : "pages " + from + "-" + to;
         return "Attachment: " + fileName + " (" + pages + ")";
+    }
+
+    /**
+     * 문서 PDF 에서 이미 앞에 이은 고객 서류 쪽을 가리키는 한 줄. 쪽 번호는 이 PDF 의 쪽 순서(표지 포함)라
+     * "Page N of M" 의 N 과 같고, 이어지지 않으면 쉼표로 잇는다(BIZ-137)
+     */
+    public static String attachedEarlierLine(String fileName, int from, int to, List<Integer> placedPages) {
+        List<Integer> sorted = placedPages.stream().distinct().sorted().toList();
+        List<String> ranges = new ArrayList<>();
+        int start = sorted.get(0);
+        int prev = start;
+        for (int i = 1; i <= sorted.size(); i++) {
+            if (i < sorted.size() && sorted.get(i) == prev + 1) {
+                prev = sorted.get(i);
+                continue;
+            }
+            ranges.add(start == prev ? String.valueOf(start) : start + "-" + prev);
+            if (i < sorted.size()) {
+                start = sorted.get(i);
+                prev = start;
+            }
+        }
+        String where = (sorted.size() == 1 ? "page " : "pages ") + String.join(", ", ranges);
+        return attachmentLine(fileName, from, to) + " is included on " + where + " of this document";
     }
 
     public static String titleDate(LocalDate date) {

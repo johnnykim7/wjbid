@@ -58,6 +58,7 @@ import static org.mockito.BDDMockito.given;
 /**
  * TC-DOC-480 ~ 482, 502: 문서 PDF 의 붙임 자리에 고객 서류 원본 쪽 (CR-173 2회차, BIZ-137)
  * TC-DOC-559, 560, 561, 564 ~ 570, 576 ~ 580: 문서 서식대로 그린 문서 PDF (CR-173 4회차, BIZ-153)
+ * TC-DOC-608 ~ 610: 같은 고객 서류 쪽은 한 문서 PDF 에 한 번만 잇기 (CR-210 7차, BIZ-137)
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentPdfServiceTest {
@@ -420,6 +421,56 @@ class DocumentPdfServiceTest {
                 .filter(c -> c.size() == 12f).map(Chunk::y).distinct().count();
 
         assertThat(lines).isEqualTo(41);
+    }
+
+    @Test
+    @DisplayName("IT-10-158 1,2 TC-DOC-608 PDF_같은쪽두자리_처음만잇고뒤는가리킴")
+    void PDF_같은쪽두자리_처음만잇고뒤는가리킴() throws IOException {
+        givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, "reg.pdf", 2, 3),
+                paragraph("Middle"), evidencePages(clientDocumentId, "reg.pdf", 2, 3), paragraph("End")));
+        givenClientPdf("first", "second", "third");
+
+        DocumentPdfService.Exported exported = service.export(documentId);
+        List<String> pages = TestPdfs.texts(exported.content());
+
+        assertThat(List.<Object>of(pages.size(), pages.get(1), pages.get(2), exported.pages().attachmentPages()))
+                .containsExactly(4, "second", "third", 2);
+        assertThat(pages.get(3)).contains("Middle",
+                "Attachment: reg.pdf (pages 2-3) is included on pages 2-3 of this document", "End");
+    }
+
+    @Test
+    @DisplayName("IT-10-158 3 TC-DOC-609 PDF_일부겹침_새쪽만잇음")
+    void PDF_일부겹침_새쪽만잇음() throws IOException {
+        givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, "reg.pdf", 2, 3),
+                paragraph("Middle"), evidencePages(clientDocumentId, "reg.pdf", 2, 4)));
+        givenClientPdf("first", "second", "third", "fourth");
+
+        DocumentPdfService.Exported exported = service.export(documentId);
+        List<String> pages = TestPdfs.texts(exported.content());
+
+        assertThat(List.<Object>of(pages.size(), pages.get(1), pages.get(2), pages.get(4),
+                exported.pages().attachmentPages())).containsExactly(5, "second", "third", "fourth", 3);
+        assertThat(pages.get(3)).contains("Middle",
+                "Attachment: reg.pdf (pages 2-3) is included on pages 2-3 of this document");
+    }
+
+    @Test
+    @DisplayName("IT-10-158 4 TC-DOC-610 PDF_다른서류같은쪽번호_둘다잇음")
+    void PDF_다른서류같은쪽번호_둘다잇음() throws IOException {
+        UUID otherDocumentId = UUID.randomUUID();
+        givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, "reg.pdf", 2, 2),
+                evidencePages(otherDocumentId, "tax.pdf", 2, 2)));
+        givenClientPdf("first", "second", "third");
+        given(readingService.storedFile(otherDocumentId))
+                .willReturn(Optional.of(new StoredFile("tax.pdf", "application/pdf", "bid/tax.pdf")));
+        given(storageService.load("bid/tax.pdf")).willReturn(TestPdfs.pages("one", "two"));
+
+        DocumentPdfService.Exported exported = service.export(documentId);
+        List<String> pages = TestPdfs.texts(exported.content());
+
+        assertThat(pages.subList(1, pages.size())).containsExactly("second", "two");
+        assertThat(String.join("\n", pages)).doesNotContain("is included on");
     }
 
     private static float firstBaseline(byte[] pdf, int pageNo, float size) throws IOException {
