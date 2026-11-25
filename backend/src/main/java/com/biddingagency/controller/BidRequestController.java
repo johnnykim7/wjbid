@@ -47,8 +47,8 @@ public class BidRequestController {
             @AuthenticationPrincipal CustomUserDetails userDetails) {
         // CR-157: 입찰 신청은 공고문 상세에서 하므로 회원만(BIZ-071)
         membershipService.requireMember(userDetails.getMember().getId());
-        // CR-016: 고객이 보유한 id는 noticeId. 신청은 원본 opportunity 단위 → 변환.
-        Notice notice = noticeService.findById(request.getOpportunityId());
+        // CR-016: 고객이 보유한 id는 noticeId. 신청은 원본 opportunity 단위로 받는다. 숨긴 공고문은 받지 않는다(BIZ-161)
+        Notice notice = noticeService.findVisibleForApply(request.getOpportunityId());
         UUID opportunityId = notice.getOpportunity().getId();
         BidRequest bidRequest = bidRequestService.createBidRequest(
                 userDetails.getMember().getId(),

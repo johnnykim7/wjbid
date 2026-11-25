@@ -18,7 +18,9 @@ public class ProposalReviewException extends RuntimeException {
         REVIEW_NOT_IN_REVIEW,
         REVIEW_NO_SECTION,
         REVIEW_SECTION_DRAFTING,
-        REVIEW_RUNNING
+        REVIEW_RUNNING,
+        /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 없다 */
+        REVIEW_NOTICE_NOT_READY
     }
 
     /** 반영을 막는 사유 (BIZ-146) */
@@ -28,7 +30,9 @@ public class ProposalReviewException extends RuntimeException {
         SECTION_LOCKED,
         SECTION_DRAFTING,
         REVIEW_RUNNING,
-        NOT_IN_REVIEW
+        NOT_IN_REVIEW,
+        /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 없다 */
+        NOTICE_NOT_READY
     }
 
     private final HttpStatus status;

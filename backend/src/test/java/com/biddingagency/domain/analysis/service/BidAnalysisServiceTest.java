@@ -70,6 +70,7 @@ class BidAnalysisServiceTest {
     @Mock private AIWorkflowService aiWorkflowService;
     @Mock private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
     @Mock private SystemSettingService settingService;
+    @Mock private com.biddingagency.domain.proposal.service.DocumentCompositionService documentCompositionService;
 
     private final MovableClock clock = new MovableClock(Instant.parse("2026-10-25T03:00:00Z"));
     private final Map<UUID, BidAnalysis> store = new LinkedHashMap<>();
@@ -82,7 +83,8 @@ class BidAnalysisServiceTest {
     @BeforeEach
     void setUp() {
         service = new BidAnalysisService(analysisRepository, bidRequestRepository, memberRepository,
-                documentReadingService, aiWorkflowService, winStrategyService, settingService, objectMapper, clock, 5000, 360);
+                documentReadingService, aiWorkflowService, winStrategyService, settingService, documentCompositionService,
+                objectMapper, clock, 5000, 360);
         bid = bidIn(BidRequestState.ANALYZING);
 
         lenient().when(analysisRepository.save(any(BidAnalysis.class))).thenAnswer(inv -> {
@@ -100,12 +102,15 @@ class BidAnalysisServiceTest {
                         .filter(a -> a.getBidRequestId().equals(inv.getArgument(0)))
                         .max(Comparator.comparing(BidAnalysis::getStartedAt)));
         lenient().when(settingService.findValue(any())).thenReturn(Optional.empty());
+        lenient().when(documentCompositionService.noticeReady(any())).thenReturn(true);
     }
 
     // ─── 준비 ───────────────────────────────────────────────────────────
 
     private BidRequest bidIn(BidRequestState state) {
-        BidRequest b = TestHelper.withId(BidRequest.builder().state(state).stateHistory(new ArrayList<>()).build());
+        com.biddingagency.domain.opportunity.entity.Opportunity opp = TestHelper.withId(
+                com.biddingagency.domain.opportunity.entity.Opportunity.builder().noticeId("N-" + state).title("t").build());
+        BidRequest b = TestHelper.withId(BidRequest.builder().opportunity(opp).state(state).stateHistory(new ArrayList<>()).build());
         lenient().when(bidRequestRepository.findByIdForUpdate(b.getId())).thenReturn(Optional.of(b));
         lenient().when(bidRequestRepository.findById(b.getId())).thenReturn(Optional.of(b));
         return b;
@@ -235,6 +240,44 @@ class BidAnalysisServiceTest {
         assertThatThrownBy(() -> service.rerun(bid.getId(), adminId))
                 .isInstanceOfSatisfying(BidAnalysisException.class,
                         e -> assertThat(e.getReason()).isEqualTo(Reason.READING_IN_PROGRESS));
+    }
+
+    @Test
+    @DisplayName("IT-10-153 1 TC-DOC-602 분석진입_분석끝난공고문없음_입찰분석시작안함")
+    void 분석끝난공고문없음_시작안함() {
+        given(documentCompositionService.noticeReady(bid.getOpportunity().getId())).willReturn(false);
+
+        assertThat(service.startIfReady(bid.getId())).isFalse();
+        assertThat(store).isEmpty();
+        then(aiWorkflowService).should(never()).runBidAnalysisAsync(any(), any());
+    }
+
+    @Test
+    @DisplayName("IT-10-153 2 TC-DOC-602 다시분석_분석끝난공고문없음_두번다409_회차없음")
+    void 다시분석_분석끝난공고문없음_409() {
+        given(documentCompositionService.noticeReady(bid.getOpportunity().getId())).willReturn(false);
+
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> service.rerun(bid.getId(), adminId))
+                    .isInstanceOfSatisfying(BidAnalysisException.class, e -> {
+                        assertThat(e.getCode()).isEqualTo("BID_ANALYSIS_NOT_ALLOWED");
+                        assertThat(e.getReason()).isEqualTo(Reason.NOTICE_NOT_READY);
+                    });
+        }
+        assertThat(store).isEmpty();
+        then(aiWorkflowService).should(never()).runBidAnalysisAsync(any(), any());
+    }
+
+    @Test
+    @DisplayName("IT-10-153 3 TC-DOC-602 개요_분석끝난공고문없음_noticeReady거짓")
+    void 개요_분석끝난공고문없음() {
+        given(documentCompositionService.noticeReady(bid.getOpportunity().getId())).willReturn(false);
+
+        Overview overview = service.overview(bid.getId());
+
+        assertThat(overview.analysis()).isNull();
+        assertThat(overview.noticeReady()).isFalse();
+        assertThat(service.overview(bidIn(BidRequestState.ANALYZING).getId()).noticeReady()).isTrue();
     }
 
     @Test

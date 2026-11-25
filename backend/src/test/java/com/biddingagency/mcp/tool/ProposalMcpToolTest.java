@@ -102,7 +102,8 @@ class ProposalMcpToolTest {
 
     @BeforeEach
     void setUp() {
-        DocumentCompositionService compositionService = new DocumentCompositionService(noticeRepository, "COVER_LETTER,TECHNICAL_PROPOSAL");
+        DocumentCompositionService compositionService = new DocumentCompositionService(noticeRepository,
+                org.mockito.Mockito.mock(com.biddingagency.domain.bid.repository.BidRequestRepository.class), "COVER_LETTER,TECHNICAL_PROPOSAL");
         ComplianceService complianceService = new ComplianceService(bidRequestRepository, requirementRepository,
                 fulfillmentMapRepository, documentRepository, noticeRepository, proposalService, compositionService,
                 Clock.systemDefaultZone());
@@ -383,8 +384,7 @@ class ProposalMcpToolTest {
                 .extractedFactsJsonRaw(factsJson)
                 .build();
         given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
-        given(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
-                OpportunityVisibility.VISIBLE)).willReturn(Optional.of(notice));
+        given(noticeRepository.findBidNotice(f.opportunityId())).willReturn(Optional.of(notice));
         lenient().when(requirementRepository.findByOpportunityIdAndReqIdIsNotNullOrderBySortOrderAsc(f.opportunityId()))
                 .thenReturn(List.of(req1, req2));
         return objectMapper.readTree(tool.getProposalDesignInput(Map.of("documentId", document.getId().toString())));
@@ -465,8 +465,7 @@ class ProposalMcpToolTest {
         lenient().when(requirementRepository.findByOpportunityIdAndReqIdIsNotNullOrderBySortOrderAsc(f.opportunityId()))
                 .thenReturn(lines);
         lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
-        lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
-                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(notice));
+        lenient().when(noticeRepository.findBidNotice(f.opportunityId())).thenReturn(Optional.of(notice));
     }
 
     /** 기본 15줄에 정부 양식 줄 REQ-016(평가 항목 없음), REQ-017(F1)을 더한 공고. 공고 매트릭스에도 양식 줄이 있어 구성에 정부 양식 문서가 든다 */
@@ -612,8 +611,7 @@ class ProposalMcpToolTest {
                 .factorTreeJsonRaw(factorTreeJson).extractedFactsJsonRaw(FACTS)
                 .priceItemsJsonRaw("{\"items\":[{\"clin\":\"0001AA\",\"quantity\":843.5,\"unit\":\"Acre\"}]}").build();
         lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
-        lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
-                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(notice));
+        lenient().when(noticeRepository.findBidNotice(f.opportunityId())).thenReturn(Optional.of(notice));
     }
 
     private ProposalSection sectionOf(BidDocument document) {
@@ -1155,8 +1153,7 @@ class ProposalMcpToolTest {
         Notice notice = Notice.builder().opportunity(f.opportunity).generationStatus(NoticeGenerationStatus.COMPLETED)
                 .extractedFactsJsonRaw(FORMAT_FACTS).build();
         lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
-        lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
-                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(notice));
+        lenient().when(noticeRepository.findBidNotice(f.opportunityId())).thenReturn(Optional.of(notice));
     }
 
     private Map<String, Object> twoSectionArgs(Map<String, Object> submissionFormat) {
@@ -1211,8 +1208,7 @@ class ProposalMcpToolTest {
                         + "{\"key\":\"제출서류 구조\",\"value\":\"2개 PDF: File 1 비가격(요소 1~4, 최대 25쪽, "
                         + "표지·목차·OEM 수료증·PPQ 제외), File 2 가격·비즈니스(쪽수 제한 없음)\"}]").build();
         lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
-        lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
-                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(notice));
+        lenient().when(noticeRepository.findBidNotice(f.opportunityId())).thenReturn(Optional.of(notice));
         givenSavedStructure(f.section("Quality", List.of("REQ-001")));
         Map<String, Object> args = twoSectionArgs(null);
         args.put("submissionFormat", "{\"pageSize\":\"LETTER\",\"marginsInch\":0.75,\"bodyFontPt\":11,"
@@ -1237,8 +1233,7 @@ class ProposalMcpToolTest {
         Notice notice = Notice.builder().opportunity(f.opportunity).generationStatus(NoticeGenerationStatus.COMPLETED)
                 .extractedFactsJsonRaw(factsJson).build();
         lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
-        lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(),
-                OpportunityVisibility.VISIBLE)).thenReturn(Optional.of(notice));
+        lenient().when(noticeRepository.findBidNotice(f.opportunityId())).thenReturn(Optional.of(notice));
         givenSavedStructure(f.section("Quality", List.of("REQ-001")));
         Map<String, Object> args = twoSectionArgs(null);
         args.put("submissionFormat", submissionFormat);

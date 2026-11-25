@@ -176,7 +176,8 @@ public class ProposalReviewService {
         ApplyBlocker common = bidRequest.getState() != BidRequestState.REVIEW ? ApplyBlocker.NOT_IN_REVIEW
                 : review != null && review.isRunning() ? ApplyBlocker.REVIEW_RUNNING
                 : sections.values().stream().anyMatch(s -> s.getStatus() == SectionStatus.DRAFTING)
-                ? ApplyBlocker.SECTION_DRAFTING : null;
+                ? ApplyBlocker.SECTION_DRAFTING
+                : !noticeReady(bidRequest) ? ApplyBlocker.NOTICE_NOT_READY : null;
         Map<UUID, String> currentHashes = common != null ? Map.of() : currentHashes(sections.values());
         List<Rejection> rejected = new ArrayList<>();
         List<ProposalReviewFinding> chosen = new ArrayList<>();
@@ -517,7 +518,7 @@ public class ProposalReviewService {
     }
 
     /** BIZ-147. 상태가 맞지 않으면 그 사유 하나를 낸다 */
-    private static StartBlocker startBlocker(BidRequest bidRequest, List<DocumentSections> tree, ProposalReview current) {
+    private StartBlocker startBlocker(BidRequest bidRequest, List<DocumentSections> tree, ProposalReview current) {
         if (bidRequest.getState() != BidRequestState.REVIEW) {
             return StartBlocker.REVIEW_NOT_IN_REVIEW;
         }
@@ -531,7 +532,15 @@ public class ProposalReviewService {
         if (current != null && current.isRunning()) {
             return StartBlocker.REVIEW_RUNNING;
         }
+        if (!noticeReady(bidRequest)) {
+            return StartBlocker.REVIEW_NOTICE_NOT_READY;
+        }
         return null;
+    }
+
+    /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 있는지. 공개 여부는 보지 않는다 */
+    private boolean noticeReady(BidRequest bidRequest) {
+        return documentCompositionService.noticeReady(bidRequest.getOpportunity().getId());
     }
 
     private List<DocumentSections> tree(BidRequest bidRequest) {

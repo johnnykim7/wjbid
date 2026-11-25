@@ -75,8 +75,17 @@ public class NoticeService {
     // ── 조회 ──────────────────────────────────────────────
 
     public Notice findById(UUID noticeId) {
-        return noticeRepository.findById(noticeId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "공고문을 찾을 수 없습니다"));
+        return noticeRepository.findById(noticeId).orElseThrow(NoticeService::notFound);
+    }
+
+    /** BIZ-161: 고객 입찰 신청이 찾는 공고문. 숨긴 공고문은 없는 번호와 같은 404 다 */
+    public Notice findVisibleForApply(UUID noticeId) {
+        return noticeRepository.findByIdAndVisibility(noticeId, OpportunityVisibility.VISIBLE)
+                .orElseThrow(NoticeService::notFound);
+    }
+
+    private static ResponseStatusException notFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "공고문을 찾을 수 없습니다");
     }
 
     /** 못 찾음을 값으로 다뤄야 하는 곳(MCP 조회 도구)이 쓴다 */
@@ -151,6 +160,11 @@ public class NoticeService {
     }
 
     /** CR-024: 한 원본의 노출 중인 공고문 중 최신 1건 (BidRequest 한글 타이틀+필요서류 매핑용) */
+    /** BIZ-162 입찰 건이 쓰는 공고문 */
+    public Optional<Notice> findBidNotice(UUID opportunityId) {
+        return noticeRepository.findBidNotice(opportunityId);
+    }
+
     public Optional<Notice> findLatestVisibleByOpportunityId(UUID opportunityId) {
         return noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(
                 opportunityId, OpportunityVisibility.VISIBLE);

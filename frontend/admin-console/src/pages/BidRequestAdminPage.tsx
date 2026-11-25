@@ -27,6 +27,7 @@ import {
 } from '@therecommerce-develop/ds-ui'
 import { getAdminBidRequests, transitionBidRequest } from '../api/client'
 import { STATE_LABELS } from '../utils/bidState'
+import { isNoticeNotReady, NOTICE_NOT_READY_MESSAGE } from '../utils/noticeReady'
 import StateBadge from '../components/StateBadge'
 import ListPagination from '../components/ListPagination'
 import { TableMessageRow } from '../components/LoadState'
@@ -112,8 +113,8 @@ export default function BidRequestAdminPage() {
       await transitionBidRequest(modal.bidRequestId, selectedNextState, notes)
       setModal(null)
       load(filterState, page)
-    } catch {
-      setError('상태 전환에 실패했습니다.')
+    } catch (err: unknown) {
+      setError(isNoticeNotReady(err) ? NOTICE_NOT_READY_MESSAGE : '상태 전환에 실패했습니다.')
     } finally {
       setTransitioning(false)
     }

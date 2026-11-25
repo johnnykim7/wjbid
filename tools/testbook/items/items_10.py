@@ -2685,7 +2685,16 @@ dict(id='IT-10-152', flow='입찰 분석', kind='정상', title='신청 뒤 공�
             '3. 3단계 문서 구성 끝에 정부 양식 문서가 있고 기본 구성(표지, 기술 제안서)이 아니다\n'
             '4. 4단계 요구 항목 줄마다 REQ ID 옆에 그 요구의 원문 문장이 보인다',
      judge=['서버', '단위', '단위', '가상'],
-     req=['BID-DOC-006'], fc=['BID-DOC-006'], screen='관리자 /bid-requests/{id}', pri='High'),
+     req=['BID-DOC-006'], fc=['BID-DOC-006'], screen='관리자 /bid-requests/{id}', pri='High',
+     # 원본 공고의 분석이 끝난 공고문 가운데 가장 늦은 것이 숨긴 공고문인 입찰 건. 읽기만 한다
+     probe={1: dict(steps=[('sql', f"SELECT {uuid_of('br.id')} AS id, {uuid_of('n.id')} AS notice FROM bid_requests br "
+                                   "JOIN notices n ON n.opportunity_id = br.opportunity_id "
+                                   "WHERE n.visibility = 'HIDDEN' AND n.generation_status = 'COMPLETED' AND NOT EXISTS ("
+                                   "SELECT 1 FROM notices n2 WHERE n2.opportunity_id = n.opportunity_id AND n2.generation_status = 'COMPLETED' "
+                                   "AND n2.analyzed_at > n.analyzed_at) ORDER BY br.created_at DESC LIMIT 1"),
+                           ('api', ADMIN, 'GET', '/api/admin/bid-requests/{val:0:id}')],
+                    need="len(r[0]) > 0",
+                    check="r[1]['status'] == 200 and r[1]['body'].get('noticeId') == r[0][0]['notice']")}),
 
 dict(id='IT-10-153', flow='입찰 분석', kind='예외', title='분석이 끝난 공고문이 없으면 입찰 분석을 시작하지 않고 관리자 화면에 사유를 보인다',
      pre='서버 단위시험 환경, 분석 단계에 들어가는 입찰 건 1건(그 원본 공고의 공고문이 다시 분석 중), 관리자 화면 가상 시험 환경',
@@ -2747,7 +2756,7 @@ dict(id='IT-10-157', flow='전체 리뷰', kind='예외', title='분석이 끝�
            '2. 처리 전 지적 둘의 반영을 요청하는 단위시험을 돌린다\n'
            '3. 관리자 입찰 건 상세의 전체 리뷰 영역을 notStartableReason REVIEW_NOTICE_NOT_READY 로 그린다\n'
            '4. 같은 영역에서 반영을 눌러 지적마다 NOTICE_NOT_READY 거부를 받는다',
-     expect='1. 1단계 요청이 409 PROPOSAL_REVIEW_NOT_STARTABLE, reason REVIEW_NOTICE_NOT_READY 이고 리뷰 회차가 생기지 않는다\n'
+     expect='1. 1단계 요청이 409 REVIEW_NOT_STARTABLE, reason REVIEW_NOTICE_NOT_READY 이고 리뷰 회차가 생기지 않는다\n'
             '2. 2단계 두 지적 모두 사유 NOTICE_NOT_READY 로 거부되고 지적 상태와 절 상태가 그대로다\n'
             '3. 3단계 영역에 "공고 분석이 끝나야 리뷰할 수 있습니다" 가 보이고 [전체 리뷰] 를 누를 수 없다\n'
             '4. 4단계 지적마다 "공고 분석이 끝나야 반영할 수 있습니다" 가 보인다',

@@ -93,6 +93,7 @@ const START_BLOCKER: Record<string, string> = {
   REVIEW_NO_SECTION: '리뷰할 절이 없습니다',
   REVIEW_SECTION_DRAFTING: '작성 중이거나 아직 쓰지 않은 절이 있습니다',
   REVIEW_RUNNING: '리뷰가 돌고 있습니다',
+  REVIEW_NOTICE_NOT_READY: '공고 분석이 끝나야 리뷰할 수 있습니다',
 }
 
 export function startBlockerLabel(code: string | null | undefined): string | null {
@@ -107,6 +108,7 @@ const APPLY_REJECTION: Record<string, string> = {
   SECTION_DRAFTING: '작성 중인 절이 있습니다',
   REVIEW_RUNNING: '리뷰가 돌고 있습니다',
   NOT_IN_REVIEW: '관리자 검토 단계가 아닙니다',
+  NOTICE_NOT_READY: '공고 분석이 끝나야 반영할 수 있습니다',
 }
 
 export function applyRejectionLabel(code: string): string {

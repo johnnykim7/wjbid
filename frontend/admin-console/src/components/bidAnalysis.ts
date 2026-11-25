@@ -67,6 +67,8 @@ export interface BidAnalysis {
 export interface BidAnalysisOverview {
   analysis: BidAnalysis | null
   readingInProgress: boolean
+  /** 분석이 끝난 공고문이 있어 입찰 분석을 시작할 수 있다 (CR-210, BIZ-162) */
+  noticeReady: boolean
 }
 
 export const OUR_COMPANY = 'OUR_COMPANY'

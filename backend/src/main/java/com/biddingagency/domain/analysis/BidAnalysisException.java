@@ -13,7 +13,9 @@ public class BidAnalysisException extends RuntimeException {
     public enum Reason {
         NOT_ANALYZING,
         ANALYSIS_RUNNING,
-        READING_IN_PROGRESS
+        READING_IN_PROGRESS,
+        /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 없다 */
+        NOTICE_NOT_READY
     }
 
     private final HttpStatus status;

@@ -35,6 +35,7 @@ import { ToneBadge } from '../components/StateBadge'
 import { Loading } from '../components/LoadState'
 import { pageRange } from '../components/proposalPlanning'
 import { openPdf } from '../utils/files'
+import { isNoticeNotReady, NOTICE_NOT_READY_MESSAGE } from '../utils/noticeReady'
 import { readingStatusLabel } from '../components/documentReading'
 import type { SourceDocument } from '../components/documentReading'
 import type { Coverage } from '../components/CoverageBand'
@@ -250,8 +251,9 @@ export default function ProposalTreePage() {
       setError(null)
       await loadCoverage()
       toast.success('재검증을 시작했습니다. 잠시 후 새로고침하면 결과가 갱신됩니다.')
-    } catch {
-      setError('재검증 요청에 실패했습니다.')
+    } catch (e: unknown) {
+      if (isNoticeNotReady(e)) toast.error(NOTICE_NOT_READY_MESSAGE)
+      else setError('재검증 요청에 실패했습니다.')
     } finally {
       setActing(false)
     }
@@ -267,6 +269,10 @@ export default function ProposalTreePage() {
       await loadDetail(sectionId)
       await loadCoverage()
     } catch (e: unknown) {
+      if (isNoticeNotReady(e)) {
+        toast.error(NOTICE_NOT_READY_MESSAGE)
+        return
+      }
       const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
       setError(msg || '재생성 요청에 실패했습니다.')
     } finally {

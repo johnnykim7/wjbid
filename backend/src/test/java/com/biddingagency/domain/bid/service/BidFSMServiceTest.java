@@ -10,6 +10,8 @@ import com.biddingagency.domain.compliance.RequirementSlotsNotFulfilledException
 import com.biddingagency.domain.compliance.service.ComplianceService;
 import com.biddingagency.domain.event.BidRequestStateChangedEvent;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.notice.NoticeNotReadyException;
+import com.biddingagency.domain.notice.NoticeNotReadyExceptionHandler;
 import com.biddingagency.domain.opportunity.entity.OpportunityRequirementItem;
 import com.biddingagency.domain.reading.DocumentReadingException;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -59,6 +61,8 @@ class BidFSMServiceTest {
     private com.biddingagency.domain.strategy.service.WinStrategyService winStrategyService;
     @Mock
     private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
+    @Mock
+    private com.biddingagency.domain.proposal.service.DocumentCompositionService documentCompositionService;
 
     @InjectMocks
     private BidFSMService fsmService;
@@ -349,6 +353,7 @@ class BidFSMServiceTest {
         // given
         UUID bidRequestId = UUID.randomUUID();
         BidRequest bidRequest = BidRequest.builder()
+                .opportunity(opportunity())
                 .state(BidRequestState.REVIEW)
                 .stateHistory(new ArrayList<>())
                 .build();
@@ -518,6 +523,7 @@ class BidFSMServiceTest {
 
     private BidRequest bidIn(UUID bidRequestId, BidRequestState state) {
         BidRequest bidRequest = BidRequest.builder()
+                .opportunity(opportunity())
                 .state(state)
                 .stateHistory(new ArrayList<>())
                 .build();
@@ -650,5 +656,74 @@ class BidFSMServiceTest {
         order.verify(bidAnalysisService).requireGoDecision(bidRequestId);
         order.verify(winStrategyService).requireApproved(bidRequestId);
         assertThat(bidRequest.getState()).isEqualTo(BidRequestState.GENERATING);
+    }
+
+    private static com.biddingagency.domain.opportunity.entity.Opportunity opportunity() {
+        com.biddingagency.domain.opportunity.entity.Opportunity opp =
+                com.biddingagency.domain.opportunity.entity.Opportunity.builder().noticeId("N-1").title("견본 공고").build();
+        ReflectionTestUtils.setField(opp, "id", UUID.randomUUID());
+        return opp;
+    }
+
+    private void noticeNotReady(BidRequest bidRequest) {
+        willThrow(new NoticeNotReadyException())
+                .given(documentCompositionService).requireNotice(bidRequest.getOpportunity().getId());
+    }
+
+    // TC-DOC-604: 분석 단계 가드를 모두 통과해도 분석이 끝난 공고문이 없으면 문서 작성 중으로 넘어가지 않는다 (CR-210, BIZ-162)
+    @Test
+    @DisplayName("IT-10-155 1 TC-DOC-604 분석에서작성중전환_분석끝난공고문없음_409_상태그대로")
+    void 분석에서작성중전환_분석끝난공고문없음_409() {
+        UUID bidRequestId = UUID.randomUUID();
+        BidRequest bidRequest = bidIn(bidRequestId, BidRequestState.ANALYZING);
+        noticeNotReady(bidRequest);
+
+        assertThatThrownBy(() -> fsmService.transition(bidRequestId, BidRequestState.GENERATING, UUID.randomUUID(), "admin", ""))
+                .isInstanceOf(NoticeNotReadyException.class);
+
+        InOrder order = inOrder(bidAnalysisService, winStrategyService, documentCompositionService);
+        order.verify(bidAnalysisService).requireGoDecision(bidRequestId);
+        order.verify(winStrategyService).requireApproved(bidRequestId);
+        order.verify(documentCompositionService).requireNotice(bidRequest.getOpportunity().getId());
+        assertThat(bidRequest.getState()).isEqualTo(BidRequestState.ANALYZING);
+        then(bidRequestRepository).should(never()).save(any());
+        then(planningService).should(never()).startForGenerating(any(), any());
+        assertThat(new NoticeNotReadyExceptionHandler().handle(new NoticeNotReadyException()))
+                .satisfies(r -> {
+                    assertThat(r.getStatusCode().value()).isEqualTo(409);
+                    assertThat(r.getBody()).containsEntry("error", "NOTICE_NOT_READY");
+                });
+    }
+
+    @Test
+    @DisplayName("IT-10-155 2 TC-DOC-604 관리자검토에서작성중전환_분석끝난공고문없음_409_상태그대로")
+    void 관리자검토에서작성중전환_분석끝난공고문없음_409() {
+        UUID bidRequestId = UUID.randomUUID();
+        BidRequest bidRequest = bidIn(bidRequestId, BidRequestState.REVIEW);
+        noticeNotReady(bidRequest);
+
+        assertThatThrownBy(() -> fsmService.transition(bidRequestId, BidRequestState.GENERATING, UUID.randomUUID(), "admin", ""))
+                .isInstanceOf(NoticeNotReadyException.class);
+
+        assertThat(bidRequest.getState()).isEqualTo(BidRequestState.REVIEW);
+        then(bidRequestRepository).should(never()).save(any());
+        then(planningService).should(never()).startForGenerating(any(), any());
+    }
+
+    // TC-DOC-606: 문서 하나 다시 만들기도 분석이 끝난 공고문이 있어야 한다 (CR-210, BIZ-162)
+    @Test
+    @DisplayName("IT-10-156 3 TC-DOC-606 문서하나다시만들기_분석끝난공고문없음_409_생성안부름")
+    void 문서하나다시만들기_분석끝난공고문없음_409() {
+        UUID bidRequestId = UUID.randomUUID();
+        BidRequest bidRequest = bidIn(bidRequestId, BidRequestState.REVIEW);
+        noticeNotReady(bidRequest);
+        lenient().when(bidDocumentService.findByBidRequestAndType(any(), any()))
+                .thenThrow(new IllegalArgumentException("없음"));
+
+        assertThatThrownBy(() -> fsmService.regenerateDocument(
+                bidRequestId, com.biddingagency.domain.document.entity.DocumentType.TECHNICAL_PROPOSAL))
+                .isInstanceOf(NoticeNotReadyException.class);
+
+        then(aiWorkflowService).should(never()).regenerateSingleDocumentAsync(any(), any());
     }
 }

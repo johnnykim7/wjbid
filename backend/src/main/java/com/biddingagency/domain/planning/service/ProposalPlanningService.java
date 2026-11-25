@@ -365,6 +365,9 @@ public class ProposalPlanningService {
         if (current == null || !current.isWaiting()) {
             blockers.add(new ConfirmBlocker(BlockerReason.NOT_WAITING, null, List.of()));
         }
+        if (!noticeReady(bidRequest)) {
+            blockers.add(new ConfirmBlocker(BlockerReason.NOTICE_NOT_READY, null, List.of()));
+        }
         if (!blockers.isEmpty()) {
             return blockers;
         }
@@ -401,7 +404,7 @@ public class ProposalPlanningService {
         return blockers;
     }
 
-    private static List<Reason> rerunBlockers(BidRequest bidRequest, ProposalPlanning current) {
+    private List<Reason> rerunBlockers(BidRequest bidRequest, ProposalPlanning current) {
         List<Reason> blockers = new ArrayList<>();
         if (bidRequest.getState() != BidRequestState.GENERATING) {
             blockers.add(Reason.NOT_GENERATING);
@@ -412,7 +415,15 @@ public class ProposalPlanningService {
         if (current != null && current.isConfirmed()) {
             blockers.add(Reason.CONFIRMED);
         }
+        if (!noticeReady(bidRequest)) {
+            blockers.add(Reason.NOTICE_NOT_READY);
+        }
         return blockers;
+    }
+
+    /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 있는지. 공개 여부는 보지 않는다 */
+    private boolean noticeReady(BidRequest bidRequest) {
+        return documentCompositionService.noticeReady(bidRequest.getOpportunity().getId());
     }
 
     private List<DocumentType> composition(BidRequest bidRequest) {

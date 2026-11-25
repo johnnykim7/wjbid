@@ -12,7 +12,6 @@ import com.biddingagency.domain.notice.entity.Notice;
 import com.biddingagency.domain.notice.repository.NoticeRepository;
 import com.biddingagency.domain.opportunity.dto.MarketSource;
 import com.biddingagency.domain.opportunity.entity.Opportunity;
-import com.biddingagency.domain.opportunity.entity.OpportunityVisibility;
 import com.biddingagency.domain.opportunity.repository.OpportunityRepository;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -64,10 +63,7 @@ public class BidAnalysisInputService {
         BidRequest bidRequest = bidRequestRepository.findByIdWithDetails(bidRequestId)
                 .orElseThrow(() -> new IllegalArgumentException("Bid request not found: " + bidRequestId));
         Opportunity opp = bidRequest.getOpportunity();
-        Notice notice = noticeRepository
-                .findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(opp.getId(), OpportunityVisibility.VISIBLE)
-                .filter(Notice::isGenerationCompleted)
-                .orElse(null);
+        Notice notice = noticeRepository.findBidNotice(opp.getId()).orElse(null);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("bidRequestId", bidRequestId.toString());

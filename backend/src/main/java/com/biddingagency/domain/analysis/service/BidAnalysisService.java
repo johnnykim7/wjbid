@@ -13,6 +13,7 @@ import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.bid.repository.BidRequestRepository;
 import com.biddingagency.domain.bid.service.AIWorkflowService;
+import com.biddingagency.domain.proposal.service.DocumentCompositionService;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -64,6 +65,7 @@ public class BidAnalysisService {
     private final AIWorkflowService aiWorkflowService;
     private final WinStrategyService winStrategyService;
     private final SystemSettingService settingService;
+    private final DocumentCompositionService documentCompositionService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     /** 분석 중 기한. 워크플로우를 기다리는 상한(폴링 간격 x 횟수)과 같게 둔다 */
@@ -76,6 +78,7 @@ public class BidAnalysisService {
                               @Lazy AIWorkflowService aiWorkflowService,
                               @Lazy WinStrategyService winStrategyService,
                               SystemSettingService settingService,
+                              DocumentCompositionService documentCompositionService,
                               ObjectMapper objectMapper,
                               Clock clock,
                               @Value("${app.aimbase.polling.interval-ms:3000}") long pollingIntervalMs,
@@ -87,6 +90,7 @@ public class BidAnalysisService {
         this.aiWorkflowService = aiWorkflowService;
         this.winStrategyService = winStrategyService;
         this.settingService = settingService;
+        this.documentCompositionService = documentCompositionService;
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.analysisLimit = Duration.ofMillis(pollingIntervalMs * maxPollingAttempts);
@@ -96,10 +100,10 @@ public class BidAnalysisService {
 
     @Transactional
     public Overview overview(UUID bidRequestId) {
-        bidRequest(bidRequestId);
+        BidRequest bidRequest = bidRequest(bidRequestId);
         BidAnalysis current = current(bidRequestId);
         return new Overview(current != null ? toDto(current) : null,
-                documentReadingService.hasReadingInProgress(bidRequestId));
+                documentReadingService.hasReadingInProgress(bidRequestId), noticeReady(bidRequest));
     }
 
     /** 다시 분석. 신규 회차가 지금 분석이 되고 앞 회차의 결정은 이어지지 않는다(BIZ-092) */
@@ -116,9 +120,12 @@ public class BidAnalysisService {
         if (documentReadingService.hasReadingInProgress(bidRequestId)) {
             throw BidAnalysisException.notAllowed(Reason.READING_IN_PROGRESS);
         }
+        if (!noticeReady(bidRequest)) {
+            throw BidAnalysisException.notAllowed(Reason.NOTICE_NOT_READY);
+        }
         BidAnalysis started = start(bidRequestId, adminId);
         log.info("[CR-170] 다시 분석: bidRequest={}, analysis={}", bidRequestId, started.getId());
-        return new Overview(toDto(started), false);
+        return new Overview(toDto(started), false, true);
     }
 
     /** 관리자 결정(BIZ-092). 회차가 없으면 결정만 있는 회차를 만들고, 다시 정하면 덮어쓴다 */
@@ -143,7 +150,8 @@ public class BidAnalysisService {
         current.decide(decision, trimmed, adminId, now);
         log.info("[CR-170] 관리자 결정: bidRequest={}, analysis={}, decision={}", bidRequestId, current.getId(), decision);
         winStrategyService.startForDecision(bidRequestId, current, adminId);
-        return new Overview(toDto(current), documentReadingService.hasReadingInProgress(bidRequestId));
+        return new Overview(toDto(current), documentReadingService.hasReadingInProgress(bidRequestId),
+                noticeReady(bidRequest));
     }
 
     // ─── 상태 전이 ───────────────────────────────────────────────────────
@@ -168,6 +176,10 @@ public class BidAnalysisService {
             return false;
         }
         if (documentReadingService.hasReadingInProgress(bidRequestId)) {
+            return false;
+        }
+        if (!noticeReady(bidRequest)) {
+            log.info("[CR-210] 분석이 끝난 공고문이 없어 입찰 분석을 시작하지 않음: bidRequest={}", bidRequestId);
             return false;
         }
         BidAnalysis started = start(bidRequestId, bidRequest.lastEnteredBy(BidRequestState.ANALYZING));
@@ -362,6 +374,12 @@ public class BidAnalysisService {
     private BidRequest bidRequest(UUID bidRequestId) {
         return bidRequestRepository.findById(bidRequestId)
                 .orElseThrow(() -> new IllegalArgumentException("Bid request not found: " + bidRequestId));
+    }
+
+    /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 있는지. 공개 여부는 보지 않는다 */
+    private boolean noticeReady(BidRequest bidRequest) {
+        return bidRequest.getOpportunity() != null
+                && documentCompositionService.noticeReady(bidRequest.getOpportunity().getId());
     }
 
     private BidRequest lockedBidRequest(UUID bidRequestId) {

@@ -160,11 +160,11 @@ public class BidRequestService {
         return getRequestsRequiringClientAction().stream().map(BidRequestDto::from).toList();
     }
 
-    /** 단건 → DTO (이력 포함). CR-024: 노출 노티 매핑(noticeId/displayTitle) 포함 */
+    /** 관리자 단건 DTO (이력 포함). 공고문은 입찰 건이 쓰는 공고문이다(BIZ-162). 고객 화면은 공개된 공고문을 붙인다 */
     public BidRequestDto findByIdAsDto(UUID id) {
         BidRequest br = findByIdWithDetails(id);
         com.biddingagency.domain.notice.entity.Notice notice = br.getOpportunity() != null
-                ? noticeService.findLatestVisibleByOpportunityId(br.getOpportunity().getId()).orElse(null)
+                ? noticeService.findBidNotice(br.getOpportunity().getId()).orElse(null)
                 : null;
         return BidRequestDto.withHistory(br, notice);
     }

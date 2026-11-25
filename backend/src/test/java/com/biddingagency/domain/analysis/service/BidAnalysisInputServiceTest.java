@@ -9,6 +9,7 @@ import com.biddingagency.domain.bid.repository.BidRequestRepository;
 import com.biddingagency.domain.compliance.service.ComplianceService;
 import com.biddingagency.domain.eligibility.repository.EligibilityAnswerRepository;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.notice.entity.Notice;
 import com.biddingagency.domain.notice.repository.NoticeRepository;
 import com.biddingagency.domain.opportunity.dto.MarketSource;
 import com.biddingagency.domain.opportunity.entity.Opportunity;
@@ -75,8 +76,7 @@ class BidAnalysisInputServiceTest {
 
         given(analysisService.analysisOf(bid.getId(), analysis.getId())).willReturn(analysis);
         given(bidRequestRepository.findByIdWithDetails(bid.getId())).willReturn(Optional.of(bid));
-        given(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(any(), any()))
-                .willReturn(Optional.empty());
+        lenient().when(noticeRepository.findBidNotice(any())).thenReturn(Optional.empty());
         lenient().when(complianceService.designInputLines(any())).thenReturn(List.of());
     }
 
@@ -105,6 +105,26 @@ class BidAnalysisInputServiceTest {
         assertThat((List<?>) input.get("sameSolicitationNotices")).hasSize(1);
         assertThat((List<?>) input.get("agencyRecentNotices")).hasSize(20);
         assertThat(input.get("clientDocuments")).isEqualTo(facts);
+    }
+
+    @Test
+    @DisplayName("IT-10-152 2 TC-DOC-601 입력REPORT_숨긴공고문_평가항목구조와공고사실실림")
+    @SuppressWarnings("unchecked")
+    void REPORT_숨긴공고문_평가항목구조와공고사실() {
+        Notice hidden = Notice.builder().opportunity(opp)
+                .generationStatus(com.biddingagency.domain.notice.entity.NoticeGenerationStatus.COMPLETED)
+                .visibility(com.biddingagency.domain.opportunity.entity.OpportunityVisibility.HIDDEN)
+                .factorTreeJsonRaw("{\"method\":\"LPTA\",\"factors\":[{\"factorId\":\"F1\"}]}")
+                .contentJsonRaw("{\"sections\":[{\"title\":\"Scope\"}]}")
+                .summaryJsonRaw("{\"overview\":\"Grounds maintenance\"}").build();
+        given(noticeRepository.findBidNotice(opp.getId())).willReturn(Optional.of(hidden));
+
+        Map<String, Object> analysis = (Map<String, Object>) service.input(bid.getId(), this.analysis.getId(), Step.REPORT)
+                .get("noticeAnalysis");
+
+        assertThat((Map<String, Object>) analysis.get("factorTree")).containsEntry("method", "LPTA");
+        assertThat((Map<String, Object>) analysis.get("noticeContent")).containsKey("sections");
+        assertThat((Map<String, Object>) analysis.get("noticeSummary")).containsEntry("overview", "Grounds maintenance");
     }
 
     @Test

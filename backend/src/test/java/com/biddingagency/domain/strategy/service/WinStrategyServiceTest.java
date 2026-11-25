@@ -63,6 +63,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 /** TC-DOC-325~333, 339, 345~352: 수주 전략 회차와 승인 관문 (CR-171, BID-DOC-010, BIZ-117~121) */
@@ -80,6 +81,7 @@ class WinStrategyServiceTest {
     @Mock private BidRequestRepository bidRequestRepository;
     @Mock private ComplianceService complianceService;
     @Mock private AIWorkflowService aiWorkflowService;
+    @Mock private com.biddingagency.domain.proposal.service.DocumentCompositionService documentCompositionService;
 
     private final MovableClock clock = new MovableClock(Instant.parse("2026-11-10T01:00:00Z"));
     private final Map<UUID, WinStrategy> store = new LinkedHashMap<>();
@@ -93,7 +95,7 @@ class WinStrategyServiceTest {
     @BeforeEach
     void setUp() {
         service = new WinStrategyService(strategyRepository, confirmationRepository, analysisRepository, analysisService, bidRequestRepository,
-                complianceService, aiWorkflowService, new ObjectMapper(), clock, 5000, 360);
+                complianceService, aiWorkflowService, documentCompositionService, new ObjectMapper(), clock, 5000, 360);
         bid = bidIn(BidRequestState.ANALYZING);
         analysis = analysisDone();
 
@@ -131,6 +133,7 @@ class WinStrategyServiceTest {
                 .thenAnswer(inv -> Optional.of(analysis));
         lenient().when(analysisService.decisionConditions(bid.getId()))
                 .thenAnswer(inv -> new DecisionConditions(analysis.getId(), List.of()));
+        lenient().when(documentCompositionService.noticeReady(any())).thenReturn(true);
         lenient().when(complianceService.designInputLines(bid.getOpportunity().getId()))
                 .thenReturn(List.of(Map.of("reqId", REQ_1), Map.of("reqId", REQ_2)));
     }
@@ -234,6 +237,44 @@ class WinStrategyServiceTest {
         service.startForDecision(bid.getId(), analysis, adminId);
 
         assertThat(store).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("IT-10-154 1 TC-DOC-603 Go결정저장_분석끝난공고문없음_시작안함")
+    void Go결정저장_분석끝난공고문없음_시작안함() {
+        given(documentCompositionService.noticeReady(bid.getOpportunity().getId())).willReturn(false);
+
+        analysis.decide(BidDecision.GO, null, adminId, now());
+        boolean started = service.startForDecision(bid.getId(), analysis, adminId);
+
+        assertThat(started).isFalse();
+        assertThat(analysis.getAdminDecision()).isEqualTo(BidDecision.GO);
+        assertThat(store).isEmpty();
+        then(aiWorkflowService).should(never()).runWinStrategyAsync(any(), any());
+    }
+
+    @Test
+    @DisplayName("IT-10-154 2 TC-DOC-603 개요_분석끝난공고문없음_시작막는사유")
+    void 개요_분석끝난공고문없음_시작막는사유() {
+        given(documentCompositionService.noticeReady(bid.getOpportunity().getId())).willReturn(false);
+        analysis.decide(BidDecision.GO, null, adminId, now());
+
+        Overview overview = service.overview(bid.getId());
+
+        assertThat(overview.canStart()).isFalse();
+        assertThat(overview.startBlockers()).containsExactly(Reason.NOTICE_NOT_READY);
+    }
+
+    @Test
+    @DisplayName("IT-10-154 3 TC-DOC-603 다시쓰기와보완_분석끝난공고문없음_409")
+    void 다시쓰기와보완_분석끝난공고문없음_409() {
+        given(documentCompositionService.noticeReady(bid.getOpportunity().getId())).willReturn(false);
+        analysis.decide(BidDecision.GO, null, adminId, now());
+
+        assertThat(reasonOf(() -> service.rerun(bid.getId(), null, adminId))).isEqualTo(Reason.NOTICE_NOT_READY);
+        assertThat(reasonOf(() -> service.supplement(bid.getId(), adminId))).isEqualTo(Reason.NOTICE_NOT_READY);
+        assertThat(store).isEmpty();
+        then(aiWorkflowService).should(never()).runWinStrategyAsync(any(), any());
     }
 
     @Test

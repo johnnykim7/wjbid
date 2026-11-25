@@ -66,9 +66,20 @@ public interface NoticeRepository extends JpaRepository<Notice, UUID> {
     Optional<Notice> findByIdAndVisibility(@Param("id") UUID id,
                                            @Param("visibility") OpportunityVisibility visibility);
 
-    /** 작성 컨텍스트용 — 한 원본의 노출 중인 공고문 중 최신 1건 (AIWorkflow P1) */
+    /** 고객 화면이 입찰 건에 붙이는 공고문. 한 원본의 노출 중인 공고문 중 최신 1건 */
     Optional<Notice> findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(
             UUID opportunityId, OpportunityVisibility visibility);
+
+    Optional<Notice> findFirstByOpportunityIdAndGenerationStatusOrderByAnalyzedAtDesc(
+            UUID opportunityId, NoticeGenerationStatus generationStatus);
+
+    /**
+     * BIZ-162 입찰 건이 쓰는 공고문. 한 원본의 분석이 끝난 공고문 중 분석 시각이 가장 늦은 1건이고 공개 여부를 보지 않는다.
+     * 공개 여부는 고객에게 보이는지만 정한다
+     */
+    default Optional<Notice> findBidNotice(UUID opportunityId) {
+        return findFirstByOpportunityIdAndGenerationStatusOrderByAnalyzedAtDesc(opportunityId, NoticeGenerationStatus.COMPLETED);
+    }
 
     /** 최근 게시 노출 공고문 (posted >= since) */
     @Query("SELECT n FROM Notice n JOIN FETCH n.opportunity o WHERE n.visibility = :visibility "

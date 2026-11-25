@@ -16,8 +16,8 @@ public final class BidAnalysisDto {
     private BidAnalysisDto() {
     }
 
-    /** analysis 는 회차가 없으면 비어 있다 */
-    public record Overview(Analysis analysis, boolean readingInProgress) {
+    /** analysis 는 회차가 없으면 비어 있다. noticeReady 는 입찰 건이 쓸 분석이 끝난 공고문이 있는지(BIZ-162) */
+    public record Overview(Analysis analysis, boolean readingInProgress, boolean noticeReady) {
     }
 
     public record Person(UUID id, String name) {

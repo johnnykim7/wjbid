@@ -4,7 +4,7 @@ import type { Json, Person } from './bidAnalysis'
 import { docTypeLabel } from '../utils/documentType'
 
 export type PlanningStatus = 'RUNNING' | 'WAITING' | 'CONFIRMED' | 'FAILED'
-export type RerunBlocker = 'NOT_GENERATING' | 'RUNNING' | 'CONFIRMED'
+export type RerunBlocker = 'NOT_GENERATING' | 'RUNNING' | 'CONFIRMED' | 'NOTICE_NOT_READY'
 export type ConfirmBlockerReason =
   | 'NOT_GENERATING'
   | 'NOT_WAITING'
@@ -13,6 +13,7 @@ export type ConfirmBlockerReason =
   | 'HOT_BUTTON_UNASSIGNED'
   | 'OUTLINE_MISSING'
   | 'PLAN_MISSING'
+  | 'NOTICE_NOT_READY'
 
 export interface Planning {
   planningId: string
@@ -76,6 +77,9 @@ export const PLANNING_STATUS_LABEL: Record<PlanningStatus, string> = {
   FAILED: '기획 실패',
 }
 
+/** 다시 기획과 목차 확정을 함께 막는 사유 (CR-210, BIZ-162) */
+export const NOTICE_NOT_READY_TEXT = '공고 분석이 끝나야 기획하고 확정할 수 있습니다'
+
 /** 목차 확정을 막는 사유 (T3-4). {문서} 자리에 문서 종류 이름이 들어간다 */
 const CONFIRM_BLOCKER_TEXT: Record<ConfirmBlockerReason, string> = {
   NOT_GENERATING: '문서 작성 중인 건만 확정할 수 있습니다',
@@ -85,6 +89,7 @@ const CONFIRM_BLOCKER_TEXT: Record<ConfirmBlockerReason, string> = {
   HOT_BUTTON_UNASSIGNED: '어느 절에도 배정되지 않은 Hot Button 이 있습니다',
   OUTLINE_MISSING: '{문서} 에 목차 전략표가 없는 절이 있습니다',
   PLAN_MISSING: '{문서} 에 섹션 기획서가 없는 절이 있습니다',
+  NOTICE_NOT_READY: NOTICE_NOT_READY_TEXT,
 }
 
 export function confirmBlockerText(blocker: ConfirmBlocker): string {

@@ -58,7 +58,8 @@ class ComplianceCoverageTest {
     void setUp() {
         complianceService = new ComplianceService(bidRequestRepository, requirementRepository, fulfillmentMapRepository,
                 documentRepository, noticeRepository, proposalService,
-                new DocumentCompositionService(noticeRepository, "COVER_LETTER,TECHNICAL_PROPOSAL"), Clock.systemDefaultZone());
+                new DocumentCompositionService(noticeRepository,
+                org.mockito.Mockito.mock(com.biddingagency.domain.bid.repository.BidRequestRepository.class), "COVER_LETTER,TECHNICAL_PROPOSAL"), Clock.systemDefaultZone());
         lenient().when(documentRepository.findById(f.document.getId())).thenReturn(Optional.of(f.document));
         lenient().when(fulfillmentMapRepository.findByBidRequestId(f.bidRequest.getId())).thenReturn(List.of());
     }
@@ -188,7 +189,7 @@ class ComplianceCoverageTest {
             lines.add(f.shallPlatformOf(String.format("REQ-%03d", i), i <= 8 ? "F1" : i <= 11 ? "F2" : null));
         }
         given(requirementRepository.findByOpportunityIdAndReqIdIsNotNullOrderBySortOrderAsc(f.opportunityId())).willReturn(lines);
-        given(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(f.opportunityId(), OpportunityVisibility.VISIBLE))
+        given(noticeRepository.findBidNotice(f.opportunityId()))
                 .willReturn(Optional.of(f.notice(factorTreeJson)));
     }
 

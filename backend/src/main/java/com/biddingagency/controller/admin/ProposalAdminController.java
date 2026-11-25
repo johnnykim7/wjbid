@@ -9,6 +9,8 @@ import com.biddingagency.domain.proposal.dto.ProposalTreeDto;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.entity.VerificationLog;
 import com.biddingagency.domain.proposal.entity.VerificationTargetType;
+import com.biddingagency.domain.document.service.BidDocumentService;
+import com.biddingagency.domain.proposal.service.DocumentCompositionService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -49,6 +51,8 @@ public class ProposalAdminController {
     private final AIWorkflowService aiWorkflowService;
     private final VerificationLogService verificationLogService;
     private final ComplianceService complianceService;
+    private final BidDocumentService bidDocumentService;
+    private final DocumentCompositionService documentCompositionService;
 
     /** 좌측 트리 — chapter → section. */
     @GetMapping("/chapters")
@@ -92,6 +96,7 @@ public class ProposalAdminController {
                     "message", "잠긴 section 은 재생성할 수 없습니다. 먼저 잠금을 해제하세요."
             ));
         }
+        requireNotice(section);
         log.info("[CR-030] section 재생성 요청: sectionId={} by {}", sectionId, userDetails.getUsername());
         aiWorkflowService.writeSectionAsync(sectionId, userDetails.getMember().getId());
         return ResponseEntity.accepted().body(Map.of(
@@ -148,6 +153,7 @@ public class ProposalAdminController {
             @PathVariable UUID documentId,
             @PathVariable UUID sectionId,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
+        requireNotice(proposalService.getSection(sectionId));
         log.info("[CR-031] section 재검증 요청: sectionId={} by {}", sectionId, userDetails.getUsername());
         aiWorkflowService.verifySectionAsync(sectionId);
         return ResponseEntity.accepted().body(Map.of(
@@ -161,6 +167,12 @@ public class ProposalAdminController {
     @Operation(summary = "커버리지 검증", description = "대상 REQ ID 가운데 이 문서의 절로 충족된 수와 누락 REQ, 매트릭스에 없는 ID")
     public ResponseEntity<CoverageResult> coverage(@PathVariable UUID documentId) {
         return ResponseEntity.ok(complianceService.coverage(documentId));
+    }
+
+    /** BIZ-162: 절이 속한 입찰 건에 분석이 끝난 공고문이 없으면 409 NOTICE_NOT_READY */
+    private void requireNotice(ProposalSection section) {
+        UUID documentId = proposalService.getChapter(section.getChapterId()).getDocumentId();
+        documentCompositionService.requireNoticeOfBidRequest(bidDocumentService.findById(documentId).getBidRequest().getId());
     }
 
     private Map<String, Object> toVerificationView(VerificationLog v) {

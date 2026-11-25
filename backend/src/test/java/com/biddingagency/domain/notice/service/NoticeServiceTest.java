@@ -395,4 +395,18 @@ class NoticeServiceTest {
                     assertThat(e.getReason()).isEqualTo("공고문을 찾을 수 없습니다");
                 });
     }
+
+    @Test
+    @DisplayName("TC-BID-005 입찰신청_숨긴공고문_404")
+    void 입찰신청_숨긴공고문_404() {
+        UUID noticeId = UUID.randomUUID();
+        given(noticeRepository.findByIdAndVisibility(noticeId, OpportunityVisibility.VISIBLE)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> noticeService.findVisibleForApply(noticeId))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class, e -> {
+                    assertThat(e.getStatusCode().value()).isEqualTo(404);
+                    assertThat(e.getReason()).isEqualTo("공고문을 찾을 수 없습니다");
+                });
+        then(noticeRepository).should(never()).findById(any());
+    }
 }

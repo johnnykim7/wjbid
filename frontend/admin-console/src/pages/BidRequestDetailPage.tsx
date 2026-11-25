@@ -36,6 +36,7 @@ import {
 import StateBadge from '../components/StateBadge'
 import { Loading } from '../components/LoadState'
 import { docTypeLabel } from '../utils/documentType'
+import { isNoticeNotReady, NOTICE_NOT_READY_MESSAGE } from '../utils/noticeReady'
 import DocumentReadingPanel from '../components/DocumentReadingPanel'
 import BidAnalysisPanel from '../components/BidAnalysisPanel'
 import WinStrategyPanel from '../components/WinStrategyPanel'
@@ -205,6 +206,8 @@ export default function BidRequestDetailPage() {
       } else if (res?.status === 409 && res.data?.error === 'WIN_STRATEGY_REQUIRED') {
         toast.error(STRATEGY_REQUIRED_MESSAGE)
         setStrategyReloadKey((k) => k + 1)
+      } else if (isNoticeNotReady(err)) {
+        toast.error(NOTICE_NOT_READY_MESSAGE)
       } else {
         setTransitionError('상태 전환에 실패했습니다.')
       }
@@ -215,9 +218,14 @@ export default function BidRequestDetailPage() {
 
   const handleRegenerate = async () => {
     if (!id || !regenerateType) return
-    await regenerateBidDocument(id, regenerateType)
-    toast.success(`${docTypeLabel(regenerateType)} 문서 재생성을 시작했습니다. 완료까지 잠시 걸립니다.`)
-    setRegenerateType(null)
+    try {
+      await regenerateBidDocument(id, regenerateType)
+      toast.success(`${docTypeLabel(regenerateType)} 문서 재생성을 시작했습니다. 완료까지 잠시 걸립니다.`)
+    } catch (err: unknown) {
+      toast.error(isNoticeNotReady(err) ? NOTICE_NOT_READY_MESSAGE : '문서 재생성을 시작하지 못했습니다.')
+    } finally {
+      setRegenerateType(null)
+    }
   }
 
   if (loading) return <Loading className="h-64" />

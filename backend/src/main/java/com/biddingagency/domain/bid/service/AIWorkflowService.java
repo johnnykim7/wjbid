@@ -29,7 +29,6 @@ import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.domain.opportunity.entity.Opportunity;
-import com.biddingagency.domain.opportunity.entity.OpportunityVisibility;
 import com.biddingagency.domain.opportunity.repository.OpportunityRequirementItemRepository;
 import com.biddingagency.domain.rfp.entity.IndustryType;
 import com.biddingagency.domain.rfp.repository.PatternGuideRepository;
@@ -675,10 +674,8 @@ public class AIWorkflowService {
         context.put("opportunityId", opp.getId().toString());
         context.put("organizationName", opp.getOrganizationName() != null ? opp.getOrganizationName() : "");
 
-        // Pipeline 1: 공고문(Notice) 한글화/요약 결과 — 노출 중인 공고문 중 최신 1건 (CR-016)
-        noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(
-                opp.getId(), OpportunityVisibility.VISIBLE)
-            .filter(n -> n.isGenerationCompleted())
+        // Pipeline 1: 입찰 건이 쓰는 공고문의 한글화/요약 결과 (BIZ-162)
+        noticeRepository.findBidNotice(opp.getId())
             .ifPresent(notice -> context.put("opportunityAnalysis", Map.of(
                 "summary", notice.getSummaryJson() != null ? notice.getSummaryJson() : Map.of(),
                 "documentFormats", notice.getDocumentFormatsJson() != null ? notice.getDocumentFormatsJson() : Map.of(),

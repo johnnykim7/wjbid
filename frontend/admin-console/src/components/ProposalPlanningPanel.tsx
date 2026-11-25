@@ -32,6 +32,7 @@ import {
   NOTE_MAX,
   PLANNING_STATUS_LABEL,
   confirmBlockerText,
+  NOTICE_NOT_READY_TEXT,
   pageTotal,
   sectionsOf,
 } from './proposalPlanning'
@@ -54,7 +55,7 @@ const STATUS_TONE: Record<PlanningStatus, StateTone> = {
   FAILED: 'destructive',
 }
 
-type ApiError = { response?: { status?: number; data?: { error?: string; message?: string } } }
+type ApiError = { response?: { status?: number; data?: { error?: string; reason?: string; message?: string } } }
 
 function errorOf(err: unknown) {
   return (err as ApiError)?.response
@@ -202,7 +203,7 @@ export default function ProposalPlanningPanel({ bidRequestId, bidState, noticeId
       return true
     }
     if (res?.status === 409 && res.data?.error === 'PROPOSAL_PLANNING_NOT_ALLOWED') {
-      toast.error(NOT_ALLOWED_MESSAGE)
+      toast.error(res.data.reason === 'NOTICE_NOT_READY' ? NOTICE_NOT_READY_TEXT : NOT_ALLOWED_MESSAGE)
       load(true)
       return true
     }
@@ -252,6 +253,7 @@ export default function ProposalPlanningPanel({ bidRequestId, bidState, noticeId
   if (!generating && (loading || (!failed && planning === null))) return null
 
   const canRerun = overview?.canRerun ?? false
+  const noticeBlocked = (overview?.rerunBlockers ?? []).includes('NOTICE_NOT_READY')
   const confirmable = overview?.confirmable ?? false
   const blockers = overview?.confirmBlockers ?? []
   const showBlockers = generating && planning !== null && !running && !confirmed && blockers.length > 0
@@ -292,7 +294,7 @@ export default function ProposalPlanningPanel({ bidRequestId, bidState, noticeId
             </AlertDescription>
           </Alert>
         ) : planning === null ? (
-          <p className="text-sm text-muted-foreground">{NO_RUN_MESSAGE}</p>
+          <p className="text-sm text-muted-foreground">{generating && noticeBlocked ? NOTICE_NOT_READY_TEXT : NO_RUN_MESSAGE}</p>
         ) : (
           <>
             <Summary planning={planning} />

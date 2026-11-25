@@ -2127,3 +2127,244 @@ test('IT-10-145 쪽수 제한 안의 문서는 쪽수 제한으로 걸리지 않
     `${run ? '' : '최종 파일 검사 단추 없음 / '}막는 이유 ${blockerItems().join(', ') || '없음'} / 기술 문서 PDF ${tech ? '있음' : '없음'}`
     + `${hits.length ? ` / 서버 쪽수 ${hits.map((h) => `${h.pageCount}/${h.pageLimit}`).join(', ')}` : ''}`)
 }, 30 * 60_000)
+
+// CR-210 6차 분석이 끝난 공고문이 없는 입찰 건(BIZ-162). 상용 공고문을 다시 분석 중으로 돌릴 수 없어, 막힌 응답은 서버가
+// 그 상황에서 주는 응답으로 흉내 낸다. 상태를 바꾸는 요청은 모두 흉내 내 서버로 가지 않는다
+const NOTICE_DOC = '공고 분석이 끝나야 문서를 작성할 수 있습니다'
+const NOTICE_409 = { error: 'NOTICE_NOT_READY', message: '공고 분석이 끝나지 않았습니다' }
+const NOTICE_409_WHY = '분석이 끝난 공고문이 없으면 DocumentCompositionService requireNotice 가 NoticeNotReadyException 을 던지고 '
+  + 'NoticeNotReadyExceptionHandler 가 409 와 error NOTICE_NOT_READY 로 답한다'
+
+function cardOf(title: string): HTMLElement | null {
+  const h = screen.queryAllByRole('heading').find((el) => text(el) === title)
+  return (h?.closest('[data-slot="card"]') as HTMLElement | null) ?? null
+}
+
+const buttonIn = (root: ParentNode | null | undefined, name: string) =>
+  Array.from(root?.querySelectorAll('button') ?? []).find((b) => text(b) === name) as HTMLButtonElement | undefined
+
+interface BidDetail { id: string; state: string; noticeId: string | null }
+interface NoticeAdmin { id: string; visibility: string; generationStatus: string }
+interface FullAnalysis { status: string; report?: Json | null }
+
+/** 분석 단계 입찰 건. 영역 응답만 흉내 내고 상태를 바꾸는 요청을 보내지 않아 시험 고객 건이 없으면 다른 건을 본다 */
+async function analyzingBid(): Promise<string | null> {
+  const qa = (await qaBids('ANALYZING'))[0]
+  if (qa) return qa.id
+  return (await apiGet<Page<{ id: string }>>('/admin/bid-requests?state=ANALYZING&size=1'))?.content?.[0]?.id ?? null
+}
+
+const dialogNow = () => screen.queryByRole('alertdialog') ?? screen.queryByRole('dialog')
+
+test('IT-10-152 공고문을 숨긴 입찰 건도 관리자 상세의 입찰 분석 요구 항목에 요구 문장이 보인다', async () => {
+  const ID = 'IT-10-152'
+  let pick: { id: string; reqIds: string[]; reqText: Map<string, string> } | null = null
+  for (const state of ['ANALYZING', 'GENERATING', 'REVIEW']) {
+    for (const b of await qaBids(state)) {
+      const detail = await apiGet<BidDetail>(`/admin/bid-requests/${b.id}`)
+      if (!detail?.noticeId) continue
+      const notice = await apiGet<NoticeAdmin>(`/admin/notices/${detail.noticeId}`)
+      if (notice?.visibility !== 'HIDDEN') continue
+      const a = (await apiGet<{ analysis: FullAnalysis | null }>(`/admin/bid-requests/${b.id}/bid-analysis`))?.analysis
+      const req = rec(a?.report?.requirements)
+      const reqIds = [...list(req.themes), ...list(req.evaluation)].flatMap((t) => list(rec(t).reqIds).map(String))
+      if (a?.status !== 'DONE' || reqIds.length === 0) continue
+      const matrix = await apiGet<{ lines?: { reqId?: string; text?: string; translation?: string }[] }>(`/admin/notices/${detail.noticeId}/compliance-matrix`)
+      const reqText = new Map((matrix?.lines ?? []).filter((l) => l.reqId).map((l) => [l.reqId as string, l.translation || l.text || '']))
+      if (reqIds.some((r) => !reqText.get(r))) continue
+      pick = { id: b.id, reqIds, reqText }
+      break
+    }
+    if (pick) break
+  }
+  if (!pick) {
+    noMaterial(ID, 4, '공고문을 숨겼고 입찰 분석이 끝나 요구 항목에 REQ ID 가 있는 시험 고객 입찰 건이 없다')
+    return
+  }
+  await openScreen(`/bid-requests/${pick.id}`)
+  const cells = requirementCells(await openTab('종합 분석 리포트')).flat()
+  const bare = cells.filter((spans) => spans.length < 2 || !spans[1])
+  judge(ID, 4, cells.length > 0 && bare.length === 0 ? 'pass' : 'fail',
+    '숨긴 공고문 건의 입찰 분석 요구 항목 줄마다 REQ ID 옆에 요구 문장이 있는지',
+    `요구 항목 ${cells.length}줄, 문장 없는 줄 ${bare.length} / ${cells.slice(0, 3).map((s) => s.join(' ')).join(', ').slice(0, 300) || '줄 없음'}`)
+})
+
+test('IT-10-153 분석이 끝난 공고문이 없으면 입찰 분석 영역에 사유가 보이고 다시 분석이 막힌다', async () => {
+  const ID = 'IT-10-153'
+  const bid = await analyzingBid()
+  if (!bid) {
+    noMaterial(ID, 4, '분석 단계의 입찰 건이 없다')
+    return
+  }
+  fake.fail('GET', new RegExp(`/admin/bid-requests/${bid}/bid-analysis(\\?|$)`), 200,
+    { analysis: null, readingInProgress: false, noticeReady: false },
+    '분석이 끝난 공고문이 없으면 저절로 시작이 회차를 만들지 않고 개요가 noticeReady false 로 답한다(BidAnalysisService startIfReady, overview)')
+  await openScreen(`/bid-requests/${bid}`)
+  const card = cardOf('입찰 분석')
+  const rerun = buttonIn(card, '다시 분석')
+  const shownText = text(card)
+  judge(ID, 4, shownText.includes('공고 분석이 끝나야 입찰 분석을 시작합니다') && !!rerun?.disabled ? 'pass' : 'fail',
+    `${fake.said()}. 입찰 분석 영역에 "공고 분석이 끝나야 입찰 분석을 시작합니다" 가 있고 [다시 분석] 이 눌리지 않는지`,
+    `${shownText.slice(0, 200) || '영역 없음'} / [다시 분석] ${buttonState(rerun)} / 가로챈 요청 ${fake.hits()}회`)
+})
+
+test('IT-10-154 분석이 끝난 공고문이 없으면 수주 전략 영역에 사유가 보이고 작성 단추가 없다', async () => {
+  const ID = 'IT-10-154'
+  const bid = await analyzingBid()
+  if (!bid) {
+    noMaterial(ID, 4, '분석 단계의 입찰 건이 없다')
+    return
+  }
+  fake.fail('GET', new RegExp(`/admin/bid-requests/${bid}/win-strategy(\\?|$)`), 200,
+    { strategy: null, canStart: false, startBlockers: ['NOTICE_NOT_READY'], approvable: false, approveBlockers: ['NOT_DONE'] },
+    '분석이 끝난 공고문이 없으면 수주 전략 개요의 startBlockers 에 NOTICE_NOT_READY 가 들고 canStart 가 false 다(WinStrategyService startBlockers, overview)')
+  await openScreen(`/bid-requests/${bid}`)
+  const card = cardOf('수주 전략')
+  const write = buttonIn(card, '작성')
+  const shownText = text(card)
+  judge(ID, 4, shownText.includes('공고 분석이 끝나야 수주 전략을 작성할 수 있습니다') && !write ? 'pass' : 'fail',
+    `${fake.said()}. 수주 전략 영역에 "공고 분석이 끝나야 수주 전략을 작성할 수 있습니다" 가 있고 [작성] 이 없는지`,
+    `${shownText.slice(0, 200) || '영역 없음'} / [작성] ${buttonState(write)} / 가로챈 요청 ${fake.hits()}회`)
+})
+
+test('IT-10-155 분석이 끝난 공고문이 없으면 문서 작성 중 전환이 거부되어 알림이 뜨고 목차 확정이 막힌다', async () => {
+  const ID = 'IT-10-155'
+  // 4단계: 관리자 검토 건의 문서 작성 중 전환은 화면 쪽 막음이 없어 요청이 나간다. 같은 GENERATING 전이 가드가 거부한다
+  const review = (await qaBids('REVIEW'))[0]
+  if (!review) {
+    noMaterial(ID, 4, '관리자 검토 단계의 시험 고객 입찰 건이 없다')
+  } else {
+    fake.fail('POST', new RegExp(`/bid-requests/${review.id}/transition(\\?|$)`), 409, NOTICE_409,
+      `GENERATING 으로 가는 전환은 ${NOTICE_409_WHY}(BidFSMService transition)`)
+    await openScreen(`/bid-requests/${review.id}`)
+    const before = screenText().includes(NOTICE_DOC)
+    // 다음 상태 선택지는 단추와 이름표가 나란히 있어 이름표 연결로 찾는다
+    let blocked = ''
+    const open = buttonNamed('상태 전환')
+    if (open) await click(open)
+    const radio = document.getElementById('detail-next-GENERATING')
+    if (!open) blocked = '상태 전환 단추가 없다'
+    else if (!radio) blocked = '다음 상태에 문서 작성 중이 없다'
+    else {
+      await click(radio)
+      const go = buttonNamed('전환')
+      if (!go || go.disabled) blocked = `전환 단추 ${buttonState(go)}`
+      else await click(go)
+    }
+    const after = screenText().includes(NOTICE_DOC)
+    judge(ID, 4, !blocked && !before && after && fake.hits() === 1 ? 'pass' : 'fail',
+      `${fake.said()}. [전환] 을 누른 뒤 "${NOTICE_DOC}" 알림이 뜨는지`,
+      `${blocked || '전환 누름'} / 누르기 전 문구 ${before ? '있음' : '없음'} / 누른 뒤 ${after ? '있음' : '없음'} / 가로챈 요청 ${fake.hits()}회`)
+    const cancel = buttonNamed('취소')
+    if (cancel) await click(cancel)
+  }
+  fake.reset()
+
+  let pick: { id: string; ov: Json } | null = null
+  for (const b of await qaBids('GENERATING')) {
+    const ov = await apiGet<Json>(`/admin/bid-requests/${b.id}/proposal-planning`)
+    if (rec(ov?.planning).status === 'WAITING') {
+      pick = { id: b.id, ov: ov as Json }
+      break
+    }
+  }
+  if (!pick) {
+    noMaterial(ID, 5, '확정 대기 기획 회차가 있는 문서 작성 중 시험 고객 입찰 건이 없다')
+    return
+  }
+  fake.fail('GET', new RegExp(`/admin/bid-requests/${pick.id}/proposal-planning(\\?|$)`), 200,
+    { ...pick.ov, confirmable: false, canRerun: false, rerunBlockers: ['NOTICE_NOT_READY'],
+      confirmBlockers: [{ reason: 'NOTICE_NOT_READY', documentType: null, targets: [] }, ...list(pick.ov.confirmBlockers)] },
+    '분석이 끝난 공고문이 없으면 목차 개요의 confirmBlockers 와 rerunBlockers 에 NOTICE_NOT_READY 가 들고 confirmable, canRerun 이 false 다'
+    + '(ProposalPlanningService confirmBlockers, rerunBlockers)')
+  await openScreen(`/bid-requests/${pick.id}`)
+  const card = cardOf('목차와 절 기획')
+  const confirm = buttonIn(card, '목차 확정')
+  const shownText = text(card)
+  judge(ID, 5, shownText.includes('공고 분석이 끝나야 기획하고 확정할 수 있습니다') && !!confirm?.disabled ? 'pass' : 'fail',
+    `${fake.said()}. 목차 영역에 "공고 분석이 끝나야 기획하고 확정할 수 있습니다" 가 있고 [목차 확정] 이 눌리지 않는지`,
+    `${shownText.slice(0, 250) || '영역 없음'} / [목차 확정] ${buttonState(confirm)} / 가로챈 요청 ${fake.hits()}회`)
+})
+
+test('IT-10-156 분석이 끝난 공고문이 없으면 절 다시 쓰기가 거부되어 알림이 뜬다', async () => {
+  const ID = 'IT-10-156'
+  let pick: { doc: string; label: string; sec: string } | null = null
+  for (const b of await qaBids('REVIEW')) {
+    for (const d of (await docsOf(b.id)).filter((x) => x.documentType === 'TECHNICAL_PROPOSAL')) {
+      for (const s of await sectionsOf(d.id)) {
+        const body = await sectionBody(d.id, s.id)
+        if (body?.locked !== false) continue
+        pick = { doc: d.id, sec: s.id, label: `${s.subfactorLabel ?? ''} ${s.title ?? ''}`.trim() }
+        break
+      }
+      if (pick) break
+    }
+    if (pick) break
+  }
+  if (!pick) {
+    noMaterial(ID, 4, '잠기지 않은 절이 있는 관리자 검토 단계의 시험 고객 입찰 건이 없다')
+    return
+  }
+  fake.fail('POST', new RegExp(`/admin/bid-documents/${pick.doc}/sections/${pick.sec}/regenerate(\\?|$)`), 409, NOTICE_409,
+    `절 다시 쓰기는 ${NOTICE_409_WHY}(ProposalAdminController regenerate)`)
+  await openScreen(`/documents/${pick.doc}/sections?section=${pick.sec}`)
+  const regen = buttonNamed('재생성')
+  if (regen && !regen.disabled) await click(regen)
+  const dialog = dialogNow()
+  const ok = dialog ? within(dialog).queryByRole('button', { name: '재생성' }) : null
+  if (ok) await click(ok)
+  const shown = screenText().includes(NOTICE_DOC)
+  judge(ID, 4, shown && fake.hits() === 1 ? 'pass' : 'fail',
+    `${fake.said()}. ${pick.label} 절에서 [재생성] 을 누르고 확인하면 "${NOTICE_DOC}" 알림이 뜨는지`,
+    `[재생성] ${buttonState(regen)} / 확인 창 ${dialog ? '열림' : '없음'} / 알림 ${shown ? '있음' : '없음'} / 가로챈 요청 ${fake.hits()}회`)
+})
+
+test('IT-10-157 분석이 끝난 공고문이 없으면 전체 리뷰 시작이 막히고 반영은 지적마다 거부 사유가 보인다', async () => {
+  const ID = 'IT-10-157'
+  let pick: { id: string; ov: ReviewOv; picked: Finding[] } | null = null
+  for (const b of await qaBids('REVIEW')) {
+    const ov = await reviewOf(b.id)
+    if (!ov || ov.review?.status !== 'DONE') continue
+    const open = fresh(ov)
+    if (open.length < 2) continue
+    pick = { id: b.id, ov, picked: open.slice(0, 2) }
+    break
+  }
+  if (!pick) {
+    for (const n of [3, 4]) noMaterial(ID, n, '처리 전 지적이 둘 이상인 리뷰 회차가 있는 관리자 검토 시험 고객 건이 없다')
+    return
+  }
+  const reviewUrl = new RegExp(`/admin/bid-requests/${pick.id}/review(\\?|$)`)
+  fake.fail('GET', reviewUrl, 200, { ...pick.ov, startable: false, notStartableReason: 'REVIEW_NOTICE_NOT_READY' },
+    '분석이 끝난 공고문이 없으면 리뷰 개요가 startable false, notStartableReason REVIEW_NOTICE_NOT_READY 로 답한다(ProposalReviewService startBlocker, overview)')
+  await openScreen(`/bid-requests/${pick.id}`)
+  const start = startButton()
+  const near = text(start?.parentElement)
+  judge(ID, 3, !!start?.disabled && near.includes('공고 분석이 끝나야 리뷰할 수 있습니다') ? 'pass' : 'fail',
+    `${fake.said()}. [전체 리뷰 시작] 이 눌리지 않고 단추 옆에 "공고 분석이 끝나야 리뷰할 수 있습니다" 가 보이는지`,
+    `단추 ${buttonState(start)} / 단추 옆 ${near || '없음'}`)
+  fake.reset()
+
+  fake.fail('POST', new RegExp(`/admin/bid-requests/${pick.id}/review/apply(\\?|$)`), 409,
+    { error: 'REVIEW_NOT_APPLICABLE', message: '선택한 지적을 반영할 수 없습니다',
+      rejected: pick.picked.map((f) => ({ findingId: f.findingId, reason: 'NOTICE_NOT_READY' })) },
+    '분석이 끝난 공고문이 없으면 반영 요청의 지적마다 NOTICE_NOT_READY 로 거부하고 409 REVIEW_NOT_APPLICABLE 의 rejected 에 싣는다'
+    + '(ProposalReviewService apply, ProposalReviewExceptionHandler)')
+  await openScreen(`/bid-requests/${pick.id}`)
+  for (const f of pick.picked) {
+    const box = screen.queryByRole('checkbox', { name: `${f.rank}번 지적 선택` })
+    if (box) await click(box)
+  }
+  const go = buttonNamed('선택한 지적 반영')
+  if (go && !go.disabled) await click(go)
+  const dialog = screen.queryByRole('dialog')
+  const apply = dialog ? within(dialog).queryByRole('button', { name: '반영' }) : null
+  if (apply) await click(apply)
+  const lines = Array.from(screen.queryByRole('dialog')?.querySelectorAll('li') ?? []).map((li) => text(li))
+  const want = pick.picked.map((f) => `${f.rank}번 지적: 공고 분석이 끝나야 반영할 수 있습니다`)
+  judge(ID, 4, want.every((w) => lines.includes(w)) && fake.hits() === 1 ? 'pass' : 'fail',
+    `${fake.said()}. 반영 창에 ${want.map((w) => `"${w}"`).join(', ')} 줄이 있는지`,
+    `${lines.join(', ') || '줄 없음'} / 가로챈 요청 ${fake.hits()}회`)
+  const cancel = screen.queryByRole('dialog') ? within(screen.queryByRole('dialog') as HTMLElement).queryByRole('button', { name: '취소' }) : null
+  if (cancel) await click(cancel)
+})

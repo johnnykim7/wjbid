@@ -1348,5 +1348,5 @@ app.aimbase:
   - `PATCH /admin/bid-requests/{id}/state` 의 GENERATING 전환(분석 단계와 관리자 검토에서)은 409 `NOTICE_NOT_READY`
   - 목차 `rerunBlockers` 에 `NOTICE_NOT_READY`, `confirmBlockers` 에 reason `NOTICE_NOT_READY` 한 줄(상태 사유와 같이 그 줄만)
   - 절 다시 쓰기 `POST /admin/bid-documents/{documentId}/sections/{sectionId}/regenerate`, 절 다시 검증 `.../reverify`, 문서 하나 다시 만들기 `POST /admin/bid-requests/{id}/documents/{type}/regenerate` 는 409 `{"error":"NOTICE_NOT_READY"}`
-  - 전체 리뷰 시작은 409 `PROPOSAL_REVIEW_NOT_STARTABLE`, reason `REVIEW_NOTICE_NOT_READY` 이고 개요의 `notStartableReason` 도 그 값이다. 지적 반영은 모든 지적이 거부되고 사유 `NOTICE_NOT_READY` 다
+  - 전체 리뷰 시작은 409 `REVIEW_NOT_STARTABLE`, reason `REVIEW_NOTICE_NOT_READY` 이고 개요의 `notStartableReason` 도 그 값이다. 지적 반영은 모든 지적이 거부되고 사유 `NOTICE_NOT_READY` 다
 

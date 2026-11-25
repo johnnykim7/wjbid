@@ -101,8 +101,7 @@ class AIWorkflowServiceTest {
     @SuppressWarnings("unchecked")
     private Map<String, Object> invokeContext(BidRequest br, Opportunity opp) {
         // P1/P2 공통 stub (조건분기 없음 — 항상 조회). CR-016: 노출 공고문 없음 가정
-        lenient().when(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(
-                        opp.getId(), OpportunityVisibility.VISIBLE))
+        lenient().when(noticeRepository.findBidNotice(opp.getId()))
                 .thenReturn(Optional.empty());
         lenient().when(clientDocumentRepository.findByBidRequestId(br.getId()))
                 .thenReturn(List.of());

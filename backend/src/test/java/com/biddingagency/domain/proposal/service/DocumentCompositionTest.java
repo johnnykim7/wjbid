@@ -159,4 +159,35 @@ class DocumentCompositionTest {
         assertThat(List.of(composition.ownerOfLine(null, "SYSTEM_FORM"), composition.ownerOfLine("F3", "SYSTEM_FORM")))
                 .containsExactly(TECHNICAL_PROPOSAL, PRICING_SUMMARY);
     }
+
+    @Test
+    @DisplayName("IT-10-152 3 TC-DOC-601 문서구성_숨긴공고문_정부양식문서까지_기본구성아님")
+    void 숨긴공고문_정부양식문서까지() {
+        com.biddingagency.domain.opportunity.entity.Opportunity opp = com.biddingagency.TestHelper.withId(
+                com.biddingagency.domain.opportunity.entity.Opportunity.builder().noticeId("N-1").title("t").build());
+        com.biddingagency.domain.notice.entity.Notice hidden = com.biddingagency.domain.notice.entity.Notice.builder()
+                .opportunity(opp)
+                .generationStatus(com.biddingagency.domain.notice.entity.NoticeGenerationStatus.COMPLETED)
+                .visibility(com.biddingagency.domain.opportunity.entity.OpportunityVisibility.HIDDEN)
+                .factorTreeJsonRaw(json(tree(false, factor("F1", "TECHNICAL_PROPOSAL"), factor("F2", "PAST_PERFORMANCE"))))
+                .requiredDocumentsJsonRaw(json(requiredDocuments("SYSTEM_FORM"))).build();
+        com.biddingagency.domain.notice.repository.NoticeRepository repo =
+                org.mockito.Mockito.mock(com.biddingagency.domain.notice.repository.NoticeRepository.class);
+        org.mockito.Mockito.when(repo.findBidNotice(opp.getId())).thenReturn(java.util.Optional.of(hidden));
+        DocumentCompositionService service = new DocumentCompositionService(repo,
+                org.mockito.Mockito.mock(com.biddingagency.domain.bid.repository.BidRequestRepository.class),
+                "COVER_LETTER,TECHNICAL_PROPOSAL");
+
+        assertThat(service.compose(opp.getId()).documents())
+                .containsExactly(TECHNICAL_PROPOSAL, DocumentType.PAST_PERFORMANCE, GOVERNMENT_FORMS)
+                .isNotEqualTo(FALLBACK);
+    }
+
+    private static String json(Object value) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(value);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 }

@@ -48,6 +48,7 @@ import type { StateTone } from '../utils/bidState'
 
 const POLL_INTERVAL_MS = 10_000
 const NOT_ALLOWED_MESSAGE = '지금은 할 수 없습니다'
+const NOTICE_NOT_READY_RERUN = '공고 분석이 끝나야 다시 분석할 수 있습니다'
 
 const STATUS_TONE: Record<BidAnalysis['status'], StateTone> = {
   RUNNING: 'info',
@@ -56,7 +57,7 @@ const STATUS_TONE: Record<BidAnalysis['status'], StateTone> = {
   DECISION_ONLY: 'gray',
 }
 
-type ApiError = { response?: { status?: number; data?: { error?: string; message?: string } } }
+type ApiError = { response?: { status?: number; data?: { error?: string; reason?: string; message?: string } } }
 
 function errorOf(err: unknown) {
   return (err as ApiError)?.response
@@ -268,10 +269,12 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
 
   const analysis = overview?.analysis ?? null
   const readingInProgress = overview?.readingInProgress ?? false
+  const noticeReady = overview?.noticeReady ?? true
   const running = analysis?.status === 'RUNNING'
   const analyzing = bidState === 'ANALYZING'
   // 읽기 줄이 다 읽음이 된 뒤 서버가 읽기 회차를 마무리하고 분석을 시작하기까지 틈이 있어, 분석 단계에 회차가 아직 없으면 계속 부른다
-  const awaitingAnalysis = analyzing && overview !== null && analysis === null
+  // 분석이 끝난 공고문이 없으면 서버가 분석을 시작하지 않으므로 기다리지 않는다 (CR-210)
+  const awaitingAnalysis = analyzing && overview !== null && analysis === null && noticeReady
 
   useEffect(() => {
     if (!running && !readingInProgress && !awaitingAnalysis) return
@@ -294,7 +297,7 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
   const handleNotAllowed = (err: unknown, fallback: string) => {
     const res = errorOf(err)
     if (res?.status === 409 && res.data?.error === 'BID_ANALYSIS_NOT_ALLOWED') {
-      toast.error(NOT_ALLOWED_MESSAGE)
+      toast.error(res.data.reason === 'NOTICE_NOT_READY' ? NOTICE_NOT_READY_RERUN : NOT_ALLOWED_MESSAGE)
       load(true)
       return true
     }
@@ -360,7 +363,7 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
     }
   }, [printJob])
 
-  const canRerun = analyzing && !running && !readingInProgress
+  const canRerun = analyzing && !running && !readingInProgress && noticeReady
   const canDecide = analyzing && !running
   const showTabs = analysis !== null && analysis.status !== 'DECISION_ONLY'
 
@@ -379,6 +382,9 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
                 <FileDown />
                 PDF 다운로드
               </Button>
+            )}
+            {analyzing && analysis !== null && !noticeReady && (
+              <span className="text-xs text-muted-foreground">{NOTICE_NOT_READY_RERUN}</span>
             )}
             {analyzing && (
               <Button variant="outline" size="sm" disabled={!canRerun || rerunning}
@@ -404,7 +410,8 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
         <>
           {analysis === null ? (
             <p className="text-sm text-muted-foreground">
-              {readingInProgress ? '고객 서류를 다 읽으면 입찰 분석을 시작합니다' : '입찰 분석이 없습니다'}
+              {readingInProgress ? '고객 서류를 다 읽으면 입찰 분석을 시작합니다'
+                : !noticeReady ? '공고 분석이 끝나야 입찰 분석을 시작합니다' : '입찰 분석이 없습니다'}
             </p>
           ) : (
             <Summary analysis={analysis} />

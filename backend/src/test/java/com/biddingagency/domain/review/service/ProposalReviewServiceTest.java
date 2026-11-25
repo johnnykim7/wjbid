@@ -64,6 +64,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
@@ -112,6 +113,7 @@ class ProposalReviewServiceTest {
         given(documentCompositionService.compose(opportunity.getId())).willReturn(new DocumentComposition(
                 List.of(DocumentType.TECHNICAL_PROPOSAL, DocumentType.PAST_PERFORMANCE),
                 DocumentType.TECHNICAL_PROPOSAL, Map.of()));
+        lenient().when(documentCompositionService.noticeReady(any())).thenReturn(true);
 
         technical = TestHelper.withId(BidDocument.builder().bidRequest(bid)
                 .documentType(DocumentType.TECHNICAL_PROPOSAL).build());
@@ -275,6 +277,23 @@ class ProposalReviewServiceTest {
         assertThatThrownBy(() -> service.start(bid.getId(), adminId))
                 .isInstanceOfSatisfying(ProposalReviewException.class,
                         e -> assertThat(e.getReason()).isEqualTo(StartBlocker.REVIEW_NO_SECTION));
+    }
+
+    @Test
+    @DisplayName("IT-10-157 1 TC-DOC-607 리뷰시작_분석끝난공고문없음_거부_회차없음")
+    void 리뷰시작_분석끝난공고문없음_거부() {
+        section(technicalSections, "Technical Approach", SectionStatus.DRAFTED);
+        given(documentCompositionService.noticeReady(bid.getOpportunity().getId())).willReturn(false);
+
+        assertThatThrownBy(() -> service.start(bid.getId(), adminId))
+                .isInstanceOfSatisfying(ProposalReviewException.class, e -> {
+                    assertThat(e.getStatus().value()).isEqualTo(409);
+                    assertThat(e.getCode()).isEqualTo("REVIEW_NOT_STARTABLE");
+                    assertThat(e.getReason()).isEqualTo(StartBlocker.REVIEW_NOTICE_NOT_READY);
+                });
+        assertThat(reviews).isEmpty();
+        assertThat(service.overview(bid.getId()).notStartableReason()).isEqualTo("REVIEW_NOTICE_NOT_READY");
+        then(aiWorkflowService).should(never()).runReviewAsync(any(), any());
     }
 
     @Test
@@ -625,6 +644,28 @@ class ProposalReviewServiceTest {
         assertThatThrownBy(() -> service.apply(bid.getId(), List.of(f.getId()), adminId))
                 .isInstanceOfSatisfying(ProposalReviewException.class, e -> assertThat(e.getRejected())
                         .containsExactly(new Rejection(f.getId(), "SECTION_DRAFTING")));
+    }
+
+    @Test
+    @DisplayName("IT-10-157 2 TC-DOC-607 반영_분석끝난공고문없음_지적모두거부_그대로")
+    void 반영_분석끝난공고문없음_지적모두거부() {
+        ProposalSection a = section(technicalSections, "Technical Approach", SectionStatus.DRAFTED);
+        ProposalSection c = section(pastSections, "Contract 1", SectionStatus.DRAFTED);
+        ProposalBlock b = block(a, "We deliver within 30 days of award.");
+        ProposalBlock d = block(c, "Contract TEST-24-C-0001.");
+        List<ProposalReviewFinding> saved = finishedWith(List.of(
+                finding("PROOF", false, a, b, "We deliver"),
+                finding("CONSISTENCY", true, c, d, "Contract")));
+        given(documentCompositionService.noticeReady(bid.getOpportunity().getId())).willReturn(false);
+
+        assertThatThrownBy(() -> service.apply(bid.getId(), List.of(saved.get(0).getId(), saved.get(1).getId()), adminId))
+                .isInstanceOfSatisfying(ProposalReviewException.class, e -> assertThat(e.getRejected()).containsExactly(
+                        new Rejection(saved.get(0).getId(), "NOTICE_NOT_READY"),
+                        new Rejection(saved.get(1).getId(), "NOTICE_NOT_READY")));
+        assertThat(saved).extracting(ProposalReviewFinding::getStatus)
+                .containsExactly(ReviewFindingStatus.OPEN, ReviewFindingStatus.OPEN);
+        assertThat(List.of(a.getStatus(), c.getStatus())).containsExactly(SectionStatus.DRAFTED, SectionStatus.DRAFTED);
+        then(aiWorkflowService).should(never()).rewriteSectionsAsync(any(), any());
     }
 
     @Test

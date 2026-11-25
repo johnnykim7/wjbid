@@ -541,6 +541,20 @@ dict(id='IT-03-051', flow='입찰 신청', kind='예외', title='숨긴 공고�
             '2. 2단계 응답도 404 와 "공고문을 찾을 수 없습니다" 다\n'
             '3. 3단계 입찰 건 수가 시험 전과 같다',
      judge=['서버', '서버', '서버'],
-     req=['BID-REQ-001'], fc=['BID-REQ-001'], screen='', pri='High'),
+     req=['BID-REQ-001'], fc=['BID-REQ-001'], screen='', pri='High',
+     # 회원 확인이 공고문 찾기보다 먼저라(BIZ-071) 시험 회원이 회원 기간 안이어야 404 까지 간다
+     probe={n: dict(steps=[('sql', "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(n.id),1,8), SUBSTR(HEX(n.id),9,4), SUBSTR(HEX(n.id),13,4), SUBSTR(HEX(n.id),17,4), SUBSTR(HEX(n.id),21,12))) AS id FROM notices n "
+                                   "WHERE n.visibility = 'HIDDEN' AND n.generation_status = 'COMPLETED' ORDER BY n.analyzed_at DESC LIMIT 1"),
+                           ('sql', "SELECT COUNT(*) AS n FROM member_memberships mm JOIN members m ON m.id = mm.member_id "
+                                   "WHERE m.email = 'qa-cr143@example.com' AND mm.starts_on <= '{today}' AND mm.ends_on >= '{today}'"),
+                           ('sql', "SELECT COUNT(*) AS n FROM bid_requests br JOIN members m ON m.id = br.member_id WHERE m.email = 'qa-cr143@example.com'"),
+                           ('api', 'user:qa-cr143@example.com', 'POST', '/api/bid-requests', {'opportunityId': '{val:0:id}'}),
+                           ('api', 'user:qa-cr143@example.com', 'POST', '/api/bid-requests', {'opportunityId': '{val:0:id}'}),
+                           ('sql', "SELECT COUNT(*) AS n FROM bid_requests br JOIN members m ON m.id = br.member_id WHERE m.email = 'qa-cr143@example.com'")],
+                    need="len(r[0]) > 0 and r[1][0]['n'] != '0'",
+                    check=chk)
+            for n, chk in ((1, "r[3]['status'] == 404 and r[3]['body'].get('message') == '공고문을 찾을 수 없습니다'"),
+                           (2, "r[4]['status'] == 404 and r[4]['body'].get('message') == '공고문을 찾을 수 없습니다'"),
+                           (3, "r[2][0]['n'] == r[5][0]['n']"))}),
 
 ]

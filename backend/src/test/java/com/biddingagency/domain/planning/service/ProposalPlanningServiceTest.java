@@ -118,6 +118,7 @@ class ProposalPlanningServiceTest {
         lenient().when(bidRequestRepository.findByIdForUpdate(bid.getId())).thenReturn(Optional.of(bid));
         lenient().when(documentCompositionService.compose(opp.getId()))
                 .thenReturn(DocumentComposition.of(null, List.of(DocumentType.COVER_LETTER, DocumentType.TECHNICAL_PROPOSAL), false));
+        lenient().when(documentCompositionService.noticeReady(any())).thenReturn(true);
         givenDocument(cover, coverSections);
         givenDocument(technical, technicalSections);
         lenient().when(bidDocumentService.findByBidRequest(bid.getId())).thenReturn(List.of(cover, technical));
@@ -378,6 +379,25 @@ class ProposalPlanningServiceTest {
         Overview overview = service.rerun(bid.getId(), null, adminId);
 
         assertThat(List.<Object>of(store.size(), overview.planning().status())).containsExactly(1, PlanningStatus.RUNNING);
+    }
+
+    @Test
+    @DisplayName("IT-10-155 3 TC-DOC-605 목차_분석끝난공고문없음_다시기획과확정막음_절작성시작안함")
+    void 목차_분석끝난공고문없음_다시기획과확정막음() {
+        ProposalPlanning p = confirmable();
+        given(documentCompositionService.noticeReady(bid.getOpportunity().getId())).willReturn(false);
+
+        Overview overview = service.overview(bid.getId());
+        ProposalPlanningException confirm = conflict(() -> service.confirm(bid.getId(), null, adminId));
+        ProposalPlanningException rerun = conflict(() -> service.rerun(bid.getId(), null, adminId));
+
+        assertThat(overview.rerunBlockers()).containsExactly(Reason.NOTICE_NOT_READY);
+        assertThat(overview.confirmBlockers()).extracting(ConfirmBlocker::reason).containsExactly(BlockerReason.NOTICE_NOT_READY);
+        assertThat(confirm.getConfirmBlockers()).extracting(ConfirmBlocker::reason).containsExactly(BlockerReason.NOTICE_NOT_READY);
+        assertThat(rerun.getReason()).isEqualTo(Reason.NOTICE_NOT_READY);
+        assertThat(p.getStatus()).isEqualTo(PlanningStatus.WAITING);
+        then(aiWorkflowService).should(never()).writeDocumentsAsync(any());
+        then(aiWorkflowService).should(never()).planDocumentsAsync(any(), any());
     }
 
     @Test

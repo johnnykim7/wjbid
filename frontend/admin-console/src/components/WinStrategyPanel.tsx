@@ -49,6 +49,7 @@ const POLL_INTERVAL_MS = 10_000
 const NOT_ALLOWED_MESSAGE = '지금은 할 수 없습니다'
 const TOO_LONG_MESSAGE = (max: number) => `${max}자까지 입력할 수 있습니다`
 const NO_RUN_MESSAGE = 'Bid/No-Bid 결정을 Go 나 조건부 Go 로 저장하면 수주 전략을 작성합니다'
+const NOTICE_NOT_READY_MESSAGE = '공고 분석이 끝나야 수주 전략을 작성할 수 있습니다'
 const CONFIRMATION_NOTE_REQUIRED_MESSAGE = '고객에게 확인한 내용을 적으세요'
 const CONDITION_UNKNOWN_MESSAGE = '이 회차의 결정 조건이 아닙니다'
 
@@ -58,7 +59,7 @@ const STATUS_TONE: Record<WinStrategyStatus, StateTone> = {
   FAILED: 'destructive',
 }
 
-type ApiError = { response?: { status?: number; data?: { error?: string; message?: string } } }
+type ApiError = { response?: { status?: number; data?: { error?: string; reason?: string; message?: string } } }
 
 function errorOf(err: unknown) {
   return (err as ApiError)?.response
@@ -205,7 +206,7 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
   const handleBlocked = (err: unknown, fallback: string) => {
     const res = errorOf(err)
     if (res?.status === 409 && (res.data?.error === 'WIN_STRATEGY_NOT_ALLOWED' || res.data?.error === 'WIN_STRATEGY_NOT_APPROVABLE')) {
-      toast.error(NOT_ALLOWED_MESSAGE)
+      toast.error(res.data.reason === 'NOTICE_NOT_READY' ? NOTICE_NOT_READY_MESSAGE : NOT_ALLOWED_MESSAGE)
       load(true)
       return true
     }
@@ -346,6 +347,8 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
   }
 
   const canStart = overview?.canStart ?? false
+  // 분석이 끝난 공고문이 없으면 작성, 다시 쓰기, 평가 방식 보완이 막힌다 (CR-210, BIZ-162)
+  const noticeBlocked = (overview?.startBlockers ?? []).includes('NOTICE_NOT_READY')
   const approvable = overview?.approvable ?? false
   const blockers = (overview?.approveBlockers ?? [])
     .map((b) => APPROVE_BLOCKER_LABEL[b])
@@ -371,6 +374,7 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
               canStart && <Button size="sm" disabled={busy} onClick={start}>작성</Button>
             ) : (
               <>
+                {noticeBlocked && <span className="text-xs text-muted-foreground">{NOTICE_NOT_READY_MESSAGE}</span>}
                 <Button variant="outline" size="sm" disabled={!canStart || busy}
                   onClick={() => { setInstructionError(''); setRerunOpen(true) }}>
                   다시 쓰기
@@ -401,7 +405,7 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
             </AlertDescription>
           </Alert>
         ) : strategy === null ? (
-          <p className="text-sm text-muted-foreground">{NO_RUN_MESSAGE}</p>
+          <p className="text-sm text-muted-foreground">{analyzing && noticeBlocked ? NOTICE_NOT_READY_MESSAGE : NO_RUN_MESSAGE}</p>
         ) : (
           <>
             <Summary strategy={strategy} />

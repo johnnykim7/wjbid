@@ -1,0 +1,182 @@
+{
+ "run": "로컬CR210_6차",
+ "results": {
+  "WJBID_10152": {
+   "testId": "WJBID_10152",
+   "result": "N/T",
+   "steps": [
+    "",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 2/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 13:30:00",
+   "tester": "단위시험",
+   "evidence": {
+    "1": {
+     "q": "BidAnalysisInputServiceTest IT-10-152 2 TC-DOC-601 입력REPORT_숨긴공고문_평가항목구조와공고사실실림 / NoticeBidNoticeRepositoryTest IT-10-152 2,3 TC-DOC-601 입찰건공고문_숨겨도분석끝난것_찾고분석중은못찾음 / WinStrategyInputServiceTest IT-10-152 2 TC-DOC-601 판정입력_숨긴공고문_평가항목구조와공고사실실림",
+     "r": "통과 / 통과 / 통과",
+     "at": "2026-11-25 13:30:00"
+    },
+    "2": {
+     "q": "NoticeBidNoticeRepositoryTest IT-10-152 2,3 TC-DOC-601 입찰건공고문_숨겨도분석끝난것_찾고분석중은못찾음 / DocumentCompositionTest IT-10-152 3 TC-DOC-601 문서구성_숨긴공고문_정부양식문서까지_기본구성아님",
+     "r": "통과 / 통과",
+     "at": "2026-11-25 13:30:00"
+    }
+   }
+  },
+  "WJBID_10153": {
+   "testId": "WJBID_10153",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 3/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 13:29:55",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "BidAnalysisServiceTest IT-10-153 1 TC-DOC-602 분석진입_분석끝난공고문없음_입찰분석시작안함",
+     "r": "통과",
+     "at": "2026-11-25 13:29:55"
+    },
+    "1": {
+     "q": "BidAnalysisServiceTest IT-10-153 2 TC-DOC-602 다시분석_분석끝난공고문없음_두번다409_회차없음",
+     "r": "통과",
+     "at": "2026-11-25 13:29:55"
+    },
+    "2": {
+     "q": "BidAnalysisServiceTest IT-10-153 3 TC-DOC-602 개요_분석끝난공고문없음_noticeReady거짓",
+     "r": "통과",
+     "at": "2026-11-25 13:29:55"
+    }
+   }
+  },
+  "WJBID_10154": {
+   "testId": "WJBID_10154",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 3/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 13:30:00",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "WinStrategyServiceTest IT-10-154 1 TC-DOC-603 Go결정저장_분석끝난공고문없음_시작안함",
+     "r": "통과",
+     "at": "2026-11-25 13:30:00"
+    },
+    "1": {
+     "q": "WinStrategyServiceTest IT-10-154 2 TC-DOC-603 개요_분석끝난공고문없음_시작막는사유",
+     "r": "통과",
+     "at": "2026-11-25 13:30:00"
+    },
+    "2": {
+     "q": "WinStrategyServiceTest IT-10-154 3 TC-DOC-603 다시쓰기와보완_분석끝난공고문없음_409",
+     "r": "통과",
+     "at": "2026-11-25 13:30:00"
+    }
+   }
+  },
+  "WJBID_10155": {
+   "testId": "WJBID_10155",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 3/5개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 13:30:00",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "BidFSMServiceTest IT-10-155 1 TC-DOC-604 분석에서작성중전환_분석끝난공고문없음_409_상태그대로",
+     "r": "통과",
+     "at": "2026-11-25 13:29:55"
+    },
+    "1": {
+     "q": "BidFSMServiceTest IT-10-155 2 TC-DOC-604 관리자검토에서작성중전환_분석끝난공고문없음_409_상태그대로",
+     "r": "통과",
+     "at": "2026-11-25 13:29:55"
+    },
+    "2": {
+     "q": "ProposalPlanningServiceTest IT-10-155 3 TC-DOC-605 목차_분석끝난공고문없음_다시기획과확정막음_절작성시작안함",
+     "r": "통과",
+     "at": "2026-11-25 13:30:00"
+    }
+   }
+  },
+  "WJBID_10156": {
+   "testId": "WJBID_10156",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 3/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 13:29:55",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "ProposalAdminControllerNoticeTest IT-10-156 1 TC-DOC-606 절다시쓰기_분석끝난공고문없음_409_절작성안부름",
+     "r": "통과",
+     "at": "2026-11-25 13:29:54"
+    },
+    "1": {
+     "q": "ProposalAdminControllerNoticeTest IT-10-156 2 TC-DOC-606 절다시검증_분석끝난공고문없음_409_절검증안부름",
+     "r": "통과",
+     "at": "2026-11-25 13:29:54"
+    },
+    "2": {
+     "q": "BidFSMServiceTest IT-10-156 3 TC-DOC-606 문서하나다시만들기_분석끝난공고문없음_409_생성안부름",
+     "r": "통과",
+     "at": "2026-11-25 13:29:55"
+    }
+   }
+  },
+  "WJBID_10157": {
+   "testId": "WJBID_10157",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 2/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 13:30:00",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "ProposalReviewServiceTest IT-10-157 1 TC-DOC-607 리뷰시작_분석끝난공고문없음_거부_회차없음",
+     "r": "통과",
+     "at": "2026-11-25 13:30:00"
+    },
+    "1": {
+     "q": "ProposalReviewServiceTest IT-10-157 2 TC-DOC-607 반영_분석끝난공고문없음_지적모두거부_그대로",
+     "r": "통과",
+     "at": "2026-11-25 13:30:00"
+    }
+   }
+  }
+ }
+}

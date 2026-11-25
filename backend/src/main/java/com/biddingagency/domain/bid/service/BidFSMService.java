@@ -17,6 +17,7 @@ import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.opportunity.entity.OpportunityRequirementItem;
 import com.biddingagency.domain.planning.service.ProposalPlanningService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
+import com.biddingagency.domain.proposal.service.DocumentCompositionService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
@@ -46,6 +47,7 @@ public class BidFSMService {
     private final BidAnalysisService bidAnalysisService;
     private final WinStrategyService winStrategyService;
     private final ProposalPlanningService planningService;
+    private final DocumentCompositionService documentCompositionService;
 
     public BidFSMService(BidRequestRepository bidRequestRepository,
                          @Lazy AIWorkflowService aiWorkflowService,
@@ -55,7 +57,8 @@ public class BidFSMService {
                          DocumentReadingService documentReadingService,
                          BidAnalysisService bidAnalysisService,
                          WinStrategyService winStrategyService,
-                         @Lazy ProposalPlanningService planningService) {
+                         @Lazy ProposalPlanningService planningService,
+                         DocumentCompositionService documentCompositionService) {
         this.bidRequestRepository = bidRequestRepository;
         this.aiWorkflowService = aiWorkflowService;
         this.eventPublisher = eventPublisher;
@@ -65,6 +68,7 @@ public class BidFSMService {
         this.bidAnalysisService = bidAnalysisService;
         this.winStrategyService = winStrategyService;
         this.planningService = planningService;
+        this.documentCompositionService = documentCompositionService;
     }
 
     // Valid state transitions map
@@ -188,6 +192,11 @@ public class BidFSMService {
             winStrategyService.requireApproved(bidRequestId);
         }
 
+        // BIZ-162 (CR-210): 분석 단계에서든 관리자 검토에서든 문서 작성 중으로 갈 때 분석이 끝난 공고문이 있어야 한다. 전략 가드 다음에 본다
+        if (toState == BidRequestState.GENERATING) {
+            documentCompositionService.requireNotice(bidRequest.getOpportunity().getId());
+        }
+
         // Execute transition
         log.info("Transitioning bid request {} from {} to {} by user {}",
                 bidRequestId, currentState, toState, username);
@@ -233,6 +242,8 @@ public class BidFSMService {
         } catch (IllegalArgumentException notFound) {
             // 해당 타입 문서 미존재 → 재생성이 곧 신규 생성. 허용.
         }
+
+        documentCompositionService.requireNotice(bidRequest.getOpportunity().getId());
 
         log.info("개별 문서 재생성 요청: bidRequestId={}, documentType={}", bidRequestId, documentType);
         aiWorkflowService.regenerateSingleDocumentAsync(bidRequest, documentType);

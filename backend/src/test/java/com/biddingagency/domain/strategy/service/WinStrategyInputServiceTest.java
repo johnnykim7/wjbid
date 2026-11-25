@@ -43,6 +43,7 @@ class WinStrategyInputServiceTest {
 
     private static final String FACTS = "[{\"key\":\"평가방식\",\"value\":\"LPTA\",\"page\":3},"
             + "{\"key\":\"납품장소\",\"value\":\"Camp Humphreys\",\"page\":4}]";
+    private static final String FACTOR_TREE = "{\"method\":\"LPTA\",\"factors\":[{\"factorId\":\"F1\",\"title\":\"Technical\"}]}";
 
     @Mock private WinStrategyService strategyService;
     @Mock private BidAnalysisService analysisService;
@@ -65,10 +66,10 @@ class WinStrategyInputServiceTest {
                 .member(TestHelper.withId(Member.builder().email("qa@example.com").build()))
                 .stateHistory(new ArrayList<>()).build());
         Notice notice = Notice.builder().opportunity(opp).generationStatus(NoticeGenerationStatus.COMPLETED)
-                .extractedFactsJsonRaw(FACTS).build();
+                .visibility(com.biddingagency.domain.opportunity.entity.OpportunityVisibility.HIDDEN)
+                .factorTreeJsonRaw(FACTOR_TREE).extractedFactsJsonRaw(FACTS).build();
         given(bidRequestRepository.findByIdWithDetails(bid.getId())).willReturn(Optional.of(bid));
-        given(noticeRepository.findFirstByOpportunityIdAndVisibilityOrderByAnalyzedAtDesc(opp.getId(),
-                OpportunityVisibility.VISIBLE)).willReturn(Optional.of(notice));
+        given(noticeRepository.findBidNotice(opp.getId())).willReturn(Optional.of(notice));
         lenient().when(complianceService.designInputLines(opp.getId())).thenReturn(List.of());
     }
 
@@ -92,6 +93,16 @@ class WinStrategyInputServiceTest {
 
         assertThat(List.<Object>of(factKeys(input), input.containsKey("opportunityText")))
                 .containsExactly(List.of("평가방식"), false);
+    }
+
+    @Test
+    @DisplayName("IT-10-152 2 TC-DOC-601 판정입력_숨긴공고문_평가항목구조와공고사실실림")
+    @SuppressWarnings("unchecked")
+    void 판정입력_숨긴공고문_평가항목구조와공고사실() {
+        Map<String, Object> input = evaluationInput(false);
+
+        assertThat((Map<String, Object>) input.get("factorTree")).containsEntry("method", "LPTA").containsKey("factors");
+        assertThat(factKeys(input)).isNotEmpty();
     }
 
     @Test

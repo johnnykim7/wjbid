@@ -10,6 +10,7 @@ import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.bid.repository.BidRequestRepository;
 import com.biddingagency.domain.bid.service.AIWorkflowService;
+import com.biddingagency.domain.proposal.service.DocumentCompositionService;
 import com.biddingagency.domain.compliance.service.ComplianceService;
 import com.biddingagency.domain.strategy.WinStrategyException;
 import com.biddingagency.domain.strategy.WinStrategyException.ApproveBlocker;
@@ -78,6 +79,7 @@ public class WinStrategyService {
     private final BidRequestRepository bidRequestRepository;
     private final ComplianceService complianceService;
     private final AIWorkflowService aiWorkflowService;
+    private final DocumentCompositionService documentCompositionService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
     /** 작성 중 기한. 워크플로우를 기다리는 상한(폴링 간격 x 횟수)과 같게 둔다 */
@@ -90,6 +92,7 @@ public class WinStrategyService {
                               BidRequestRepository bidRequestRepository,
                               ComplianceService complianceService,
                               @Lazy AIWorkflowService aiWorkflowService,
+                              DocumentCompositionService documentCompositionService,
                               ObjectMapper objectMapper,
                               Clock clock,
                               @Value("${app.aimbase.polling.interval-ms:3000}") long pollingIntervalMs,
@@ -101,6 +104,7 @@ public class WinStrategyService {
         this.bidRequestRepository = bidRequestRepository;
         this.complianceService = complianceService;
         this.aiWorkflowService = aiWorkflowService;
+        this.documentCompositionService = documentCompositionService;
         this.objectMapper = objectMapper;
         this.clock = clock;
         this.strategyLimit = Duration.ofMillis(pollingIntervalMs * maxPollingAttempts);
@@ -288,6 +292,10 @@ public class WinStrategyService {
         if (current != null && (current.isRunning() || startedFrom(current, analysis))) {
             return false;
         }
+        if (!noticeReady(bidRequest(bidRequestId))) {
+            log.info("[CR-210] 분석이 끝난 공고문이 없어 수주 전략을 시작하지 않음: bidRequest={}", bidRequestId);
+            return false;
+        }
         WinStrategy started = start(bidRequestId, analysis, current, adminId, false, null, null, null);
         log.info("[CR-171] 수주 전략 시작: bidRequest={}, strategy={}, decision={}", bidRequestId, started.getId(), decision);
         return true;
@@ -458,14 +466,21 @@ public class WinStrategyService {
         }
     }
 
-    private static List<Reason> startBlockers(BidRequest bidRequest, BidAnalysis analysis, WinStrategy current) {
+    private List<Reason> startBlockers(BidRequest bidRequest, BidAnalysis analysis, WinStrategy current) {
         List<Reason> out = new ArrayList<>();
         if (bidRequest.getState() != BidRequestState.ANALYZING) out.add(Reason.NOT_ANALYZING);
         if (analysis == null || analysis.getAdminDecision() == null || !analysis.getAdminDecision().allowsGeneration()) {
             out.add(Reason.NOT_GO);
         }
         if (current != null && current.isRunning()) out.add(Reason.RUNNING);
+        if (!noticeReady(bidRequest)) out.add(Reason.NOTICE_NOT_READY);
         return out;
+    }
+
+    /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 있는지. 공개 여부는 보지 않는다 */
+    private boolean noticeReady(BidRequest bidRequest) {
+        return bidRequest.getOpportunity() != null
+                && documentCompositionService.noticeReady(bidRequest.getOpportunity().getId());
     }
 
     private List<ApproveBlocker> approveBlockers(WinStrategy current, BidAnalysis analysis) {

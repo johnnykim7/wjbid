@@ -17,7 +17,9 @@ public class ProposalPlanningException extends RuntimeException {
     public enum Reason {
         NOT_GENERATING,
         RUNNING,
-        CONFIRMED
+        CONFIRMED,
+        /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 없다 */
+        NOTICE_NOT_READY
     }
 
     /** 목차 확정을 막는 사유 (BIZ-129) */
@@ -28,7 +30,9 @@ public class ProposalPlanningException extends RuntimeException {
         REQ_UNASSIGNED,
         HOT_BUTTON_UNASSIGNED,
         OUTLINE_MISSING,
-        PLAN_MISSING
+        PLAN_MISSING,
+        /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 없다 */
+        NOTICE_NOT_READY
     }
 
     private final HttpStatus status;

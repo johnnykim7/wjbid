@@ -20,7 +20,9 @@ public class WinStrategyException extends RuntimeException {
         NOT_DONE,
         NOT_UNKNOWN,
         DECISION_CHANGED,
-        ALREADY_APPROVED
+        ALREADY_APPROVED,
+        /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 없다 */
+        NOTICE_NOT_READY
     }
 
     /** 승인을 막는 사유 (BIZ-119) */
