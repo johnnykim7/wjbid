@@ -1,0 +1,42 @@
+{
+ "run": "로컬CR210_7차",
+ "results": {
+  "WJBID_10158": {
+   "testId": "WJBID_10158",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 4/5개",
+   "date": "2026-11-26",
+   "at": "2026-11-26 07:21:54",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "DocumentPdfServiceTest IT-10-158 1,2 TC-DOC-608 PDF_같은쪽두자리_처음만잇고뒤는가리킴",
+     "r": "통과",
+     "at": "2026-11-26 07:21:54"
+    },
+    "1": {
+     "q": "DocumentPdfServiceTest IT-10-158 1,2 TC-DOC-608 PDF_같은쪽두자리_처음만잇고뒤는가리킴",
+     "r": "통과",
+     "at": "2026-11-26 07:21:54"
+    },
+    "2": {
+     "q": "DocumentPdfServiceTest IT-10-158 3 TC-DOC-609 PDF_일부겹침_새쪽만잇음",
+     "r": "통과",
+     "at": "2026-11-26 07:21:54"
+    },
+    "3": {
+     "q": "DocumentPdfServiceTest IT-10-158 4 TC-DOC-610 PDF_다른서류같은쪽번호_둘다잇음",
+     "r": "통과",
+     "at": "2026-11-26 07:21:54"
+    }
+   }
+  }
+ }
+}
