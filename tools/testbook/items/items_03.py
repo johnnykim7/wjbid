@@ -532,4 +532,15 @@ dict(id='IT-03-050', flow='입찰 신청', kind='예외', title='없는 공고�
      judge=['서버', '서버', '서버', '서버'],
      req=['BID-REQ-001'], fc=['BID-REQ-001'], screen='', pri='High'),
 
+dict(id='IT-03-051', flow='입찰 신청', kind='예외', title='숨긴 공고문 번호로 입찰을 신청하면 없는 번호와 같은 404 이고 입찰 건이 생기지 않는다',
+     pre='회원 토큰, 분석이 끝나고 숨긴 공고문 H 의 번호, 시험 전 그 회원의 입찰 건 수',
+     steps='1. POST /bid-requests 에 opportunityId H 를 넣어 부른다\n'
+           '2. 같은 요청을 한 번 더 부른다\n'
+           '3. GET /bid-requests 로 내 입찰 목록을 부른다',
+     expect='1. 1단계 응답이 404 와 "공고문을 찾을 수 없습니다" 다\n'
+            '2. 2단계 응답도 404 와 "공고문을 찾을 수 없습니다" 다\n'
+            '3. 3단계 입찰 건 수가 시험 전과 같다',
+     judge=['서버', '서버', '서버'],
+     req=['BID-REQ-001'], fc=['BID-REQ-001'], screen='', pri='High'),
+
 ]

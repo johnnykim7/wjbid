@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.57 | 최종 수정: 2026-11-24 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.58 | 최종 수정: 2026-11-25 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1336,3 +1336,17 @@ app.aimbase:
 - `GET /admin/bid-requests/{id}/submission-check` 의 `lines[].status` 에 `CLIENT_INPUT`(고객 작성 필요), `reason` 에 `CLIENT_FIELDS_OPEN` 을 더한다. 충족 기록이 없거나 확인 전인 줄이 정부 양식 문서 절에만 걸리면 그 절로 가른다(BIZ-105). CLIENT_INPUT 은 `blockers` 에 세지 않는다
 - `sections[]` 가운데 양식 원문이 있는 절은 저장한 채움을 지금 출처 값으로 다시 검사해 떨어지면 `inputChanged` 가 true 다(BIZ-132). 이 조회는 검증 기록을 남기지 않는다. 응답 꼴은 그대로다
 - MCP 도구와 워크플로우는 그대로다. 관리자 화면이 모르는 줄 상태를 받으면 요구 줄 표를 그리지 못하므로 관리자 화면(fe)을 be 보다 먼저 또는 함께 배포한다
+
+### 숨긴 공고문과 분석이 끝나지 않은 공고문 (6차, 2026-11-25)
+
+- `POST /bid-requests`: 공고문을 공개된 공고문에서 찾는다. 숨긴 공고문 번호면 없는 번호와 같은 404 "공고문을 찾을 수 없습니다" 이고 입찰 건을 만들지 않는다(BIZ-161)
+- 입찰 건이 쓰는 공고문은 그 원본 공고의 분석이 끝난 공고문 가운데 분석 시각이 가장 늦은 1건이다(BIZ-162). `get_bid_analysis_input`, `get_win_strategy_input`, 문서 구성을 쓰는 모든 API 와 MCP 도구(목차 설계, 절 기획, 절 작성과 검증 입력, 전체 리뷰, 제출 검사, 최종 파일 검사, 양식 채우기, 가격 표)가 이 공고문을 쓴다. 응답 칸은 그대로다
+- `GET /admin/bid-requests/{id}` 의 `noticeId` 와 한글 제목도 이 공고문에서 온다. 고객 `GET /bid-requests/{id}` 는 지금처럼 공개된 공고문이다
+- 그런 공고문이 없을 때(사유 코드 `NOTICE_NOT_READY`):
+  - `GET /admin/bid-requests/{id}/bid-analysis` 응답에 `noticeReady`(boolean)를 더한다. `POST .../bid-analysis/rerun` 은 409 `BID_ANALYSIS_NOT_ALLOWED`, reason `NOTICE_NOT_READY`. 분석 단계 진입과 읽기 끝의 저절로 시작은 하지 않는다
+  - 수주 전략 `startBlockers` 에 `NOTICE_NOT_READY` 가 들어가 `canStart` 가 false 다. 작성, 다시 쓰기, 평가 방식 보완, 평가 방식 선택은 지금처럼 그 사유로 409 이고, Go 결정 저장 때 시작하지 않는다
+  - `PATCH /admin/bid-requests/{id}/state` 의 GENERATING 전환(분석 단계와 관리자 검토에서)은 409 `NOTICE_NOT_READY`
+  - 목차 `rerunBlockers` 에 `NOTICE_NOT_READY`, `confirmBlockers` 에 reason `NOTICE_NOT_READY` 한 줄(상태 사유와 같이 그 줄만)
+  - 절 다시 쓰기 `POST /admin/bid-documents/{documentId}/sections/{sectionId}/regenerate`, 절 다시 검증 `.../reverify`, 문서 하나 다시 만들기 `POST /admin/bid-requests/{id}/documents/{type}/regenerate` 는 409 `{"error":"NOTICE_NOT_READY"}`
+  - 전체 리뷰 시작은 409 `PROPOSAL_REVIEW_NOT_STARTABLE`, reason `REVIEW_NOTICE_NOT_READY` 이고 개요의 `notStartableReason` 도 그 값이다. 지적 반영은 모든 지적이 거부되고 사유 `NOTICE_NOT_READY` 다
+
