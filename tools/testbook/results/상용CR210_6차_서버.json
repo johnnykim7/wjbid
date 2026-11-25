@@ -1,0 +1,35 @@
+{
+ "run": "상용CR210_6차",
+ "results": {
+  "WJBID_03051": {
+   "testId": "WJBID_03051",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 3/3개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 15:53:19",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(n.id),1,8), SUBSTR(HEX(n.id),9,4), SUBSTR(HEX(n.id),13,4), SUBSTR(HEX(n.id),17,4), SUBSTR(HEX(n.id),21,12))) AS id FROM notices n WHERE n.visibility = 'HIDDEN' AND n.generation_status = 'COMPLETED' ORDER BY n.analyzed_at DESC LIMIT 1\nSELECT COUNT(*) AS n FROM member_memberships mm JOIN members m ON m.id = mm.member_id WHERE m.email = 'qa-cr143@example.com' AND mm.starts_on <= '2026-11-25' AND mm.ends_on >= '2026-11-25'\nSELECT COUNT(*) AS n FROM bid_requests br JOIN members m ON m.id = br.member_id WHERE m.email = 'qa-cr143@example.com'\nPOST /api/bid-requests (user:qa-cr143@example.com) {\"opportunityId\": \"018d62d8-3fe3-46d2-9ee4-83b39eaadd02\"}\nPOST /api/bid-requests (user:qa-cr143@example.com) {\"opportunityId\": \"018d62d8-3fe3-46d2-9ee4-83b39eaadd02\"}\nSELECT COUNT(*) AS n FROM bid_requests br JOIN members m ON m.id = br.member_id WHERE m.email = 'qa-cr143@example.com'",
+     "r": "1행 [{\"id\": \"018d62d8-3fe3-46d2-9ee4-83b39eaadd02\"}]\n1행 [{\"n\": \"1\"}]\n1행 [{\"n\": \"1\"}]\n404 {\"timestamp\": \"2026-11-25T06:53:15.557+00:00\", \"status\": 404, \"error\": \"Not Found\", \"message\": \"공고문을 찾을 수 없습니다\", \"path\": \"/api/bid-requests\"}\n404 {\"timestamp\": \"2026-11-25T06:53:15.653+00:00\", \"status\": 404, \"error\": \"Not Found\", \"message\": \"공고문을 찾을 수 없습니다\", \"path\": \"/api/bid-requests\"}\n1행 [{\"n\": \"1\"}]\ncheck r[3]['status'] == 404 and r[3]['body'].get('message') == '공고문을 찾을 수 없습니다' -> True",
+     "at": "2026-11-25 15:53:09"
+    },
+    "1": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(n.id),1,8), SUBSTR(HEX(n.id),9,4), SUBSTR(HEX(n.id),13,4), SUBSTR(HEX(n.id),17,4), SUBSTR(HEX(n.id),21,12))) AS id FROM notices n WHERE n.visibility = 'HIDDEN' AND n.generation_status = 'COMPLETED' ORDER BY n.analyzed_at DESC LIMIT 1\nSELECT COUNT(*) AS n FROM member_memberships mm JOIN members m ON m.id = mm.member_id WHERE m.email = 'qa-cr143@example.com' AND mm.starts_on <= '2026-11-25' AND mm.ends_on >= '2026-11-25'\nSELECT COUNT(*) AS n FROM bid_requests br JOIN members m ON m.id = br.member_id WHERE m.email = 'qa-cr143@example.com'\nPOST /api/bid-requests (user:qa-cr143@example.com) {\"opportunityId\": \"018d62d8-3fe3-46d2-9ee4-83b39eaadd02\"}\nPOST /api/bid-requests (user:qa-cr143@example.com) {\"opportunityId\": \"018d62d8-3fe3-46d2-9ee4-83b39eaadd02\"}\nSELECT COUNT(*) AS n FROM bid_requests br JOIN members m ON m.id = br.member_id WHERE m.email = 'qa-cr143@example.com'",
+     "r": "1행 [{\"id\": \"018d62d8-3fe3-46d2-9ee4-83b39eaadd02\"}]\n1행 [{\"n\": \"1\"}]\n1행 [{\"n\": \"1\"}]\n404 {\"timestamp\": \"2026-11-25T06:53:18.152+00:00\", \"status\": 404, \"error\": \"Not Found\", \"message\": \"공고문을 찾을 수 없습니다\", \"path\": \"/api/bid-requests\"}\n404 {\"timestamp\": \"2026-11-25T06:53:18.216+00:00\", \"status\": 404, \"error\": \"Not Found\", \"message\": \"공고문을 찾을 수 없습니다\", \"path\": \"/api/bid-requests\"}\n1행 [{\"n\": \"1\"}]\ncheck r[4]['status'] == 404 and r[4]['body'].get('message') == '공고문을 찾을 수 없습니다' -> True",
+     "at": "2026-11-25 15:53:09"
+    },
+    "2": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(n.id),1,8), SUBSTR(HEX(n.id),9,4), SUBSTR(HEX(n.id),13,4), SUBSTR(HEX(n.id),17,4), SUBSTR(HEX(n.id),21,12))) AS id FROM notices n WHERE n.visibility = 'HIDDEN' AND n.generation_status = 'COMPLETED' ORDER BY n.analyzed_at DESC LIMIT 1\nSELECT COUNT(*) AS n FROM member_memberships mm JOIN members m ON m.id = mm.member_id WHERE m.email = 'qa-cr143@example.com' AND mm.starts_on <= '2026-11-25' AND mm.ends_on >= '2026-11-25'\nSELECT COUNT(*) AS n FROM bid_requests br JOIN members m ON m.id = br.member_id WHERE m.email = 'qa-cr143@example.com'\nPOST /api/bid-requests (user:qa-cr143@example.com) {\"opportunityId\": \"018d62d8-3fe3-46d2-9ee4-83b39eaadd02\"}\nPOST /api/bid-requests (user:qa-cr143@example.com) {\"opportunityId\": \"018d62d8-3fe3-46d2-9ee4-83b39eaadd02\"}\nSELECT COUNT(*) AS n FROM bid_requests br JOIN members m ON m.id = br.member_id WHERE m.email = 'qa-cr143@example.com'",
+     "r": "1행 [{\"id\": \"018d62d8-3fe3-46d2-9ee4-83b39eaadd02\"}]\n1행 [{\"n\": \"1\"}]\n1행 [{\"n\": \"1\"}]\n404 {\"timestamp\": \"2026-11-25T06:53:20.566+00:00\", \"status\": 404, \"error\": \"Not Found\", \"message\": \"공고문을 찾을 수 없습니다\", \"path\": \"/api/bid-requests\"}\n404 {\"timestamp\": \"2026-11-25T06:53:20.643+00:00\", \"status\": 404, \"error\": \"Not Found\", \"message\": \"공고문을 찾을 수 없습니다\", \"path\": \"/api/bid-requests\"}\n1행 [{\"n\": \"1\"}]\ncheck r[2][0]['n'] == r[5][0]['n'] -> True",
+     "at": "2026-11-25 15:53:09"
+    }
+   }
+  }
+ }
+}

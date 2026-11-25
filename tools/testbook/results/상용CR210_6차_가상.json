@@ -1,0 +1,142 @@
+{
+ "run": "상용CR210_6차",
+ "results": {
+  "WJBID_10152": {
+   "testId": "WJBID_10152",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    ""
+   ],
+   "comment": "가상 화면 판정 기대결과 0/4개. 기대결과 4번 재료 없음",
+   "date": "2026-11-25",
+   "at": "2026-11-25 15:54:32",
+   "tester": "가상화면",
+   "evidence": {
+    "3": {
+     "q": "공고문을 숨겼고 입찰 분석이 끝나 요구 항목에 REQ ID 가 있는 시험 고객 입찰 건이 없다",
+     "r": "",
+     "at": "2026-11-25 15:54:32"
+    }
+   }
+  },
+  "WJBID_10153": {
+   "testId": "WJBID_10153",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "가상 화면 판정 기대결과 1/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 15:54:32",
+   "tester": "가상화면",
+   "evidence": {
+    "3": {
+     "q": "GET /admin/bid-requests/5eed0003-1011-0000-0000-000000000001/bid-analysis 요청을 서버로 보내지 않고 200 응답으로 흉내(분석이 끝난 공고문이 없으면 저절로 시작이 회차를 만들지 않고 개요가 noticeReady false 로 답한다(BidAnalysisService startIfReady, overview)). 입찰 분석 영역에 \"공고 분석이 끝나야 입찰 분석을 시작합니다\" 가 있고 [다시 분석] 이 눌리지 않는지",
+     "r": "입찰 분석다시 분석공고 분석이 끝나야 입찰 분석을 시작합니다관리자 결정Go조건부 GoNo-Go결정 저장 / [다시 분석] 꺼짐 / 가로챈 요청 1회",
+     "at": "2026-11-25 15:54:32"
+    }
+   }
+  },
+  "WJBID_10154": {
+   "testId": "WJBID_10154",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "가상 화면 판정 기대결과 1/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 15:54:32",
+   "tester": "가상화면",
+   "evidence": {
+    "3": {
+     "q": "GET /admin/bid-requests/5eed0003-1011-0000-0000-000000000001/win-strategy 요청을 서버로 보내지 않고 200 응답으로 흉내(분석이 끝난 공고문이 없으면 수주 전략 개요의 startBlockers 에 NOTICE_NOT_READY 가 들고 canStart 가 false 다(WinStrategyService startBlockers, overview)). 수주 전략 영역에 \"공고 분석이 끝나야 수주 전략을 작성할 수 있습니다\" 가 있고 [작성] 이 없는지",
+     "r": "수주 전략공고 분석이 끝나야 수주 전략을 작성할 수 있습니다 / [작성] 없음 / 가로챈 요청 1회",
+     "at": "2026-11-25 15:54:32"
+    }
+   }
+  },
+  "WJBID_10155": {
+   "testId": "WJBID_10155",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass",
+    "pass"
+   ],
+   "comment": "가상 화면 판정 기대결과 2/5개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 15:54:32",
+   "tester": "가상화면",
+   "evidence": {
+    "3": {
+     "q": "POST /bid-requests/3e2cd50a-3b00-4ca8-bcad-168d95ef9766/transition 요청을 서버로 보내지 않고 409 응답으로 흉내(GENERATING 으로 가는 전환은 분석이 끝난 공고문이 없으면 DocumentCompositionService requireNotice 가 NoticeNotReadyException 을 던지고 NoticeNotReadyExceptionHandler 가 409 와 error NOTICE_NOT_READY 로 답한다(BidFSMService transition)). [전환] 을 누른 뒤 \"공고 분석이 끝나야 문서를 작성할 수 있습니다\" 알림이 뜨는지",
+     "r": "전환 누름 / 누르기 전 문구 없음 / 누른 뒤 있음 / 가로챈 요청 1회",
+     "at": "2026-11-25 15:54:32"
+    },
+    "4": {
+     "q": "GET /admin/bid-requests/a084b6f3-aa4e-4406-bc76-7b49c52eb888/proposal-planning 요청을 서버로 보내지 않고 200 응답으로 흉내(분석이 끝난 공고문이 없으면 목차 개요의 confirmBlockers 와 rerunBlockers 에 NOTICE_NOT_READY 가 들고 confirmable, canRerun 이 false 다(ProposalPlanningService confirmBlockers, rerunBlockers)). 목차 영역에 \"공고 분석이 끝나야 기획하고 확정할 수 있습니다\" 가 있고 [목차 확정] 이 눌리지 않는지",
+     "r": "목차와 절 기획확정 대기다시 기획목차 확정2026. 11. 23. 오후 6:22:55 ~ 2026. 11. 23. 오후 6:35:37 · smoke공고 분석이 끝나야 기획하고 확정할 수 있습니다Technical ProposalPast PerformancePricing SummaryGovernment Forms목차 번호·제목대응 REQ ID평가 항목·배점적용 제안전략적용 수행전략주제문 초안배분 페이지F1 TechnicalF1.1 Prime Con / [목차 확정] 꺼짐 / 가로챈 요청 1회",
+     "at": "2026-11-25 15:54:32"
+    }
+   }
+  },
+  "WJBID_10156": {
+   "testId": "WJBID_10156",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "가상 화면 판정 기대결과 1/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 15:54:32",
+   "tester": "가상화면",
+   "evidence": {
+    "3": {
+     "q": "POST /admin/bid-documents/bb86b0fc-f988-4b43-817c-6edd46ecd165/sections/58483831-7bac-4c7d-b1fa-c670bc5f98ec/regenerate 요청을 서버로 보내지 않고 409 응답으로 흉내(절 다시 쓰기는 분석이 끝난 공고문이 없으면 DocumentCompositionService requireNotice 가 NoticeNotReadyException 을 던지고 NoticeNotReadyExceptionHandler 가 409 와 error NOTICE_NOT_READY 로 답한다(ProposalAdminController regenerate)). Subfactor 1 Prime Contractor’s Registration 절에서 [재생성] 을 누르고 확인하면 \"공고 분석이 끝나야 문서를 작성할 수 있습니다\" 알림이 뜨는지",
+     "r": "[재생성] 살아 있음 / 확인 창 열림 / 알림 있음 / 가로챈 요청 1회",
+     "at": "2026-11-25 15:54:32"
+    }
+   }
+  },
+  "WJBID_10157": {
+   "testId": "WJBID_10157",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "pass",
+    "pass"
+   ],
+   "comment": "가상 화면 판정 기대결과 2/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 15:54:32",
+   "tester": "가상화면",
+   "evidence": {
+    "2": {
+     "q": "GET /admin/bid-requests/c54186b7-c67e-4f3a-9488-9ccbd445c811/review 요청을 서버로 보내지 않고 200 응답으로 흉내(분석이 끝난 공고문이 없으면 리뷰 개요가 startable false, notStartableReason REVIEW_NOTICE_NOT_READY 로 답한다(ProposalReviewService startBlocker, overview)). [전체 리뷰 시작] 이 눌리지 않고 단추 옆에 \"공고 분석이 끝나야 리뷰할 수 있습니다\" 가 보이는지",
+     "r": "단추 꺼짐 / 단추 옆 공고 분석이 끝나야 리뷰할 수 있습니다전체 리뷰 시작",
+     "at": "2026-11-25 15:54:32"
+    },
+    "3": {
+     "q": "POST /admin/bid-requests/c54186b7-c67e-4f3a-9488-9ccbd445c811/review/apply 요청을 서버로 보내지 않고 409 응답으로 흉내(분석이 끝난 공고문이 없으면 반영 요청의 지적마다 NOTICE_NOT_READY 로 거부하고 409 REVIEW_NOT_APPLICABLE 의 rejected 에 싣는다(ProposalReviewService apply, ProposalReviewExceptionHandler)). 반영 창에 \"1번 지적: 공고 분석이 끝나야 반영할 수 있습니다\", \"2번 지적: 공고 분석이 끝나야 반영할 수 있습니다\" 줄이 있는지",
+     "r": "1번 지적: 공고 분석이 끝나야 반영할 수 있습니다, 2번 지적: 공고 분석이 끝나야 반영할 수 있습니다, Technical Proposal / Subfactor 1 Prime Contractor’s Registration, Technical Proposal / Subfactor 2 Prime Contractor’s Prior Experience / 가로챈 요청 1회",
+     "at": "2026-11-25 15:54:32"
+    }
+   }
+  }
+ }
+}
