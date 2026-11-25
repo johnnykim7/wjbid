@@ -30,6 +30,27 @@
      "at": "2026-11-25 15:53:09"
     }
    }
+  },
+  "WJBID_10152": {
+   "testId": "WJBID_10152",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "",
+    "",
+    ""
+   ],
+   "comment": "서버 판정 기대결과 1/4개",
+   "date": "2026-11-25",
+   "at": "2026-11-25 16:08:10",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(br.id),1,8), SUBSTR(HEX(br.id),9,4), SUBSTR(HEX(br.id),13,4), SUBSTR(HEX(br.id),17,4), SUBSTR(HEX(br.id),21,12))) AS id, LOWER(CONCAT_WS('-', SUBSTR(HEX(n.id),1,8), SUBSTR(HEX(n.id),9,4), SUBSTR(HEX(n.id),13,4), SUBSTR(HEX(n.id),17,4), SUBSTR(HEX(n.id),21,12))) AS notice FROM bid_requests br JOIN notices n ON n.opportunity_id = br.opportunity_id WHERE n.visibility = 'HIDDEN' AND n.generation_status = 'COMPLETED' AND NOT EXISTS (SELECT 1 FROM notices n2 WHERE n2.opportunity_id = n.opportunity_id AND n2.generation_status = 'COMPLETED' AND n2.analyzed_at > n.analyzed_at) ORDER BY br.created_at DESC LIMIT 1\nGET /api/admin/bid-requests/dd13c7c0-6c99-4460-8ad9-cfe4230d8202 (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"id\": \"dd13c7c0-6c99-4460-8ad9-cfe4230d8202\", \"notice\": \"c9199420-434a-4daa-90c9-e00ad69b37a8\"}]\n200 {\"id\": \"dd13c7c0-6c99-4460-8ad9-cfe4230d8202\", \"opportunityId\": \"da00ddbd-45e6-4bdb-8f01-d3fef7554592\", \"noticeId\": \"c9199420-434a-4daa-90c9-e00ad69b37a8\", \"opportunityTitle\": \"[시험 2회차] Trash Removal at Camp Casey Enclave (W91QVN22R0067)\", \"displayTitle\": \"캠프 케이시 구역 쓰레기 수거 및 처리 용역 (W91QVN22R0067)\", \"memberEmail\": \"qa-cr171@example.com\", \"memberCompanyName\": \"운영시험 수주 전략 CR-171\", \"state\": \"REVIEW\", \ncheck r[1]['status'] == 200 and r[1]['body'].get('noticeId') == r[0][0]['notice'] -> True",
+     "at": "2026-11-25 16:08:09"
+    }
+   }
   }
  }
 }
