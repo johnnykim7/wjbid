@@ -1,0 +1,67 @@
+{
+ "run": "로컬CR210_8차",
+ "results": {
+  "WJBID_10159": {
+   "testId": "WJBID_10159",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 4/5개",
+   "date": "2026-11-26",
+   "at": "2026-11-26 11:23:50",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "DocumentPdfServiceTest IT-10-159 1 TC-DOC-611 PDF_필수서류_처음자리에전체",
+     "r": "통과",
+     "at": "2026-11-26 11:23:50"
+    },
+    "1": {
+     "q": "DocumentPdfServiceTest IT-10-159 2 TC-DOC-612 PDF_같은내용다른올림_하나로봄",
+     "r": "통과",
+     "at": "2026-11-26 11:23:50"
+    },
+    "2": {
+     "q": "DocumentPdfServiceTest IT-10-159 3 TC-DOC-613 PDF_근거서류_인용쪽만",
+     "r": "통과",
+     "at": "2026-11-26 11:23:50"
+    },
+    "3": {
+     "q": "DocumentDocxServiceTest IT-10-159 4 TC-DOC-615 Word_필수서류_첫줄전체범위",
+     "r": "통과",
+     "at": "2026-11-26 11:23:50"
+    }
+   }
+  },
+  "WJBID_10160": {
+   "testId": "WJBID_10160",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 2/3개",
+   "date": "2026-11-26",
+   "at": "2026-11-26 11:24:00",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "FinalFileCheckServiceTest IT-10-160 1 TC-COMP-087 최종검사_붙지않은필수서류_걸림",
+     "r": "통과",
+     "at": "2026-11-26 11:24:00"
+    },
+    "1": {
+     "q": "FinalFileCheckServiceTest IT-10-160 2 TC-COMP-088 최종검사_필수서류칸바뀜_다시검사",
+     "r": "통과",
+     "at": "2026-11-26 11:24:00"
+    }
+   }
+  }
+ }
+}
