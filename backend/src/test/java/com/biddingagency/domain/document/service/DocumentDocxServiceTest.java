@@ -2,6 +2,13 @@ package com.biddingagency.domain.document.service;
 
 import com.biddingagency.TestHelper;
 import com.biddingagency.TestPdfs;
+import com.biddingagency.domain.bid.entity.BidRequest;
+import com.biddingagency.domain.bid.entity.ClientDocument;
+import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
+import com.biddingagency.domain.compliance.entity.FulfillmentStatus;
+import com.biddingagency.domain.compliance.entity.FulfillmentType;
+import com.biddingagency.domain.compliance.entity.RequirementFulfillmentMap;
+import com.biddingagency.domain.compliance.repository.RequirementFulfillmentMapRepository;
 import com.biddingagency.domain.document.DocumentExportException;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
@@ -42,7 +49,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.BDDMockito.given;
 
-/** TC-DOC-571 ~ 575: 문서 서식대로 그린 고쳐 쓰기용 Word 파일 (CR-173 4회차, BIZ-153) */
+/**
+ * TC-DOC-571 ~ 575: 문서 서식대로 그린 고쳐 쓰기용 Word 파일 (CR-173 4회차, BIZ-153)
+ * TC-DOC-615: 필수 서류의 처음 붙임 줄은 전체 쪽 범위 (CR-210 8차, BIZ-137)
+ */
 @ExtendWith(MockitoExtension.class)
 class DocumentDocxServiceTest {
 
@@ -51,6 +61,8 @@ class DocumentDocxServiceTest {
     @Mock private DocumentReadingService readingService;
     @Mock private StorageService storageService;
     @Mock private SystemSettingService systemSettingService;
+    @Mock private RequirementFulfillmentMapRepository fulfillmentMapRepository;
+    @Mock private ClientDocumentRepository clientDocumentRepository;
 
     private DocumentDocxService service;
     private final UUID documentId = UUID.randomUUID();
@@ -60,7 +72,9 @@ class DocumentDocxServiceTest {
     void setUp() {
         DocumentPagesService pages = new DocumentPagesService(readingService, storageService, 20);
         service = new DocumentDocxService(new DocumentExportSource(bidDocumentService, documentVersionService, pages,
-                new SubmissionFormatService(systemSettingService), Clock.systemDefaultZone()));
+                new SubmissionFormatService(systemSettingService),
+                new RequiredClientDocuments(fulfillmentMapRepository, clientDocumentRepository),
+                Clock.systemDefaultZone()));
     }
 
     private void givenVersion(Map<String, Object> format, Map<String, Object> content) {
@@ -149,5 +163,34 @@ class DocumentDocxServiceTest {
         DocumentExportException e = catchThrowableOfType(() -> service.export(documentId), DocumentExportException.class);
 
         assertThat(e.getAttachments()).containsExactly("reg.pdf 2~3쪽: 서류 파일을 찾지 못했습니다");
+    }
+
+    @Test
+    @DisplayName("IT-10-159 4 TC-DOC-615 Word_필수서류_첫줄전체범위")
+    void Word_필수서류_첫줄전체범위() throws IOException {
+        BidRequest bid = TestHelper.withId(BidRequest.builder().build());
+        BidDocument doc = TestHelper.withId(BidDocument.builder().bidRequest(bid)
+                .documentType(DocumentType.TECHNICAL_PROPOSAL).build(), documentId);
+        doc.replaceSubmissionFormat(Map.of());
+        given(bidDocumentService.findById(documentId)).willReturn(doc);
+        given(documentVersionService.getLatestVersion(documentId)).willReturn(BidDocumentVersion.builder().document(doc)
+                .versionNo(1).contentJson(doc(paragraph("Intro"), evidencePages(clientDocumentId, "req.pdf", 2, 3),
+                        paragraph("Middle"), evidencePages(clientDocumentId, "req.pdf", 4, 4))).build());
+        ClientDocument req = TestHelper.withId(ClientDocument.builder().fileName("req.pdf").pageCount(5)
+                .contentSha256("aaa").build(), clientDocumentId);
+        given(fulfillmentMapRepository.findByBidRequestId(bid.getId())).willReturn(List.of(RequirementFulfillmentMap
+                .builder().bidRequest(bid).fulfillmentType(FulfillmentType.CLIENT_DOCUMENT).clientDocument(req)
+                .status(FulfillmentStatus.FULFILLED).build()));
+        given(clientDocumentRepository.findAllById(org.mockito.ArgumentMatchers.any())).willReturn(List.of(req));
+        given(readingService.storedFile(clientDocumentId))
+                .willReturn(Optional.of(new StoredFile("req.pdf", "application/pdf", "bid/req.pdf")));
+        given(storageService.load("bid/req.pdf")).willReturn(TestPdfs.pages("p1", "p2", "p3", "p4", "p5"));
+
+        try (XWPFDocument docx = export()) {
+            List<String> texts = docx.getParagraphs().stream().map(XWPFParagraph::getText)
+                    .filter(t -> !t.isBlank()).toList();
+            assertThat(texts).containsExactly("Intro", "Attachment: req.pdf (pages 1-5)", "Middle",
+                    "Attachment: req.pdf (page 4)");
+        }
     }
 }

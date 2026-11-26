@@ -2,6 +2,13 @@ package com.biddingagency.domain.review.service;
 
 import com.biddingagency.TestHelper;
 import com.biddingagency.domain.analysis.service.BidAnalysisService;
+import com.biddingagency.domain.bid.entity.ClientDocument;
+import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
+import com.biddingagency.domain.compliance.entity.FulfillmentStatus;
+import com.biddingagency.domain.compliance.entity.FulfillmentType;
+import com.biddingagency.domain.compliance.entity.RequirementFulfillmentMap;
+import com.biddingagency.domain.compliance.repository.RequirementFulfillmentMapRepository;
+import com.biddingagency.domain.document.service.RequiredClientDocuments;
 import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.bid.repository.BidRequestRepository;
@@ -67,7 +74,10 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
-/** TC-COMP-048 ~ 058, 060 ~ 062, 067 ~ 070, 072: 최종 파일 검사와 그 뒤 바뀜 (CR-174, CR-173 4회차, BIZ-148) */
+/**
+ * TC-COMP-048 ~ 058, 060 ~ 062, 067 ~ 070, 072: 최종 파일 검사와 그 뒤 바뀜 (CR-174, CR-173 4회차, BIZ-148)
+ * TC-COMP-087, 088: 파일에 붙지 않은 필수 서류 (CR-210 8차, BIZ-148)
+ */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class FinalFileCheckServiceTest {
@@ -86,8 +96,12 @@ class FinalFileCheckServiceTest {
     @Mock private BidPriceService bidPriceService;
     @Mock private BidAnalysisService analysisService;
     @Mock private SystemSettingService systemSettingService;
+    @Mock private RequirementFulfillmentMapRepository fulfillmentMapRepository;
+    @Mock private ClientDocumentRepository clientDocumentRepository;
 
     private FinalFileCheckService service;
+    private final List<ClientDocument> requiredDocs = new ArrayList<>();
+    private final Map<UUID, ClientDocument> clientDocs = new HashMap<>();
     private SubmissionFormatService formats;
     private PageCount pageCount = new PageCount(1, 0, 0);
     private BidRequest bid;
@@ -108,7 +122,8 @@ class FinalFileCheckServiceTest {
         formats = new SubmissionFormatService(systemSettingService);
         service = new FinalFileCheckService(checkRepository, bidRequestRepository, bidDocumentService,
                 versionRepository, documentPdfService, assembleService, proposalService, documentCompositionService,
-                bidPriceService, analysisService, formats, new ObjectMapper(), clock);
+                bidPriceService, analysisService, formats,
+                new RequiredClientDocuments(fulfillmentMapRepository, clientDocumentRepository), new ObjectMapper(), clock);
 
         Opportunity opportunity = TestHelper.withId(Opportunity.builder().build());
         bid = TestHelper.withId(BidRequest.builder().opportunity(opportunity).state(BidRequestState.REVIEW)
@@ -145,7 +160,31 @@ class FinalFileCheckServiceTest {
         given(checkRepository.findFirstByBidRequestIdOrderByCheckedAtDesc(any()))
                 .willAnswer(inv -> checks.isEmpty() ? Optional.empty() : Optional.of(checks.get(checks.size() - 1)));
 
+        given(fulfillmentMapRepository.findByBidRequestId(bid.getId())).willAnswer(inv -> requiredDocs.stream()
+                .map(d -> RequirementFulfillmentMap.builder().bidRequest(bid).fulfillmentType(FulfillmentType.CLIENT_DOCUMENT)
+                        .clientDocument(d).status(FulfillmentStatus.FULFILLED).build())
+                .toList());
+        given(clientDocumentRepository.findAllById(any())).willAnswer(inv -> {
+            List<ClientDocument> found = new ArrayList<>();
+            inv.<Iterable<UUID>>getArgument(0).forEach(id -> {
+                if (clientDocs.containsKey(id)) found.add(clientDocs.get(id));
+            });
+            return found;
+        });
+
         givenVersion(heading(2, "Technical Approach"), paragraph("We provide grounds maintenance."));
+    }
+
+    private ClientDocument clientDocument(String fileName, String sha256) {
+        ClientDocument doc = TestHelper.withId(ClientDocument.builder().fileName(fileName).pageCount(2)
+                .contentSha256(sha256).build());
+        clientDocs.put(doc.getId(), doc);
+        return doc;
+    }
+
+    private static Map<String, Object> evidence(ClientDocument doc) {
+        return Map.of("type", "evidencePages", "attrs", Map.of("clientDocumentId", doc.getId().toString(),
+                "fileName", doc.getFileName(), "pageFrom", 1, "pageTo", 1));
     }
 
     private void givenVersion(Map<String, Object>... nodes) {
@@ -485,5 +524,39 @@ class FinalFileCheckServiceTest {
         Map<String, Long> blockers = FinalFileCheckService.blockers(service.latest(bid.getId()));
 
         assertThat(blockers).isEmpty();
+    }
+
+    @Test
+    @DisplayName("IT-10-160 1 TC-COMP-087 최종검사_붙지않은필수서류_걸림")
+    void 최종검사_붙지않은필수서류_걸림() {
+        ClientDocument attached = clientDocument("license.pdf", "aaa");
+        ClientDocument required = clientDocument("insurance.pdf", "bbb");
+        ClientDocument copy = clientDocument("insurance_copy.pdf", "bbb");
+        ClientDocument missing = clientDocument("resume.pdf", "ccc");
+        requiredDocs.addAll(List.of(attached, required, missing));
+        givenVersion(heading(2, "Technical Approach"), paragraph("We provide grounds maintenance."),
+                evidence(attached), evidence(copy));
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(List.<Object>of(counts(view, FinalFileCheckService.CLIENT_DOCUMENTS),
+                hits(view, FinalFileCheckService.CLIENT_DOCUMENTS).stream().map(h -> h.get("quote")).toList(),
+                FinalFileCheckService.blockers(view)))
+                .containsExactly(Map.of(FinalFileCheckService.FINAL_UNATTACHED, 1L), List.of("resume.pdf"),
+                        Map.of(FinalFileCheckService.FINAL_UNATTACHED, 1L));
+    }
+
+    @Test
+    @DisplayName("IT-10-160 2 TC-COMP-088 최종검사_필수서류칸바뀜_다시검사")
+    void 최종검사_필수서류칸바뀜_다시검사() {
+        ClientDocument attached = clientDocument("license.pdf", "aaa");
+        requiredDocs.add(attached);
+        givenVersion(heading(2, "Technical Approach"), paragraph("We provide grounds maintenance."), evidence(attached));
+        service.run(bid.getId(), adminId);
+        requiredDocs.add(clientDocument("resume.pdf", "ccc"));
+
+        Map<String, Long> blockers = FinalFileCheckService.blockers(service.latest(bid.getId()));
+
+        assertThat(blockers).containsExactly(Map.entry(FinalFileCheckService.FINAL_STALE, 1L));
     }
 }

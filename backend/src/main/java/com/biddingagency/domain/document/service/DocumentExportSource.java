@@ -19,13 +19,19 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * 문서 PDF 와 Word 가 같이 쓰는 재료 (CR-173 4회차, BIZ-153). 최신 버전 내용의 해석, 문서 서식, 표지 값을 한 번에 모은다.
  * 붙일 고객 서류의 파일이나 쪽이 없으면 빈자리를 남긴 파일을 내지 않고 거부한다(BIZ-137).
+ * CR-210 8차: 공고가 제출하라고 한 고객 서류는 처음 붙임 자리에 전체를 붙인다. 낙찰 제안서도 제출 서류는 전체를 싣는다
  */
 @Slf4j
 @Component
@@ -36,6 +42,7 @@ public class DocumentExportSource {
     private final DocumentVersionService documentVersionService;
     private final DocumentPagesService documentPagesService;
     private final SubmissionFormatService submissionFormatService;
+    private final RequiredClientDocuments requiredClientDocuments;
     private final Clock clock;
 
     /** 표지에 쓰는 값. 회원 정보와 공고 값이고 AI 가 쓴 글이 아니다 */
@@ -52,7 +59,7 @@ public class DocumentExportSource {
     public Source load(UUID documentId) {
         BidDocument doc = bidDocumentService.findById(documentId);
         BidDocumentVersion version = documentVersionService.getLatestVersion(documentId);
-        List<Block> blocks = DocumentRenderModel.parse(version.getContentJson());
+        List<Block> blocks = attachRequiredWhole(doc, DocumentRenderModel.parse(version.getContentJson()));
 
         List<String> unavailable = DocumentRenderModel.attachments(blocks).stream()
                 .map(a -> unavailable(a))
@@ -66,6 +73,39 @@ public class DocumentExportSource {
         TitlePage titlePage = format.titlePageRequired() ? titlePage(doc) : null;
         String baseName = doc.getDocumentType().name().toLowerCase() + "_v" + version.getVersionNo();
         return new Source(doc, version, blocks, format, titlePage, baseName);
+    }
+
+    /**
+     * 맨 위 붙임의 서류를 내용마다 처음 나온 서류 id 하나로 모아 같은 내용의 다른 올림도 한 번만 잇게 하고,
+     * 필수 서류는 처음 자리를 1쪽부터 끝쪽까지로 넓힌다. 뒤 자리는 앞에 이은 쪽을 가리키는 줄이 된다(BIZ-137 7차).
+     * 쪽 수를 모르는 필수 서류와 그 밖의 근거 서류는 인용한 쪽 그대로다
+     */
+    private List<Block> attachRequiredWhole(BidDocument doc, List<Block> blocks) {
+        List<Attachment> placed = RequiredClientDocuments.placedAttachments(blocks);
+        if (placed.isEmpty() || doc.getBidRequest() == null) {
+            return blocks;
+        }
+        Map<String, RequiredClientDocuments.Required> required = new HashMap<>();
+        requiredClientDocuments.of(doc.getBidRequest().getId()).forEach(r -> required.put(r.contentKey(), r));
+        Map<UUID, String> keys = requiredClientDocuments.contentKeys(placed.stream().map(Attachment::documentId).toList());
+        Map<String, UUID> firstId = new HashMap<>();
+        Set<String> whole = new HashSet<>();
+        List<Block> out = new ArrayList<>(blocks.size());
+        for (Block block : blocks) {
+            if (!(block instanceof Attachment a) || a.documentId() == null) {
+                out.add(block);
+                continue;
+            }
+            String key = keys.get(a.documentId());
+            UUID id = firstId.computeIfAbsent(key, k -> a.documentId());
+            RequiredClientDocuments.Required r = required.get(key);
+            if (r != null && r.pageCount() != null && r.pageCount() >= 1 && whole.add(key)) {
+                out.add(new Attachment(id, a.fileName(), 1, r.pageCount()));
+            } else {
+                out.add(new Attachment(id, a.fileName(), a.pageFrom(), a.pageTo()));
+            }
+        }
+        return out;
     }
 
     private String unavailable(Attachment a) {

@@ -78,7 +78,8 @@ export interface FinalCheckHit {
 }
 
 export interface FinalCheckFile {
-  fileKind: 'DOCUMENT_PDF' | 'PRICE_XLSX'
+  /** CLIENT_DOCUMENTS 는 파일 하나가 아니라 입찰 건의 필수 서류 전체 줄이다 (CR-210 8차) */
+  fileKind: 'DOCUMENT_PDF' | 'PRICE_XLSX' | 'CLIENT_DOCUMENTS'
   documentType: string | null
   fileName: string | null
   counts: Record<string, number>
@@ -173,6 +174,7 @@ const BLOCKER_LABEL: Record<string, string> = {
   FINAL_MARKER: '파일에 남은 내부 표기',
   FINAL_EMPTY: '글이 없는 절이나 문서',
   FINAL_ATTACHMENT: '이어지지 않은 붙임',
+  FINAL_UNATTACHED: '파일에 붙지 않은 필수 서류',
   FINAL_BEHIND: '절 본문과 다른 문서 버전',
   FINAL_FAILED: '만들지 못한 파일',
   FINAL_STALE: '최종 파일 검사를 다시 할 것',
@@ -181,6 +183,7 @@ const BLOCKER_LABEL: Record<string, string> = {
 
 export function finalFileLabel(file: Pick<FinalCheckFile, 'fileKind' | 'documentType'>): string {
   if (file.fileKind === 'PRICE_XLSX') return '가격 표 엑셀'
+  if (file.fileKind === 'CLIENT_DOCUMENTS') return '필수 서류'
   return `${file.documentType ? docTypeLabel(file.documentType) : '문서'} PDF`
 }
 

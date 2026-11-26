@@ -3,6 +3,12 @@ package com.biddingagency.domain.document.service;
 import com.biddingagency.TestHelper;
 import com.biddingagency.TestPdfs;
 import com.biddingagency.domain.bid.entity.BidRequest;
+import com.biddingagency.domain.bid.entity.ClientDocument;
+import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
+import com.biddingagency.domain.compliance.entity.FulfillmentStatus;
+import com.biddingagency.domain.compliance.entity.FulfillmentType;
+import com.biddingagency.domain.compliance.entity.RequirementFulfillmentMap;
+import com.biddingagency.domain.compliance.repository.RequirementFulfillmentMapRepository;
 import com.biddingagency.domain.document.DocumentExportException;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
@@ -59,6 +65,7 @@ import static org.mockito.BDDMockito.given;
  * TC-DOC-480 ~ 482, 502: 문서 PDF 의 붙임 자리에 고객 서류 원본 쪽 (CR-173 2회차, BIZ-137)
  * TC-DOC-559, 560, 561, 564 ~ 570, 576 ~ 580: 문서 서식대로 그린 문서 PDF (CR-173 4회차, BIZ-153)
  * TC-DOC-608 ~ 610: 같은 고객 서류 쪽은 한 문서 PDF 에 한 번만 잇기 (CR-210 7차, BIZ-137)
+ * TC-DOC-611 ~ 614: 필수 서류는 처음 붙임 자리에 전체 (CR-210 8차, BIZ-137)
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentPdfServiceTest {
@@ -71,6 +78,8 @@ class DocumentPdfServiceTest {
     @Mock private DocumentReadingService readingService;
     @Mock private StorageService storageService;
     @Mock private SystemSettingService systemSettingService;
+    @Mock private RequirementFulfillmentMapRepository fulfillmentMapRepository;
+    @Mock private ClientDocumentRepository clientDocumentRepository;
 
     private DocumentPdfService service;
     private final UUID documentId = UUID.randomUUID();
@@ -80,7 +89,23 @@ class DocumentPdfServiceTest {
     void setUp() {
         DocumentPagesService pages = new DocumentPagesService(readingService, storageService, 20);
         service = new DocumentPdfService(new DocumentExportSource(bidDocumentService, documentVersionService, pages,
-                new SubmissionFormatService(systemSettingService), CLOCK), pages);
+                new SubmissionFormatService(systemSettingService),
+                new RequiredClientDocuments(fulfillmentMapRepository, clientDocumentRepository), CLOCK), pages);
+    }
+
+    private static ClientDocument clientDocument(UUID id, String fileName, Integer pageCount, String sha256) {
+        return TestHelper.withId(ClientDocument.builder().fileName(fileName).pageCount(pageCount)
+                .contentSha256(sha256).build(), id);
+    }
+
+    /** required 는 필수 서류 칸에 매핑된 서류, known 은 붙임이 가리키는 서류 */
+    private void givenRequired(BidDocument doc, List<ClientDocument> required, List<ClientDocument> known) {
+        given(fulfillmentMapRepository.findByBidRequestId(doc.getBidRequest().getId())).willReturn(required.stream()
+                .map(d -> RequirementFulfillmentMap.builder().bidRequest(doc.getBidRequest())
+                        .fulfillmentType(FulfillmentType.CLIENT_DOCUMENT).clientDocument(d)
+                        .status(FulfillmentStatus.FULFILLED).build())
+                .toList());
+        given(clientDocumentRepository.findAllById(org.mockito.ArgumentMatchers.any())).willReturn(known);
     }
 
     private void givenContent(String fileName, int from, int to) {
@@ -471,6 +496,74 @@ class DocumentPdfServiceTest {
 
         assertThat(pages.subList(1, pages.size())).containsExactly("second", "two");
         assertThat(String.join("\n", pages)).doesNotContain("is included on");
+    }
+
+    @Test
+    @DisplayName("IT-10-159 1 TC-DOC-611 PDF_필수서류_처음자리에전체")
+    void PDF_필수서류_처음자리에전체() throws IOException {
+        BidDocument doc = givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, "req.pdf", 2, 3),
+                paragraph("Middle"), evidencePages(clientDocumentId, "req.pdf", 4, 4)));
+        ClientDocument req = clientDocument(clientDocumentId, "req.pdf", 5, "aaa");
+        givenRequired(doc, List.of(req), List.of(req));
+        givenClientPdf("p1", "p2", "p3", "p4", "p5");
+
+        DocumentPdfService.Exported exported = service.export(documentId);
+        List<String> pages = TestPdfs.texts(exported.content());
+
+        assertThat(List.<Object>of(pages.size(), pages.subList(1, 6), exported.pages().attachmentPages()))
+                .containsExactly(7, List.of("p1", "p2", "p3", "p4", "p5"), 5);
+        assertThat(pages.get(6)).contains("Middle",
+                "Attachment: req.pdf (page 4) is included on page 5 of this document");
+    }
+
+    @Test
+    @DisplayName("IT-10-159 2 TC-DOC-612 PDF_같은내용다른올림_하나로봄")
+    void PDF_같은내용다른올림_하나로봄() throws IOException {
+        UUID copyId = UUID.randomUUID();
+        BidDocument doc = givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, "req.pdf", 1, 1),
+                paragraph("Middle"), evidencePages(copyId, "copy.pdf", 1, 1)));
+        ClientDocument req = clientDocument(clientDocumentId, "req.pdf", 3, "same");
+        ClientDocument copy = clientDocument(copyId, "copy.pdf", 3, "same");
+        givenRequired(doc, List.of(req, copy), List.of(req, copy));
+        givenClientPdf("first", "second", "third");
+
+        DocumentPdfService.Exported exported = service.export(documentId);
+        List<String> pages = TestPdfs.texts(exported.content());
+
+        assertThat(List.<Object>of(pages.size(), pages.subList(1, 4), exported.pages().attachmentPages()))
+                .containsExactly(5, List.of("first", "second", "third"), 3);
+        assertThat(pages.get(4)).contains("Middle",
+                "Attachment: copy.pdf (page 1) is included on page 2 of this document");
+    }
+
+    @Test
+    @DisplayName("IT-10-159 3 TC-DOC-613 PDF_근거서류_인용쪽만")
+    void PDF_근거서류_인용쪽만() throws IOException {
+        BidDocument doc = givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, "evi.pdf", 2, 3)));
+        ClientDocument evidence = clientDocument(clientDocumentId, "evi.pdf", 5, "evi");
+        givenRequired(doc, List.of(clientDocument(UUID.randomUUID(), "req.pdf", 4, "req")), List.of(evidence));
+        givenClientPdf("p1", "p2", "p3", "p4", "p5");
+
+        DocumentPdfService.Exported exported = service.export(documentId);
+        List<String> pages = TestPdfs.texts(exported.content());
+
+        assertThat(List.<Object>of(pages.subList(1, pages.size()), exported.pages().attachmentPages()))
+                .containsExactly(List.of("p2", "p3"), 2);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-614 PDF_쪽수모르는필수서류_인용쪽만")
+    void PDF_쪽수모르는필수서류_인용쪽만() throws IOException {
+        BidDocument doc = givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, "req.pdf", 2, 2)));
+        ClientDocument req = clientDocument(clientDocumentId, "req.pdf", null, "aaa");
+        givenRequired(doc, List.of(req), List.of(req));
+        givenClientPdf("first", "second", "third");
+
+        DocumentPdfService.Exported exported = service.export(documentId);
+        List<String> pages = TestPdfs.texts(exported.content());
+
+        assertThat(List.<Object>of(pages.subList(1, pages.size()), exported.pages().attachmentPages()))
+                .containsExactly(List.of("second"), 1);
     }
 
     private static float firstBaseline(byte[] pdf, int pageNo, float size) throws IOException {

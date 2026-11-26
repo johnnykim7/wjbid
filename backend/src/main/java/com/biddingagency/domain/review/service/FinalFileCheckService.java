@@ -14,10 +14,13 @@ import com.biddingagency.domain.document.entity.BidDocumentVersion;
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.format.EffectiveFormat;
 import com.biddingagency.domain.document.format.SubmissionFormatService;
+import com.biddingagency.domain.document.render.DocumentRenderModel;
 import com.biddingagency.domain.document.repository.BidDocumentVersionRepository;
 import com.biddingagency.domain.document.service.BidDocumentService;
 import com.biddingagency.domain.document.service.DocumentPdfService;
 import com.biddingagency.domain.document.service.DocumentPdfService.NodeText;
+import com.biddingagency.domain.document.service.RequiredClientDocuments;
+import com.biddingagency.domain.document.service.RequiredClientDocuments.Required;
 import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.service.DocumentComposition;
@@ -72,13 +75,17 @@ public class FinalFileCheckService {
     public static final String FINAL_BEHIND = "FINAL_BEHIND";
     /** 쪽수 제한을 넘은 파일 (CR-173 4회차) */
     public static final String FINAL_PAGE_LIMIT = "FINAL_PAGE_LIMIT";
+    /** 문서 구성의 어느 문서 파일에도 붙지 않은 필수 서류 (CR-210 8차) */
+    public static final String FINAL_UNATTACHED = "FINAL_UNATTACHED";
     public static final String FINAL_FAILED = "FINAL_FAILED";
     public static final String FINAL_STALE = "FINAL_STALE";
     /** 결과 칸 순서. 화면이 이 순서로 보인다 */
     public static final List<String> HIT_CODES = List.of(FINAL_PLACEHOLDER, FINAL_MARKER, FINAL_EMPTY,
-            FINAL_ATTACHMENT, FINAL_BEHIND, FINAL_PAGE_LIMIT);
+            FINAL_ATTACHMENT, FINAL_UNATTACHED, FINAL_BEHIND, FINAL_PAGE_LIMIT);
     static final String DOCUMENT_PDF = "DOCUMENT_PDF";
     static final String PRICE_XLSX = "PRICE_XLSX";
+    /** 필수 서류 줄. 파일 하나가 아니라 입찰 건의 필수 서류 전체를 본다 */
+    static final String CLIENT_DOCUMENTS = "CLIENT_DOCUMENTS";
     static final Pattern PLACEHOLDER = Pattern.compile("\\[Client data required:[^\\]]*\\]");
     private static final int REASON_MAX = 500;
 
@@ -93,6 +100,7 @@ public class FinalFileCheckService {
     private final BidPriceService bidPriceService;
     private final BidAnalysisService analysisService;
     private final SubmissionFormatService submissionFormatService;
+    private final RequiredClientDocuments requiredClientDocuments;
     private final ObjectMapper hashMapper;
     private final Clock clock;
 
@@ -107,9 +115,11 @@ public class FinalFileCheckService {
                                  BidPriceService bidPriceService,
                                  BidAnalysisService analysisService,
                                  SubmissionFormatService submissionFormatService,
+                                 RequiredClientDocuments requiredClientDocuments,
                                  ObjectMapper objectMapper,
                                  Clock clock) {
         this.submissionFormatService = submissionFormatService;
+        this.requiredClientDocuments = requiredClientDocuments;
         this.checkRepository = checkRepository;
         this.bidRequestRepository = bidRequestRepository;
         this.bidDocumentService = bidDocumentService;
@@ -143,11 +153,15 @@ public class FinalFileCheckService {
         DocumentComposition composition = documentCompositionService.compose(bidRequest.getOpportunity().getId());
         List<DocumentInput> inputs = inputs(bidRequestId, composition);
         PriceTable price = bidPriceService.adminTable(bidRequestId);
+        List<Required> required = requiredClientDocuments.of(bidRequestId);
 
         List<Map<String, Object>> files = new ArrayList<>();
         List<String> failures = new ArrayList<>();
         for (DocumentInput input : inputs) {
             files.add(checkDocument(input, failures));
+        }
+        if (!required.isEmpty()) {
+            files.add(checkRequired(inputs, required));
         }
         if (hasPrice(composition, price)) {
             files.add(checkPrice(bidRequestId, failures));
@@ -158,7 +172,7 @@ public class FinalFileCheckService {
                 .status(failures.isEmpty() ? FinalCheckStatus.DONE : FinalCheckStatus.FAILED)
                 .checkedBy(adminId)
                 .checkedAt(now())
-                .inputHash(inputHash(inputs, price))
+                .inputHash(inputHash(inputs, price, required))
                 .resultJson(Map.of("files", files))
                 .failureReason(failures.isEmpty() ? null : truncate(String.join("; ", failures)))
                 .build());
@@ -176,7 +190,8 @@ public class FinalFileCheckService {
         }
         BidRequest bidRequest = bidRequest(bidRequestId);
         DocumentComposition composition = documentCompositionService.compose(bidRequest.getOpportunity().getId());
-        String current = inputHash(inputs(bidRequestId, composition), bidPriceService.adminTable(bidRequestId));
+        String current = inputHash(inputs(bidRequestId, composition), bidPriceService.adminTable(bidRequestId),
+                requiredClientDocuments.of(bidRequestId));
         return view(last, !current.equals(last.getInputHash()));
     }
 
@@ -252,6 +267,28 @@ public class FinalFileCheckService {
             tally.hit(FINAL_BEHIND, null, input.latest().getVersionLabel(), null);
         }
         return tally.toMap(fileName);
+    }
+
+    /**
+     * BIZ-148 (CR-210 8차): 필수 서류마다 문서 구성의 어느 문서 마지막 판에 붙었는지 본다.
+     * 같은 내용의 다른 올림이 붙었으면 붙은 것이다. 걸린 자리는 붙지 않은 서류의 파일 이름이다
+     */
+    private Map<String, Object> checkRequired(List<DocumentInput> inputs, List<Required> required) {
+        List<UUID> placedIds = new ArrayList<>();
+        for (DocumentInput input : inputs) {
+            if (input.latest() != null) {
+                RequiredClientDocuments.placedAttachments(DocumentRenderModel.parse(input.latest().getContentJson()))
+                        .forEach(a -> placedIds.add(a.documentId()));
+            }
+        }
+        Set<String> placedKeys = new HashSet<>(requiredClientDocuments.contentKeys(placedIds).values());
+        Tally tally = new Tally(CLIENT_DOCUMENTS, null);
+        for (Required r : required) {
+            if (!placedKeys.contains(r.contentKey())) {
+                tally.hit(FINAL_UNATTACHED, null, r.fileName(), null);
+            }
+        }
+        return tally.toMap(null);
     }
 
     private Map<String, Object> checkPrice(UUID bidRequestId, List<String> failures) {
@@ -366,8 +403,11 @@ public class FinalFileCheckService {
         return inputs;
     }
 
-    /** BIZ-148: 문서마다 종류, 마지막 판 번호, 지금 절 본문으로 묶은 글, 그릴 문서 서식과 가격 표 줄(CLIN, 연차, 수량, 단가) */
-    private String inputHash(List<DocumentInput> inputs, PriceTable price) {
+    /**
+     * BIZ-148: 문서마다 종류, 마지막 판 번호, 지금 절 본문으로 묶은 글, 그릴 문서 서식과 가격 표 줄(CLIN, 연차, 수량, 단가).
+     * CR-210 8차: 필수 서류 칸의 서류(내용 키와 쪽 수)도 입력이다. 칸을 바꾸면 붙일 쪽과 붙지 않은 서류가 달라진다
+     */
+    private String inputHash(List<DocumentInput> inputs, PriceTable price, List<Required> required) {
         StringBuilder sb = new StringBuilder();
         for (DocumentInput input : inputs) {
             sb.append(input.type().name()).append('\u0001')
@@ -381,6 +421,10 @@ public class FinalFileCheckService {
                         .append(plain(line.quantity())).append('\u0001').append(plain(line.unitPrice())).append('\u0002');
             }
         }
+        required.stream()
+                .map(r -> r.contentKey() + '\u0001' + (r.pageCount() == null ? "" : r.pageCount()))
+                .sorted()
+                .forEach(r -> sb.append(r).append('\u0002'));
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(sb.toString().getBytes(StandardCharsets.UTF_8)));
