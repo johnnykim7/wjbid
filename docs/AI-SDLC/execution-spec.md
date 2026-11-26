@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.48 | 최종 수정: 2026-11-24 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.49 | 최종 수정: 2026-11-26 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -378,6 +378,8 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 - **(CR-210 3차)** 섹션 기획서가 근거로 쓴 고객 서류는 ProposalPlanningService 가 저장하면서 그 절의 근거 서류에 더한다. 절 작성, 절 검증, 쪽 글 읽기는 따로 고치지 않고 절의 근거 서류를 그대로 읽는다(BIZ-160)
 - **(CR-210 4차)** RequirementSyncService 의 매트릭스 줄 맞춤은 열쇠로 맞춘 뒤 남은 줄을 원문으로 한 번 더 맞춘다(같은 원문이 앞과 새 쪽에 하나씩일 때만). DocumentReadingService 가 그 입찰의 다른 읽은 고객 서류를 사실 네 칸으로 만들고 ProposalMcpTool 의 get_section_context 와 get_section_verify_input 이 clientDocuments 로 싣는다. SubmissionCheckService 의 입력 묶음은 그 절의 근거 서류와 그 입찰의 읽은 서류를 합쳐 센다. 증빙 붙임(EvidenceAttachService)과 섹션 기획은 그대로 절의 근거 서류를 읽는다
 - **(CR-210 5차)** SubmissionCheckService 가 정부 양식 문서 절마다 고객이 정할 칸 수를 세고, 양식 원문이 있는 절은 FormFillService 의 읽기 전용 다시 검사(검증 기록을 남기지 않음)로 입력 바뀜을 본다. 충족 기록이 없거나 확인 전인 줄이 정부 양식 문서 절에만 걸리면 그 절로 가른다(BIZ-105). 관리자 화면 submissionCheck.ts 에 상태 CLIENT_INPUT 과 사유 문구를 더하고 fe 를 be 와 함께 배포한다
+- **(CR-210 8차)** DocumentExportSource 가 입찰 건의 필수 서류 칸(충족 방식 CLIENT_DOCUMENT)과 판 내용 붙임의 고객 서류를 읽어, 붙임마다 같은 내용(SHA-256, 없으면 id)의 처음 서류 id 로 맞추고 필수 서류의 처음 붙임을 1쪽부터 쪽 수까지로 넓힌다. DocumentPdfService 와 DocumentDocxService 는 그 결과를 그대로 쓴다. FinalFileCheckService 는 문서 구성의 문서 마지막 판 붙임의 내용과 필수 서류 칸을 맞대 붙지 않은 서류마다 FINAL_UNATTACHED 를 센다
+- **(CR-210 9차)** 작업 흐름 proposal-write-section 지시문에 BIZ-163 을 더한다. 서버 소스는 바뀌지 않는다
 
 **핵심 검증:** 템플릿 등록 → **사전 분석 캐시 확인** → Aimbase Workflow 실행 (3파이프라인 입력) → 문서 생성 → DB 저장 → 관리자 이메일
 

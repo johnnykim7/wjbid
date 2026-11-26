@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.59 | 최종 수정: 2026-11-26 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.60 | 최종 수정: 2026-11-26 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -741,7 +741,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | POST | /bid-documents/{id}/versions | 새 버전 저장 (편집) | 🔒 ADMIN | BID-EDIT-001 |
 | POST | /bid-documents/{id}/lock | 문서 잠금 (DRAFT → LOCKED) | 🔒 ADMIN | BID-EDIT-002 |
 | POST | /bid-documents/{id}/unlock | 잠금 해제 (LOCKED → DRAFT) | 🔒 ADMIN | BID-EDIT-002 |
-| GET | /bid-documents/{id}/export/pdf | PDF 내보내기. CR-173 2회차: 판 내용의 붙임 노드 자리에서 새 쪽을 열고 고객 서류의 그 쪽을 원본 그대로 잇는다(그림 서류는 한 쪽 PDF 로 감싼다). 붙일 파일이나 쪽을 찾지 못하면 409 와 그 붙임(파일 이름, 쪽)을 준다(BIZ-137). CR-173 4회차: 그 문서의 문서 서식(빈 값은 POL-046 기본값)대로 장 제목, 절 제목, 문단, 목록, 표를 그리고 바닥에 "Page N of M" 을 둔다. 표지 요구가 있으면 첫 쪽이 표지다(BIZ-153). CR-210 7차: 한 PDF 안에서 이미 이은 고객 서류 쪽은 다시 잇지 않고 그 붙임 자리에 앞에 이은 쪽을 가리키는 한 줄을 둔다. 일부만 이미 이었으면 새 쪽만 잇는다(BIZ-137) | 🔒 ADMIN | BID-EDIT-003 |
+| GET | /bid-documents/{id}/export/pdf | PDF 내보내기. CR-173 2회차: 판 내용의 붙임 노드 자리에서 새 쪽을 열고 고객 서류의 그 쪽을 원본 그대로 잇는다(그림 서류는 한 쪽 PDF 로 감싼다). 붙일 파일이나 쪽을 찾지 못하면 409 와 그 붙임(파일 이름, 쪽)을 준다(BIZ-137). CR-173 4회차: 그 문서의 문서 서식(빈 값은 POL-046 기본값)대로 장 제목, 절 제목, 문단, 목록, 표를 그리고 바닥에 "Page N of M" 을 둔다. 표지 요구가 있으면 첫 쪽이 표지다(BIZ-153). CR-210 7차: 한 PDF 안에서 이미 이은 고객 서류 쪽은 다시 잇지 않고 그 붙임 자리에 앞에 이은 쪽을 가리키는 한 줄을 둔다. 일부만 이미 이었으면 새 쪽만 잇는다(BIZ-137). CR-210 8차: 필수 서류 칸에 매핑된 고객 서류는 처음 붙임 자리에 1쪽부터 끝쪽까지 전체를 잇고, 같은 내용의 다른 올림은 같은 서류로 본다(BIZ-137) | 🔒 ADMIN | BID-EDIT-003 |
 | GET | /bid-documents/{id}/export/docx | Word 파일 다운로드 (CR-173 4회차). PDF 와 같은 버전, 같은 문서 서식, 같은 노드 해석으로 그린다. 붙임 자리에는 파일 이름과 쪽 범위를 한 줄로 적고 원본 쪽은 넣지 않는다. 글꼴은 원래 이름(Times New Roman, Arial, Calibri)을 적는다. 붙일 파일이나 쪽을 찾지 못하면 PDF 와 같은 409 를 준다. 응답 `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, 파일 이름은 PDF 와 같은 꼴에 확장자 docx(BIZ-153) | 🔒 ADMIN | BID-EDIT-003 |
 | GET | /admin/proposal-blocks/{blockId}/attachments/{index}/pages | 붙임 쪽 보기 (CR-173 2회차). 증빙 블록의 index 번째 붙임의 쪽만 담은 PDF. 블록이 증빙이 아니거나 index 가 없으면 404, 파일이나 쪽이 없으면 409 | 🔒 ADMIN | BID-DOC-001 |
 
@@ -1270,6 +1270,7 @@ app.aimbase:
 
 - `GET /admin/bid-requests/{id}/submission-check` 응답에 `finalCheck`(위 꼴, stale 은 지금 입력 지문과 비교한 값)와 `review`(done, finishedAt, open, stale, 회차가 없으면 done false)를 더한다
 - `blockers[]` 코드에 FINAL_PLACEHOLDER, FINAL_MARKER, FINAL_EMPTY, FINAL_ATTACHMENT, FINAL_BEHIND, FINAL_FAILED, FINAL_STALE 을 더한다. CR-173 4회차: FINAL_PAGE_LIMIT(쪽수 제한을 넘은 파일)을 더한다. 그 hit 은 sectionTitle, quote, cell 이 없고 pageCount(센 쪽수)와 pageLimit 을 갖는다(BIZ-148). 마지막 검사의 지문과 지금 지문이 다르거나 검사한 적이 없으면 FINAL_STALE 하나만 내고 나머지 FINAL_* 은 내지 않는다
+- CR-210 8차: FINAL_UNATTACHED(파일에 붙지 않은 필수 서류)를 더한다. 필수 서류 칸이 있으면 files 에 fileKind CLIENT_DOCUMENTS 줄(documentType, fileName 없음)이 더해지고 그 hit 의 quote 는 붙지 않은 서류 파일 이름이다(BIZ-148)
 - 리뷰는 blockers 에 들어가지 않는다
 
 ### 관리자 가격 표 엑셀
@@ -1349,4 +1350,13 @@ app.aimbase:
   - 목차 `rerunBlockers` 에 `NOTICE_NOT_READY`, `confirmBlockers` 에 reason `NOTICE_NOT_READY` 한 줄(상태 사유와 같이 그 줄만)
   - 절 다시 쓰기 `POST /admin/bid-documents/{documentId}/sections/{sectionId}/regenerate`, 절 다시 검증 `.../reverify`, 문서 하나 다시 만들기 `POST /admin/bid-requests/{id}/documents/{type}/regenerate` 는 409 `{"error":"NOTICE_NOT_READY"}`
   - 전체 리뷰 시작은 409 `REVIEW_NOT_STARTABLE`, reason `REVIEW_NOTICE_NOT_READY` 이고 개요의 `notStartableReason` 도 그 값이다. 지적 반영은 모든 지적이 거부되고 사유 `NOTICE_NOT_READY` 다
+
+### 필수 서류 전체 붙임과 붙지 않은 필수 서류 (8차, 2026-11-26)
+
+- `GET /bid-documents/{id}/export/pdf` 와 Word 내보내기: 필수 서류 칸에 매핑된 고객 서류는 그 문서의 처음 붙임 자리에 1쪽부터 끝쪽까지 전체를 잇는다. 같은 내용(SHA-256)의 다른 올림은 같은 서류로 본다. Word 의 그 자리 줄은 전체 쪽 범위다(BIZ-137)
+- `POST /admin/bid-requests/{id}/final-check`, 제출 검사의 최종 파일 검사: files 에 필수 서류 줄 `{fileKind: "CLIENT_DOCUMENTS", documentType: null, fileName: null, counts: {FINAL_UNATTACHED: n}, hits: [{code: "FINAL_UNATTACHED", quote: "<서류 파일 이름>"}]}` 이 더해진다. 필수 서류 칸이 없으면 줄이 없다(BIZ-148)
+
+### 제출 본문의 약점 문장 (9차, 2026-11-26)
+
+- 워크플로우 proposal-write-section 지시문만 바뀐다(BIZ-163). 입력, 응답 꼴, 단계, MCP 도구는 그대로다
 
