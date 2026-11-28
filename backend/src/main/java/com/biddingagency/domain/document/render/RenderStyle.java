@@ -35,6 +35,11 @@ public final class RenderStyle {
     public static final double TITLE_NAME_STEP_PT = 8;
     public static final double TITLE_LINE_STEP_PT = 2;
     public static final double TITLE_GAP_RATIO = 1.0;
+    /** 목차 쪽. 절 줄은 목록 한 단계만큼 들여 쓰고, 줄 끝 쪽 번호까지 점선으로 잇는다 (CR-210 11차) */
+    public static final String TOC_TITLE = "Table of Contents";
+    public static final double TOC_LINE_AFTER_RATIO = 0.3;
+    /** 간지. 표지와 같은 높이에서 장 제목을 쓰고 그 장의 절 제목과 공고 제목을 잇는다 */
+    public static final double DIVIDER_SECTION_GAP_RATIO = 0.4;
 
     public static final String BULLET = "•";
     public static final String KOREAN_FAMILY = "NanumGothic";

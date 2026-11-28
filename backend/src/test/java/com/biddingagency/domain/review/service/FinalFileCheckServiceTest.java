@@ -103,7 +103,7 @@ class FinalFileCheckServiceTest {
     private final List<ClientDocument> requiredDocs = new ArrayList<>();
     private final Map<UUID, ClientDocument> clientDocs = new HashMap<>();
     private SubmissionFormatService formats;
-    private PageCount pageCount = new PageCount(1, 0, 0);
+    private PageCount pageCount = new PageCount(1, 0, 0, 0, 0);
     private BidRequest bid;
     private BidDocument technical;
     private ProposalSection section;
@@ -419,7 +419,7 @@ class FinalFileCheckServiceTest {
     @DisplayName("TC-COMP-067 최종검사_쪽수제한넘음_걸림")
     void 최종검사_쪽수제한넘음_걸림() {
         technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 2));
-        pageCount = new PageCount(3, 0, 0);
+        pageCount = new PageCount(3, 0, 0, 0, 0);
 
         View view = service.run(bid.getId(), adminId);
 
@@ -434,7 +434,7 @@ class FinalFileCheckServiceTest {
     void 최종검사_표지와붙임빼고셈() {
         technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 3,
                 SubmissionFormatService.PAGE_LIMIT_EXCLUDES, List.of("TITLE_PAGE", "CLIENT_ATTACHMENTS")));
-        pageCount = new PageCount(6, 1, 2);
+        pageCount = new PageCount(6, 1, 0, 0, 2);
 
         View view = service.run(bid.getId(), adminId);
 
@@ -446,7 +446,7 @@ class FinalFileCheckServiceTest {
     @DisplayName("TC-COMP-069 최종검사_빼는것없으면_표지도셈")
     void 최종검사_빼는것없으면_표지도셈() {
         technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 3));
-        pageCount = new PageCount(4, 1, 0);
+        pageCount = new PageCount(4, 1, 0, 0, 0);
 
         View view = service.run(bid.getId(), adminId);
 
@@ -457,7 +457,7 @@ class FinalFileCheckServiceTest {
     @Test
     @DisplayName("TC-COMP-070 최종검사_쪽수제한없음_안셈")
     void 최종검사_쪽수제한없음_안셈() {
-        pageCount = new PageCount(30, 0, 0);
+        pageCount = new PageCount(30, 0, 0, 0, 0);
 
         View view = service.run(bid.getId(), adminId);
 
@@ -493,7 +493,7 @@ class FinalFileCheckServiceTest {
     void 쪽수초과_센쪽수는표지와붙임뺀수() {
         technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 2,
                 SubmissionFormatService.PAGE_LIMIT_EXCLUDES, List.of("TITLE_PAGE", "CLIENT_ATTACHMENTS")));
-        pageCount = new PageCount(6, 1, 2);
+        pageCount = new PageCount(6, 1, 0, 0, 2);
 
         View view = service.run(bid.getId(), adminId);
 
@@ -506,12 +506,25 @@ class FinalFileCheckServiceTest {
     void 전체쪽은넘어도_표지와붙임빼면제한안_안걸림() {
         technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 3,
                 SubmissionFormatService.PAGE_LIMIT_EXCLUDES, List.of("TITLE_PAGE", "CLIENT_ATTACHMENTS")));
-        pageCount = new PageCount(6, 1, 2);
+        pageCount = new PageCount(6, 1, 0, 0, 2);
 
         View view = service.run(bid.getId(), adminId);
 
         assertThat(counts(view, FinalFileCheckService.DOCUMENT_PDF))
                 .doesNotContainKey(FinalFileCheckService.FINAL_PAGE_LIMIT);
+    }
+
+    @Test
+    @DisplayName("IT-10-164 5 TC-DOC-624 쪽수세기_목차간지_빼는것만뺌")
+    void 쪽수세기_목차간지_빼는것만뺌() {
+        technical.replaceSubmissionFormat(Map.of(SubmissionFormatService.PAGE_LIMIT, 15,
+                SubmissionFormatService.PAGE_LIMIT_EXCLUDES, List.of("TITLE_PAGE", "TABLE_OF_CONTENTS", "DIVIDERS")));
+        pageCount = new PageCount(20, 1, 1, 2, 3);
+
+        View view = service.run(bid.getId(), adminId);
+
+        assertThat(hits(view, FinalFileCheckService.DOCUMENT_PDF).get(0))
+                .containsEntry("code", FinalFileCheckService.FINAL_PAGE_LIMIT).containsEntry("pageCount", 16);
     }
 
     @Test

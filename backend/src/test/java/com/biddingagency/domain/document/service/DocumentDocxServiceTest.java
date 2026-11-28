@@ -19,6 +19,8 @@ import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.domain.reading.service.DocumentReadingService.StoredFile;
 import com.biddingagency.domain.setting.service.SystemSettingService;
 import com.biddingagency.integration.storage.StorageService;
+import org.apache.poi.xwpf.model.XWPFHeaderFooterPolicy;
+import org.apache.poi.xwpf.usermodel.IBodyElement;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 import org.apache.poi.xwpf.usermodel.XWPFRun;
@@ -31,10 +33,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPageMar;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPageSz;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTSectPr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTText;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +57,7 @@ import static org.mockito.BDDMockito.given;
 /**
  * TC-DOC-571 ~ 575: 문서 서식대로 그린 고쳐 쓰기용 Word 파일 (CR-173 4회차, BIZ-153)
  * TC-DOC-615: 필수 서류의 처음 붙임 줄은 전체 쪽 범위 (CR-210 8차, BIZ-137)
+ * TC-DOC-628: 평가받는 문서의 표지, 목차, 간지는 문서 PDF 와 같다 (CR-210 11차, BIZ-153)
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentDocxServiceTest {
@@ -65,21 +71,28 @@ class DocumentDocxServiceTest {
     @Mock private ClientDocumentRepository clientDocumentRepository;
 
     private DocumentDocxService service;
+    private DocumentPdfService pdfService;
     private final UUID documentId = UUID.randomUUID();
     private final UUID clientDocumentId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
         DocumentPagesService pages = new DocumentPagesService(readingService, storageService, 20);
-        service = new DocumentDocxService(new DocumentExportSource(bidDocumentService, documentVersionService, pages,
+        DocumentExportSource source = new DocumentExportSource(bidDocumentService, documentVersionService, pages,
                 new SubmissionFormatService(systemSettingService),
                 new RequiredClientDocuments(fulfillmentMapRepository, clientDocumentRepository),
-                Clock.systemDefaultZone()));
+                Clock.systemDefaultZone());
+        pdfService = new DocumentPdfService(source, pages);
+        service = new DocumentDocxService(source, pdfService);
     }
 
+    /** 본문 그리기만 보는 시험은 평가받지 않는 문서라 표지, 목차, 간지가 없다 */
     private void givenVersion(Map<String, Object> format, Map<String, Object> content) {
-        BidDocument doc = TestHelper.withId(BidDocument.builder().documentType(DocumentType.TECHNICAL_PROPOSAL).build(),
-                documentId);
+        givenVersion(DocumentType.COMPANY_PROFILE, format, content);
+    }
+
+    private void givenVersion(DocumentType type, Map<String, Object> format, Map<String, Object> content) {
+        BidDocument doc = TestHelper.withId(BidDocument.builder().documentType(type).build(), documentId);
         doc.replaceSubmissionFormat(format);
         given(bidDocumentService.findById(documentId)).willReturn(doc);
         given(documentVersionService.getLatestVersion(documentId)).willReturn(
@@ -170,7 +183,7 @@ class DocumentDocxServiceTest {
     void Word_필수서류_첫줄전체범위() throws IOException {
         BidRequest bid = TestHelper.withId(BidRequest.builder().build());
         BidDocument doc = TestHelper.withId(BidDocument.builder().bidRequest(bid)
-                .documentType(DocumentType.TECHNICAL_PROPOSAL).build(), documentId);
+                .documentType(DocumentType.COMPANY_PROFILE).build(), documentId);
         doc.replaceSubmissionFormat(Map.of());
         given(bidDocumentService.findById(documentId)).willReturn(doc);
         given(documentVersionService.getLatestVersion(documentId)).willReturn(BidDocumentVersion.builder().document(doc)
@@ -191,6 +204,59 @@ class DocumentDocxServiceTest {
                     .filter(t -> !t.isBlank()).toList();
             assertThat(texts).containsExactly("Intro", "Attachment: req.pdf (pages 1-5)", "Middle",
                     "Attachment: req.pdf (page 4)");
+        }
+    }
+
+    @Test
+    @DisplayName("TC-DOC-628 Word_표지목차간지_PDF와같음")
+    void Word_표지목차간지_PDF와같음() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of(), doc(DocumentPdfServiceTest.twoChapters()));
+        List<String> pdfToc = DocumentPdfServiceTest.tocLines(
+                        TestPdfs.texts(pdfService.export(documentId).content()).subList(1, 2)).stream()
+                .map(e -> e.getKey() + "\t" + e.getValue()).toList();
+
+        try (XWPFDocument docx = export()) {
+            List<XWPFParagraph> paragraphs = docx.getParagraphs();
+            List<String> instr = paragraphs.stream().flatMap(p -> p.getCTP().getRList().stream())
+                    .flatMap(r -> r.getInstrTextList().stream()).map(CTText::getStringValue).toList();
+            List<String> entries = paragraphs.stream().filter(p -> p.getCTP().getRList().stream()
+                            .flatMap(r -> r.getInstrTextList().stream()).anyMatch(t -> t.getStringValue().contains("PAGEREF")))
+                    .map(XWPFParagraph::getText).toList();
+            List<String> outline = paragraphs.stream()
+                    .filter(p -> p.getCTP().isSetPPr() && p.getCTP().getPPr().isSetOutlineLvl())
+                    .map(p -> p.getCTP().getPPr().getOutlineLvl().getVal() + " " + p.getText()).toList();
+            List<Integer> chapterBefore = paragraphs.stream()
+                    .filter(p -> p.getCTP().isSetPPr() && p.getCTP().getPPr().isSetOutlineLvl()
+                            && p.getCTP().getPPr().getOutlineLvl().getVal().intValue() == 0)
+                    .map(XWPFParagraph::getSpacingBefore).toList();
+
+            List<CTSectPr> sections = new ArrayList<>();
+            List<String> firstLines = new ArrayList<>();
+            boolean opened = true;
+            for (IBodyElement element : docx.getBodyElements()) {
+                if (!(element instanceof XWPFParagraph p)) continue;
+                if (opened && !p.getText().isBlank()) {
+                    firstLines.add(p.getText());
+                    opened = false;
+                }
+                if (p.getCTP().isSetPPr() && p.getCTP().getPPr().isSetSectPr()) {
+                    sections.add(p.getCTP().getPPr().getSectPr());
+                    opened = true;
+                }
+            }
+            sections.add(docx.getDocument().getBody().getSectPr());
+            List<String> firstFooters = sections.stream().filter(CTSectPr::isSetTitlePg)
+                    .map(s -> new XWPFHeaderFooterPolicy(docx, s).getFirstPageFooter().getText().strip()).toList();
+
+            assertThat(instr).anyMatch(i -> i.contains("TOC \\o \"1-2\""));
+            assertThat(List.of(pdfToc.size(), entries)).containsExactly(6, pdfToc);
+            assertThat(outline).containsExactly("0 1. Technical Approach", "1 1.1 Staffing", "1 1.2 Schedule",
+                    "0 2. Management Plan", "1 2.1 Quality Control", "1 2.2 Safety");
+            assertThat(firstLines).containsExactly("Technical Proposal", "Table of Contents", "1. Technical Approach",
+                    "2. Management Plan");
+            assertThat(sections.stream().map(CTSectPr::isSetTitlePg).toList()).containsExactly(true, false, true, true);
+            assertThat(firstFooters).containsExactly("", "", "");
+            assertThat(chapterBefore).containsExactly(0, 0);
         }
     }
 }

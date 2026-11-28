@@ -5,10 +5,12 @@ import com.biddingagency.domain.document.DocumentExportException;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
 import com.biddingagency.domain.document.format.EffectiveFormat;
+import com.biddingagency.domain.document.format.FormatOptions.PageLimitExclude;
 import com.biddingagency.domain.document.format.SubmissionFormatService;
 import com.biddingagency.domain.document.render.DocumentRenderModel;
 import com.biddingagency.domain.document.render.DocumentRenderModel.Attachment;
 import com.biddingagency.domain.document.render.DocumentRenderModel.Block;
+import com.biddingagency.domain.document.render.DocumentRenderModel.Heading;
 import com.biddingagency.domain.document.render.RenderStyle;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.opportunity.entity.Opportunity;
@@ -50,9 +52,16 @@ public class DocumentExportSource {
                             String date) {
     }
 
+    /**
+     * 표지 다음의 목차 쪽과 장 앞 간지를 그릴지 (CR-210 11차, BIZ-153). 표지는 titlePage 가 있으면 그린다
+     */
+    public record Layout(boolean tableOfContents, boolean dividers) {
+        static final Layout NONE = new Layout(false, false);
+    }
+
     /** baseName 은 확장자 없는 파일 이름 */
     public record Source(BidDocument document, BidDocumentVersion version, List<Block> blocks, EffectiveFormat format,
-                         TitlePage titlePage, String baseName) {
+                         TitlePage titlePage, Layout layout, String baseName) {
     }
 
     /** 호출하는 쪽의 읽기 트랜잭션 안에서 부른다(입찰 건의 공고와 회원을 읽는다) */
@@ -70,9 +79,24 @@ public class DocumentExportSource {
             throw new DocumentExportException(unavailable);
         }
         EffectiveFormat format = submissionFormatService.effective(doc);
-        TitlePage titlePage = format.titlePageRequired() ? titlePage(doc) : null;
+        boolean evaluated = doc.getDocumentType().isEvaluated();
+        TitlePage titlePage = evaluated || format.titlePageRequired() ? titlePage(doc) : null;
+        Layout layout = evaluated ? layout(blocks, format) : Layout.NONE;
         String baseName = doc.getDocumentType().name().toLowerCase() + "_v" + version.getVersionNo();
-        return new Source(doc, version, blocks, format, titlePage, baseName);
+        return new Source(doc, version, blocks, format, titlePage, layout, baseName);
+    }
+
+    /**
+     * 평가받는 문서의 짜임은 제안 스킬 06 본문 작성의 표지, 목차, 장마다 간지다. 장 제목이나 절 제목이 있으면 목차 쪽,
+     * 장이 둘 이상이면 간지를 둔다. 쪽수 제한이 있으면 공고가 쪽수에서 빼 준 쪽만 둔다. 빼 주지 않은 쪽을 그리면
+     * 본문이 들어갈 쪽이 그만큼 줄기 때문이다
+     */
+    static Layout layout(List<Block> blocks, EffectiveFormat format) {
+        long chapters = blocks.stream().filter(b -> b instanceof Heading h && h.level() == 1).count();
+        boolean outline = blocks.stream().anyMatch(b -> b instanceof Heading h && h.level() <= 2);
+        boolean limited = format.pageLimit() != null;
+        return new Layout(outline && (!limited || format.excludes(PageLimitExclude.TABLE_OF_CONTENTS)),
+                chapters >= 2 && (!limited || format.excludes(PageLimitExclude.DIVIDERS)));
     }
 
     /**

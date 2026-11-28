@@ -17,7 +17,10 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 
-/** TC-DOC-546 ~ 553, 555, 556: 문서 서식 검사와 기본값 (CR-173 4회차, BIZ-152, POL-046) */
+/**
+ * TC-DOC-546 ~ 553, 555, 556: 문서 서식 검사와 기본값 (CR-173 4회차, BIZ-152, POL-046)
+ * TC-DOC-629: 쪽수에서 빼는 목차 쪽과 간지 (CR-210 11차, BIZ-152)
+ */
 @ExtendWith(MockitoExtension.class)
 class SubmissionFormatServiceTest {
 
@@ -121,6 +124,21 @@ class SubmissionFormatServiceTest {
 
         assertThat(List.of(checked.stored().get("pageLimitExcludes"), checked.errors())).containsExactly(List.of(),
                 List.of(error("pageLimitExcludes", List.of("TITLE_PAGE"), SubmissionFormatService.NO_PAGE_LIMIT)));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-629 서식_쪽수에서빼는것_목차간지받음")
+    void 서식_쪽수에서빼는것_목차간지받음() {
+        String text = "The technical volume shall not exceed 25 pages. The table of contents and tab dividers do not count.";
+        List<String> excludes = List.of("TABLE_OF_CONTENTS", "DIVIDERS");
+        SubmissionFormatService.Checked limited = check(Map.of("pageLimit", 25, "pageLimitExcludes", excludes,
+                "sources", Map.of("pageLimit", "쪽수", "pageLimitExcludes", "쪽수")), "쪽수", text);
+        SubmissionFormatService.Checked unlimited = check(Map.of("pageLimitExcludes", excludes,
+                "sources", Map.of("pageLimitExcludes", "쪽수")), "쪽수", text);
+
+        assertThat(List.of(limited.stored().get("pageLimitExcludes"), limited.errors(),
+                unlimited.stored().get("pageLimitExcludes"), unlimited.errors())).containsExactly(excludes, List.of(),
+                List.of(), List.of(error("pageLimitExcludes", excludes, SubmissionFormatService.NO_PAGE_LIMIT)));
     }
 
     @Test

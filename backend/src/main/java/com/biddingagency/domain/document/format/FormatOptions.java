@@ -90,9 +90,11 @@ public final class FormatOptions {
         }
     }
 
-    /** 쪽수에서 빼는 것. 서버가 가를 수 있는 둘만 받는다 */
+    /** 쪽수에서 빼는 것. 서버가 그리거나 이어 붙여 가를 수 있는 쪽만 받는다(CR-210 11차: 목차 쪽, 간지) */
     public enum PageLimitExclude {
         TITLE_PAGE,
+        TABLE_OF_CONTENTS,
+        DIVIDERS,
         CLIENT_ATTACHMENTS
     }
 

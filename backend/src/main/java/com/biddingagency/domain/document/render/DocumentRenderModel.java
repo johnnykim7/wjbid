@@ -260,4 +260,30 @@ public final class DocumentRenderModel {
         }
         return out;
     }
+
+    /** 목차 쪽에 적는 제목은 맨 위의 장 제목(1)과 절 제목(2)이다. 블록 안 제목은 적지 않는다 (CR-210 11차) */
+    public static boolean outlined(Block block) {
+        return block instanceof Heading h && h.level() <= 2;
+    }
+
+    /** 제목 한 줄의 글. 제목 안 줄 바꿈은 띄어쓰기로 둔다 */
+    public static String text(Heading heading) {
+        StringBuilder sb = new StringBuilder();
+        for (Run run : heading.runs()) {
+            sb.append(run.lineBreak() ? " " : run.text());
+        }
+        return sb.toString().replaceAll("\\s+", " ").trim();
+    }
+
+    /** blocks 의 chapter 자리 장 제목 뒤부터 다음 장 제목 앞까지의 절 제목. 간지에 적는다 */
+    public static List<String> sectionsOf(List<Block> blocks, int chapter) {
+        List<String> out = new ArrayList<>();
+        for (int i = chapter + 1; i < blocks.size(); i++) {
+            if (blocks.get(i) instanceof Heading h) {
+                if (h.level() == 1) break;
+                if (h.level() == 2) out.add(text(h));
+            }
+        }
+        return out;
+    }
 }

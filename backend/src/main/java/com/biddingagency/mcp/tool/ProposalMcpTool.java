@@ -156,7 +156,8 @@ public class ProposalMcpTool {
                         "CR-173 4회차 문서 서식(선택). {pageSize(LETTER, A4), marginsInch{top, bottom, left, right}(인치), " +
                         "bodyFont(TIMES_NEW_ROMAN, ARIAL, CALIBRI), bodyFontPt, tableFontMinPt(표 글자 최소 크기 pt), " +
                         "lineSpacing(1.0, 1.15, 1.5, 2.0), pageLimit(이 문서가 담는 볼륨의 쪽수 제한), " +
-                        "pageLimitExcludes(쪽수에서 빼는 것: TITLE_PAGE 표지, CLIENT_ATTACHMENTS 고객 서류 붙임 쪽), " +
+                        "pageLimitExcludes(쪽수에서 빼는 것: TITLE_PAGE 표지, TABLE_OF_CONTENTS 목차 쪽, DIVIDERS 간지, " +
+                        "CLIENT_ATTACHMENTS 고객 서류 붙임 쪽), " +
                         "titlePageRequired(표지 요구), sources{칸 이름: 근거 공고 사실 key}}. " +
                         "그 문서가 담는 볼륨의 지시만 쓰고 지시가 없는 값은 비워 둡니다")
                 ),

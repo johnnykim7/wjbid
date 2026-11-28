@@ -13,7 +13,7 @@ import com.biddingagency.domain.document.render.RenderStyle;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.wp.usermodel.HeaderFooterType;
-import org.apache.poi.xwpf.usermodel.BreakType;
+import org.apache.poi.xwpf.usermodel.IBodyElement;
 import org.apache.poi.xwpf.usermodel.LineSpacingRule;
 import org.apache.poi.xwpf.usermodel.ParagraphAlignment;
 import org.apache.poi.xwpf.usermodel.UnderlinePatterns;
@@ -27,21 +27,29 @@ import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableCell;
 import org.apache.poi.xwpf.usermodel.XWPFTableRow;
 import org.apache.poi.xwpf.usermodel.XWPFRun.FontCharRange;
+import org.apache.xmlbeans.impl.xb.xmlschema.SpaceAttribute;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTAbstractNum;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTBookmark;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTLvl;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTNum;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTNumLvl;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPageMar;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPageSz;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTSectPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTShd;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTabStop;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblPr;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblWidth;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTText;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STFldCharType;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STJc;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STMerge;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STNumberFormat;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STShd;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTabJc;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTabTlc;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTblWidth;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +66,7 @@ import java.util.UUID;
  *
  * PDF 와 같은 버전, 같은 문서 서식, 같은 노드 해석으로 그린다. 글꼴은 원래 이름을 적어 사용자 PC 의 그 글꼴로 보이고,
  * 고객 서류 붙임 자리에는 파일 이름과 쪽 범위를 한 줄로 적는다(원본 쪽은 넣지 않는다).
+ * CR-210 11차: 평가받는 문서는 문서 PDF 와 같은 표지, 목차, 간지를 둔다. 목차 필드 안의 쪽 번호는 문서 PDF 목차 쪽의 번호다.
  */
 @Slf4j
 @Service
@@ -70,7 +79,11 @@ public class DocumentDocxService {
     private static final int LINE_UNIT = 240;
     private static final int LIST_LEVELS = 3;
 
+    /** Word 가 기본으로 넣는 목차 필드. 개요 수준 1, 2 의 문단을 목차 줄로 센다 */
+    static final String TOC_FIELD = " TOC \\o \"1-2\" \\h \\z \\u ";
+
     private final DocumentExportSource exportSource;
+    private final DocumentPdfService pdfService;
 
     public record Exported(String fileName, byte[] content) {
     }
@@ -78,8 +91,9 @@ public class DocumentDocxService {
     @Transactional(readOnly = true)
     public Exported export(UUID documentId) {
         DocumentExportSource.Source source = exportSource.load(documentId);
+        List<DocumentPdfService.TocLine> toc = pdfService.tableOfContents(source);
         try (XWPFDocument doc = new XWPFDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            new Writer(doc, source.format()).write(source);
+            new Writer(doc, source.format()).write(source, toc);
             doc.write(out);
             return new Exported(source.baseName() + ".docx", out.toByteArray());
         } catch (IOException e) {
@@ -103,17 +117,84 @@ public class DocumentDocxService {
             this.numbering = doc.createNumbering();
         }
 
-        void write(DocumentExportSource.Source source) {
-            page(source.titlePage() != null);
+        /**
+         * 표지, 목차, 본문, 간지와 그 장은 저마다 구역이다(CR-210 11차). 구역은 새 쪽에서 시작하고, 표지와 간지는
+         * 구역의 첫 쪽이라 첫 쪽 바닥글(빈 것)을 쓴다. 쪽 번호는 구역을 넘어 이어진다. 간지 뒤의 장은 같은 구역에서 쪽을 넘겨 시작한다
+         */
+        void write(DocumentExportSource.Source source, List<DocumentPdfService.TocLine> toc) {
+            page(source.titlePage() != null || source.layout().dividers());
             if (source.titlePage() != null) {
+                open(Section.COVER);
                 titlePage(source.titlePage());
             }
-            for (Block block : source.blocks()) {
-                block(block, 0, null);
+            if (!toc.isEmpty()) {
+                open(Section.TOC);
+                tableOfContents(toc);
+            }
+            List<Block> blocks = source.blocks();
+            int outlined = 0;
+            for (int i = 0; i < blocks.size(); i++) {
+                Block block = blocks.get(i);
+                boolean pageTop = true;
+                if (source.layout().dividers() && block instanceof Heading h && h.level() == 1) {
+                    open(Section.DIVIDER);
+                    divider(source, h, DocumentRenderModel.sectionsOf(blocks, i));
+                    pageBreakNext = true;
+                } else if (section == Section.COVER || section == Section.TOC) {
+                    open(Section.BODY);
+                } else {
+                    pageTop = false;
+                }
+                int start = doc.getBodyElements().size();
+                if (DocumentRenderModel.outlined(block)) {
+                    outlined++;
+                    heading((Heading) block, toc.isEmpty() ? null : outlined);
+                } else {
+                    block(block, 0, null);
+                }
+                if (pageTop && (block instanceof Heading || block instanceof Para)
+                        && doc.getBodyElements().get(start) instanceof XWPFParagraph first) {
+                    // 문서 PDF 는 새 쪽 머리 문단의 앞 간격을 두지 않는다. Word 가 구역 나눔이나 쪽 넘김 뒤 앞 간격을 두는지에 기대지 않는다
+                    first.setSpacingBefore(0);
+                }
+            }
+            titlePg(doc.getDocument().getBody().getSectPr(), section.firstPage);
+        }
+
+        /** 열린 구역이 담은 것. firstPage 면 구역의 첫 쪽(표지, 간지)에 쪽 번호가 없다 */
+        private enum Section {
+            NONE(false), COVER(true), TOC(false), BODY(false), DIVIDER(true);
+
+            private final boolean firstPage;
+
+            Section(boolean firstPage) {
+                this.firstPage = firstPage;
             }
         }
 
-        private void page(boolean titlePage) {
+        private Section section = Section.NONE;
+        private boolean pageBreakNext;
+
+        /** 지금 구역을 마지막 문단에서 닫고 다음 구역을 연다. 쓴 것이 없으면 닫을 구역이 없다 */
+        private void open(Section next) {
+            List<IBodyElement> elements = doc.getBodyElements();
+            if (!elements.isEmpty()) {
+                XWPFParagraph last = elements.get(elements.size() - 1) instanceof XWPFParagraph p ? p : doc.createParagraph();
+                CTPPr ppr = last.getCTP().isSetPPr() ? last.getCTP().getPPr() : last.getCTP().addNewPPr();
+                CTSectPr copy = (CTSectPr) doc.getDocument().getBody().getSectPr().copy();
+                titlePg(copy, section.firstPage);
+                ppr.setSectPr(copy);
+            }
+            section = next;
+            pageBreakNext = false;
+        }
+
+        private static void titlePg(CTSectPr sect, boolean on) {
+            if (on && !sect.isSetTitlePg()) sect.addNewTitlePg();
+            if (!on && sect.isSetTitlePg()) sect.unsetTitlePg();
+        }
+
+        private void page(boolean firstPages) {
             CTSectPr sect = doc.getDocument().getBody().isSetSectPr()
                     ? doc.getDocument().getBody().getSectPr() : doc.getDocument().getBody().addNewSectPr();
             CTPageSz size = sect.isSetPgSz() ? sect.getPgSz() : sect.addNewPgSz();
@@ -136,10 +217,127 @@ public class DocumentDocxService {
             field(p, "PAGE", footerPt);
             text(p, " of ", footerPt);
             field(p, "NUMPAGES", footerPt);
-            if (titlePage) {
-                // 첫 쪽(표지)에는 쪽 번호를 두지 않는다. PDF 와 같다
+            if (firstPages) {
+                // 표지와 간지(구역의 첫 쪽)에는 쪽 번호를 두지 않는다. PDF 와 같다
                 doc.createFooter(HeaderFooterType.FIRST).createParagraph();
-                sect.addNewTitlePg();
+            }
+        }
+
+        /** 장 제목과 절 제목은 개요 수준(0, 1)을 달아 Word 가 목차를 다시 셀 수 있게 하고, 목차 줄이 가리키는 책갈피를 둔다 */
+        private void heading(Heading h, Integer bookmark) {
+            XWPFParagraph p = headingParagraph(h);
+            CTPPr ppr = p.getCTP().isSetPPr() ? p.getCTP().getPPr() : p.getCTP().addNewPPr();
+            ppr.addNewOutlineLvl().setVal(BigInteger.valueOf(h.level() - 1L));
+            if (bookmark == null) {
+                runs(p, h.runs(), true, RenderStyle.headingPt(format, h.level()));
+                return;
+            }
+            CTBookmark start = p.getCTP().addNewBookmarkStart();
+            start.setId(BigInteger.valueOf(bookmark));
+            start.setName(bookmarkName(bookmark));
+            runs(p, h.runs(), true, RenderStyle.headingPt(format, h.level()));
+            p.getCTP().addNewBookmarkEnd().setId(BigInteger.valueOf(bookmark));
+        }
+
+        private XWPFParagraph headingParagraph(Heading h) {
+            XWPFParagraph p = newParagraph();
+            spacing(p, body * RenderStyle.HEADING_BEFORE_RATIO, body * RenderStyle.HEADING_AFTER_RATIO);
+            p.setKeepNext(true);
+            return p;
+        }
+
+        private static String bookmarkName(int n) {
+            return String.format("_Toc%08d", n);
+        }
+
+        /** 본문 문단. 간지 뒤 첫 문단은 쪽을 넘겨 시작한다 */
+        private XWPFParagraph newParagraph() {
+            XWPFParagraph p = doc.createParagraph();
+            if (pageBreakNext) {
+                p.setPageBreak(true);
+                pageBreakNext = false;
+            }
+            return p;
+        }
+
+        /**
+         * 목차 (CR-210 11차, BIZ-153). Word 목차 필드 안에 문서 PDF 목차 쪽과 같은 줄과 쪽 번호를 넣는다.
+         * 줄마다 쪽 번호는 제목 책갈피를 가리키는 PAGEREF 필드라 Word 에서 쪽 번호만 업데이트하면 Word 의 쪽으로 다시 센다
+         */
+        private void tableOfContents(List<DocumentPdfService.TocLine> lines) {
+            XWPFParagraph title = doc.createParagraph();
+            title.setAlignment(ParagraphAlignment.CENTER);
+            spacing(title, 0, body * RenderStyle.TITLE_GAP_RATIO);
+            XWPFRun run = title.createRun();
+            run.setText(RenderStyle.TOC_TITLE);
+            run.setBold(true);
+            font(run, format.chapterFontPt());
+
+            long textWidth = format.pageSize().widthTwip()
+                    - twips(format.marginLeftInch()).longValue() - twips(format.marginRightInch()).longValue();
+            for (int i = 0; i < lines.size(); i++) {
+                DocumentPdfService.TocLine line = lines.get(i);
+                XWPFParagraph p = doc.createParagraph();
+                p.setSpacingBefore(0);
+                p.setSpacingAfter((int) Math.round(body * RenderStyle.TOC_LINE_AFTER_RATIO * TWIPS_PER_POINT));
+                p.setSpacingBetween(1.0, LineSpacingRule.AUTO);
+                if (line.level() > 1) {
+                    p.setIndentationLeft((int) Math.round(RenderStyle.LIST_INDENT_PT * TWIPS_PER_POINT));
+                }
+                CTPPr ppr = p.getCTP().isSetPPr() ? p.getCTP().getPPr() : p.getCTP().addNewPPr();
+                CTTabStop stop = ppr.addNewTabs().addNewTab();
+                stop.setVal(STTabJc.RIGHT);
+                stop.setLeader(STTabTlc.DOT);
+                stop.setPos(BigInteger.valueOf(textWidth));
+                if (i == 0) {
+                    fieldChar(p, STFldCharType.BEGIN);
+                    instr(p, TOC_FIELD);
+                    fieldChar(p, STFldCharType.SEPARATE);
+                }
+                XWPFRun text = p.createRun();
+                text.setText(line.text());
+                text.setBold(line.level() == 1);
+                font(text, body);
+                XWPFRun tab = p.createRun();
+                tab.addTab();
+                font(tab, body);
+                fieldChar(p, STFldCharType.BEGIN);
+                instr(p, " PAGEREF " + bookmarkName(i + 1) + " \\h ");
+                fieldChar(p, STFldCharType.SEPARATE);
+                XWPFRun number = p.createRun();
+                number.setText(String.valueOf(line.page()));
+                font(number, body);
+                fieldChar(p, STFldCharType.END);
+            }
+            XWPFParagraph end = doc.createParagraph();
+            spacing(end, 0, 0);
+            fieldChar(end, STFldCharType.END);
+        }
+
+        private void fieldChar(XWPFParagraph p, STFldCharType.Enum type) {
+            p.createRun().getCTR().addNewFldChar().setFldCharType(type);
+        }
+
+        private void instr(XWPFParagraph p, String instr) {
+            CTText text = p.createRun().getCTR().addNewInstrText();
+            text.setStringValue(instr);
+            text.setSpace(SpaceAttribute.Space.PRESERVE);
+        }
+
+        /** 간지 (CR-210 11차). PDF 간지와 같은 글이다 */
+        private void divider(DocumentExportSource.Source source, Heading chapter, List<String> sections) {
+            XWPFParagraph spacer = doc.createParagraph();
+            spacer.setSpacingBefore((int) Math.round((RenderStyle.TITLE_TOP_INCH - format.marginTopInch())
+                    * EffectiveFormat.TWIPS_PER_INCH));
+            titleLine(DocumentRenderModel.text(chapter), body + RenderStyle.TITLE_NAME_STEP_PT, true);
+            for (String s : sections) {
+                XWPFParagraph p = titleLine(s, body, false);
+                spacing(p, 0, body * RenderStyle.DIVIDER_SECTION_GAP_RATIO);
+            }
+            String notice = source.titlePage() == null ? null : source.titlePage().title();
+            if (has(notice)) {
+                XWPFParagraph p = titleLine(notice, body, false);
+                spacing(p, body * RenderStyle.TITLE_GAP_RATIO, 0);
             }
         }
 
@@ -171,8 +369,7 @@ public class DocumentDocxService {
             if (has(t.solicitationNumber())) titleLine("Solicitation Number: " + t.solicitationNumber(), line, false);
             if (has(t.title())) titleLine(t.title(), line, false);
             if (has(t.companyName())) titleLine("Submitted by: " + t.companyName(), line, false);
-            XWPFParagraph last = titleLine(t.date(), line, false);
-            last.createRun().addBreak(BreakType.PAGE);
+            titleLine(t.date(), line, false);
         }
 
         private XWPFParagraph titleLine(String text, double size, boolean bold) {

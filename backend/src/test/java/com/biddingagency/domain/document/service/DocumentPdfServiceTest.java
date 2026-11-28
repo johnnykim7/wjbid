@@ -49,7 +49,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static com.biddingagency.domain.document.render.TipTapJson.doc;
 import static com.biddingagency.domain.document.render.TipTapJson.evidencePages;
@@ -66,6 +69,7 @@ import static org.mockito.BDDMockito.given;
  * TC-DOC-559, 560, 561, 564 ~ 570, 576 ~ 580: 문서 서식대로 그린 문서 PDF (CR-173 4회차, BIZ-153)
  * TC-DOC-608 ~ 610: 같은 고객 서류 쪽은 한 문서 PDF 에 한 번만 잇기 (CR-210 7차, BIZ-137)
  * TC-DOC-611 ~ 614: 필수 서류는 처음 붙임 자리에 전체 (CR-210 8차, BIZ-137)
+ * TC-DOC-616 ~ 623, 625 ~ 627: 평가받는 문서의 표지, 목차 쪽, 장 간지 (CR-210 11차, BIZ-153)
  */
 @ExtendWith(MockitoExtension.class)
 class DocumentPdfServiceTest {
@@ -112,14 +116,18 @@ class DocumentPdfServiceTest {
         givenVersion(Map.of(), doc(paragraph("Intro"), evidencePages(clientDocumentId, fileName, from, to)));
     }
 
-    /** 문서 서식과 버전 내용 */
+    /** 문서 서식과 버전 내용. 본문 그리기만 보는 시험은 평가받지 않는 문서라 표지, 목차 쪽, 간지가 없다 */
     private BidDocument givenVersion(Map<String, Object> format, Map<String, Object> content) {
+        return givenVersion(DocumentType.COMPANY_PROFILE, format, content);
+    }
+
+    private BidDocument givenVersion(DocumentType type, Map<String, Object> format, Map<String, Object> content) {
         Opportunity opportunity = Opportunity.builder().solicitationNumber("W91QVN-26-R-0001")
                 .title("Grounds Maintenance Services").build();
         BidRequest bid = TestHelper.withId(BidRequest.builder().opportunity(opportunity)
                 .member(Member.builder().companyName("Sample Contractor LLC").build()).build());
         BidDocument doc = TestHelper.withId(BidDocument.builder().bidRequest(bid)
-                .documentType(DocumentType.TECHNICAL_PROPOSAL).build(), documentId);
+                .documentType(type).build(), documentId);
         doc.replaceSubmissionFormat(format);
         BidDocumentVersion version = BidDocumentVersion.builder().document(doc).versionNo(2).contentJson(content).build();
         given(bidDocumentService.findById(documentId)).willReturn(doc);
@@ -278,7 +286,7 @@ class DocumentPdfServiceTest {
 
         String first = TestPdfs.texts(service.export(documentId).content()).get(0);
 
-        assertThat(first).contains("Technical Proposal", "W91QVN-26-R-0001", "Grounds Maintenance Services",
+        assertThat(first).contains("Company Profile", "W91QVN-26-R-0001", "Grounds Maintenance Services",
                 "Sample Contractor LLC", "November 15, 2026");
     }
 
@@ -568,5 +576,206 @@ class DocumentPdfServiceTest {
 
     private static float firstBaseline(byte[] pdf, int pageNo, float size) throws IOException {
         return chunks(pdf, pageNo).stream().filter(c -> c.size() == size).map(Chunk::y).findFirst().orElseThrow();
+    }
+
+    private static final Pattern TOC_LINE = Pattern.compile("(.+?)\\s+(\\d+)");
+    private static final Pattern PAGE_LABEL = Pattern.compile("Page (\\d+) of \\d+$");
+
+    /** 장 둘, 장마다 절 둘 */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object>[] twoChapters() {
+        return new Map[]{heading(1, "1. Technical Approach"), heading(2, "1.1 Staffing"), paragraph("Staffing body."),
+                heading(2, "1.2 Schedule"), paragraph("Schedule body."), heading(1, "2. Management Plan"),
+                heading(2, "2.1 Quality Control"), paragraph("Quality body."), heading(2, "2.2 Safety"),
+                paragraph("Safety body.")};
+    }
+
+    /** 목차 쪽 글의 목차 줄(제목 글, 쪽 번호). 목차 제목 줄과 쪽 번호 줄은 뺀다 */
+    static List<Map.Entry<String, Integer>> tocLines(List<String> tocPages) {
+        List<Map.Entry<String, Integer>> out = new ArrayList<>();
+        for (String page : tocPages) {
+            for (String line : page.split("\n")) {
+                Matcher m = TOC_LINE.matcher(line.strip());
+                if (!line.strip().startsWith("Page ") && m.matches()) {
+                    out.add(Map.entry(m.group(1), Integer.parseInt(m.group(2))));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 쪽 끝에 "Page N of M" 이 있는 쪽. 표지와 간지에는 없다 */
+    private static boolean numbered(String page) {
+        return PAGE_LABEL.matcher(page.strip()).find();
+    }
+
+    /** 목차 줄마다 적힌 쪽 번호의 쪽이 그 번호의 "Page N of M" 을 달고 그 제목을 담고 있다 */
+    private static void assertTocPages(List<String> pages, List<Map.Entry<String, Integer>> lines) {
+        assertThat(lines).allSatisfy(line -> {
+            String page = pages.get(line.getValue() - 1);
+            Matcher m = PAGE_LABEL.matcher(page.strip());
+            assertThat(List.of(page.contains(line.getKey()), m.find() && m.group(1).equals(line.getValue().toString())))
+                    .as(line.toString()).containsExactly(true, true);
+        });
+    }
+
+    @Test
+    @DisplayName("TC-DOC-616 PDF_평가받는문서_표지늘")
+    void PDF_평가받는문서_표지늘() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of(), doc(twoChapters()));
+
+        String first = TestPdfs.texts(service.export(documentId).content()).get(0);
+
+        assertThat(first).contains("Technical Proposal", "W91QVN-26-R-0001", "Grounds Maintenance Services",
+                "Sample Contractor LLC", "November 15, 2026").doesNotContain("Page");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-617 PDF_목차쪽_장절과쪽번호")
+    void PDF_목차쪽_장절과쪽번호() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of(), doc(twoChapters()));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+        List<Map.Entry<String, Integer>> lines = tocLines(pages.subList(1, 2));
+
+        assertThat(pages.get(1)).startsWith("Table of Contents");
+        assertThat(lines).extracting(Map.Entry::getKey).containsExactly("1. Technical Approach", "1.1 Staffing",
+                "1.2 Schedule", "2. Management Plan", "2.1 Quality Control", "2.2 Safety");
+        assertTocPages(pages, lines);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-618 PDF_간지_장앞_쪽번호없음")
+    void PDF_간지_장앞_쪽번호없음() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of(), doc(twoChapters()));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+
+        assertThat(pages).hasSize(6);
+        assertThat(pages.get(2)).contains("1. Technical Approach", "1.1 Staffing", "1.2 Schedule",
+                "Grounds Maintenance Services").doesNotContain("Staffing body.");
+        assertThat(pages.get(3)).startsWith("1. Technical Approach");
+        assertThat(pages.get(4)).contains("2. Management Plan", "2.1 Quality Control", "2.2 Safety",
+                "Grounds Maintenance Services").doesNotContain("Quality body.");
+        assertThat(pages.get(5)).startsWith("2. Management Plan");
+        assertThat(pages.stream().map(DocumentPdfServiceTest::numbered).toList())
+                .containsExactly(false, true, false, true, false, true);
+    }
+
+    @Test
+    @DisplayName("IT-10-165 2 TC-DOC-619 PDF_장하나_간지없음")
+    void PDF_장하나_간지없음() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of(), doc(heading(1, "1. Technical Approach"),
+                heading(2, "1.1 Staffing"), paragraph("Staffing body."), heading(2, "1.2 Schedule"),
+                paragraph("Schedule body.")));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+
+        assertThat(pages).hasSize(3);
+        assertThat(pages.get(0)).contains("Technical Proposal");
+        assertThat(pages.get(1)).startsWith("Table of Contents");
+        assertThat(tocLines(pages.subList(1, 2))).hasSize(3);
+        assertThat(pages.get(2)).startsWith("1. Technical Approach");
+    }
+
+    @Test
+    @DisplayName("IT-10-165 3 TC-DOC-620 PDF_제목없음_표지만")
+    void PDF_제목없음_표지만() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of(), doc(paragraph("First paragraph of the approach."),
+                paragraph("Second paragraph of the approach.")));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+
+        assertThat(pages).hasSize(2);
+        assertThat(pages.get(0)).contains("Technical Proposal");
+        assertThat(pages.get(1)).startsWith("First paragraph of the approach.");
+    }
+
+    @Test
+    @DisplayName("IT-10-165 4 TC-DOC-621 PDF_첫장앞글_목차뒤간지앞")
+    void PDF_첫장앞글_목차뒤간지앞() throws IOException {
+        List<Map<String, Object>> nodes = new ArrayList<>(List.of(paragraph("Executive summary text.")));
+        nodes.addAll(List.of(twoChapters()));
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of(), doc(nodes.toArray(Map[]::new)));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+
+        assertThat(pages).hasSize(7);
+        assertThat(pages.get(1)).startsWith("Table of Contents");
+        assertThat(pages.get(2)).startsWith("Executive summary text.");
+        assertThat(List.of(numbered(pages.get(3)), pages.get(3).contains("1.1 Staffing"))).containsExactly(false, true);
+        assertThat(pages.get(4)).startsWith("1. Technical Approach");
+        assertTocPages(pages, tocLines(pages.subList(1, 2)));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-622 PDF_쪽수제한_빼주지않으면_목차간지없음")
+    void PDF_쪽수제한_빼주지않으면_목차간지없음() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of("pageLimit", 25, "pageLimitExcludes", List.of("TITLE_PAGE")),
+                doc(twoChapters()));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+
+        assertThat(pages.get(0)).contains("Technical Proposal");
+        assertThat(pages.subList(1, pages.size())).isNotEmpty()
+                .allSatisfy(p -> assertThat(List.of(numbered(p), p.startsWith("Table of Contents")))
+                        .containsExactly(true, false));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-623 PDF_쪽수제한_빼주면_목차간지")
+    void PDF_쪽수제한_빼주면_목차간지() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of("pageLimit", 25,
+                "pageLimitExcludes", List.of("TITLE_PAGE", "TABLE_OF_CONTENTS", "DIVIDERS")), doc(twoChapters()));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+
+        assertThat(pages.get(1)).startsWith("Table of Contents");
+        assertThat(pages.stream().map(DocumentPdfServiceTest::numbered).toList())
+                .containsExactly(false, true, false, true, false, true);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-625 PDF_평가받지않는문서_그대로")
+    void PDF_평가받지않는문서_그대로() throws IOException {
+        givenVersion(DocumentType.GOVERNMENT_FORMS, Map.of(), doc(twoChapters()));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+
+        assertThat(pages.get(0)).startsWith("1. Technical Approach");
+        assertThat(pages).allSatisfy(p -> assertThat(List.of(numbered(p), p.startsWith("Table of Contents")))
+                .containsExactly(true, false));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-626 PDF_앞에이은쪽_표지목차넣은번호")
+    void PDF_앞에이은쪽_표지목차넣은번호() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of(), doc(heading(1, "1. Technical Approach"),
+                paragraph("Intro"), evidencePages(clientDocumentId, "reg.pdf", 1, 1), heading(1, "2. Management Plan"),
+                paragraph("Later"), evidencePages(clientDocumentId, "reg.pdf", 1, 1)));
+        givenClientPdf("Registration page one");
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+        List<Integer> placed = IntStream.range(0, pages.size()).filter(i -> pages.get(i).contains("Registration page one"))
+                .mapToObj(i -> i + 1).toList();
+
+        assertThat(placed).containsExactly(5);
+        assertThat(pages.get(pages.size() - 1)).contains("2. Management Plan",
+                "Attachment: reg.pdf (page 1) is included on page 5 of this document");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-627 PDF_목차여러쪽_번호밀림")
+    void PDF_목차여러쪽_번호밀림() throws IOException {
+        givenVersion(DocumentType.TECHNICAL_PROPOSAL, Map.of(), doc(IntStream.rangeClosed(1, 40).boxed()
+                .flatMap(i -> Stream.of(heading(1, String.format("Chapter %02d", i)), paragraph("Body of the chapter.")))
+                .toArray(Map[]::new)));
+
+        List<String> pages = TestPdfs.texts(service.export(documentId).content());
+        int firstDivider = IntStream.range(1, pages.size()).filter(i -> !numbered(pages.get(i))).findFirst().orElseThrow();
+        List<Map.Entry<String, Integer>> lines = tocLines(pages.subList(1, firstDivider));
+
+        assertThat(List.of(firstDivider - 1 >= 2, lines.size())).containsExactly(true, 40);
+        assertTocPages(pages, lines);
     }
 }

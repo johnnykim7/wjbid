@@ -313,7 +313,8 @@ public class FinalFileCheckService {
     }
 
     /**
-     * BIZ-148 (CR-173 4회차): 쪽수 제한이 있으면 문서 PDF 의 쪽 수에서 빼는 것(표지, 고객 서류 붙임 쪽)을 뺀 값을 맞댄다.
+     * BIZ-148 (CR-173 4회차, CR-210 11차): 쪽수 제한이 있으면 문서 PDF 의 쪽 수에서 빼는 것(표지, 목차 쪽, 간지,
+     * 고객 서류 붙임 쪽)을 뺀 값을 맞댄다.
      * 쪽수 제한이 없으면 세지 않는다
      */
     private static void countPages(Tally tally, DocumentPdfService.Exported pdf) {
