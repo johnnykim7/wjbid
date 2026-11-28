@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.61 | 최종 수정: 2026-11-27 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.62 | 최종 수정: 2026-11-28 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -741,8 +741,8 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | POST | /bid-documents/{id}/versions | 새 버전 저장 (편집) | 🔒 ADMIN | BID-EDIT-001 |
 | POST | /bid-documents/{id}/lock | 문서 잠금 (DRAFT → LOCKED) | 🔒 ADMIN | BID-EDIT-002 |
 | POST | /bid-documents/{id}/unlock | 잠금 해제 (LOCKED → DRAFT) | 🔒 ADMIN | BID-EDIT-002 |
-| GET | /bid-documents/{id}/export/pdf | PDF 내보내기. CR-173 2회차: 판 내용의 붙임 노드 자리에서 새 쪽을 열고 고객 서류의 그 쪽을 원본 그대로 잇는다(그림 서류는 한 쪽 PDF 로 감싼다). 붙일 파일이나 쪽을 찾지 못하면 409 와 그 붙임(파일 이름, 쪽)을 준다(BIZ-137). CR-173 4회차: 그 문서의 문서 서식(빈 값은 POL-046 기본값)대로 장 제목, 절 제목, 문단, 목록, 표를 그리고 바닥에 "Page N of M" 을 둔다. 표지 요구가 있으면 첫 쪽이 표지다(BIZ-153). CR-210 7차: 한 PDF 안에서 이미 이은 고객 서류 쪽은 다시 잇지 않고 그 붙임 자리에 앞에 이은 쪽을 가리키는 한 줄을 둔다. 일부만 이미 이었으면 새 쪽만 잇는다(BIZ-137). CR-210 8차: 필수 서류 칸에 매핑된 고객 서류는 처음 붙임 자리에 1쪽부터 끝쪽까지 전체를 잇고, 같은 내용의 다른 올림은 같은 서류로 본다(BIZ-137) | 🔒 ADMIN | BID-EDIT-003 |
-| GET | /bid-documents/{id}/export/docx | Word 파일 다운로드 (CR-173 4회차). PDF 와 같은 버전, 같은 문서 서식, 같은 노드 해석으로 그린다. 붙임 자리에는 파일 이름과 쪽 범위를 한 줄로 적고 원본 쪽은 넣지 않는다. 글꼴은 원래 이름(Times New Roman, Arial, Calibri)을 적는다. 붙일 파일이나 쪽을 찾지 못하면 PDF 와 같은 409 를 준다. 응답 `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, 파일 이름은 PDF 와 같은 꼴에 확장자 docx(BIZ-153) | 🔒 ADMIN | BID-EDIT-003 |
+| GET | /bid-documents/{id}/export/pdf | PDF 내보내기. CR-173 2회차: 판 내용의 붙임 노드 자리에서 새 쪽을 열고 고객 서류의 그 쪽을 원본 그대로 잇는다(그림 서류는 한 쪽 PDF 로 감싼다). 붙일 파일이나 쪽을 찾지 못하면 409 와 그 붙임(파일 이름, 쪽)을 준다(BIZ-137). CR-173 4회차: 그 문서의 문서 서식(빈 값은 POL-046 기본값)대로 장 제목, 절 제목, 문단, 목록, 표를 그리고 바닥에 "Page N of M" 을 둔다. 표지 요구가 있으면 첫 쪽이 표지다(BIZ-153). CR-210 7차: 한 PDF 안에서 이미 이은 고객 서류 쪽은 다시 잇지 않고 그 붙임 자리에 앞에 이은 쪽을 가리키는 한 줄을 둔다. 일부만 이미 이었으면 새 쪽만 잇는다(BIZ-137). CR-210 8차: 필수 서류 칸에 매핑된 고객 서류는 처음 붙임 자리에 1쪽부터 끝쪽까지 전체를 잇고, 같은 내용의 다른 올림은 같은 서류로 본다(BIZ-137). CR-210 11차: 평가받는 문서는 표지 요구와 상관없이 첫 쪽이 표지이고, 장 제목이나 절 제목이 있으면 표지 다음이 목차 쪽, 장이 둘 이상이면 장마다 장 앞이 간지다. 쪽수 제한이 있으면 쪽수에서 빼는 것에 적힌 목차 쪽과 간지만 둔다. 쪽 번호는 본문 쪽과 목차 쪽에만 둔다(BIZ-153) | 🔒 ADMIN | BID-EDIT-003 |
+| GET | /bid-documents/{id}/export/docx | Word 파일 다운로드 (CR-173 4회차). PDF 와 같은 버전, 같은 문서 서식, 같은 노드 해석으로 그린다. 붙임 자리에는 파일 이름과 쪽 범위를 한 줄로 적고 원본 쪽은 넣지 않는다. 글꼴은 원래 이름(Times New Roman, Arial, Calibri)을 적는다. 붙일 파일이나 쪽을 찾지 못하면 PDF 와 같은 409 를 준다. 응답 `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, 파일 이름은 PDF 와 같은 꼴에 확장자 docx(BIZ-153). CR-210 11차: PDF 와 같은 표지, 목차, 간지를 둔다. 표지와 간지 쪽 바닥글은 비우고, 목차는 Word 목차 필드로 넣되 필드 안의 줄과 쪽 번호는 PDF 목차 쪽과 같다. 장 제목과 절 제목에 개요 수준 1, 2 를 단다(BIZ-153) | 🔒 ADMIN | BID-EDIT-003 |
 | GET | /admin/proposal-blocks/{blockId}/attachments/{index}/pages | 붙임 쪽 보기 (CR-173 2회차). 증빙 블록의 index 번째 붙임의 쪽만 담은 PDF. 블록이 증빙이 아니거나 index 가 없으면 404, 파일이나 쪽이 없으면 409 | 🔒 ADMIN | BID-DOC-001 |
 
 ---
@@ -1363,4 +1363,10 @@ app.aimbase:
 ### 자리표시 자리 (10차, 2026-11-27)
 
 - 워크플로우 proposal-write-section 지시문의 BIZ-163 항목만 바뀐다. 자리표시는 채울 사실 값 하나를 대신해 문장 안 그 자리나 표 칸에 둔다. 입력, 응답 꼴, 단계, MCP 도구, 최종 파일 검사의 자리표시 찾기는 그대로다
+
+### 표지, 목차 쪽, 간지 (11차, 2026-11-28)
+
+- 문서 PDF 와 Word 내보내기: 위 두 줄. 응답 꼴과 오류는 그대로다
+- MCP 도구 save_proposal_structure 의 submissionFormat.pageLimitExcludes 가 TABLE_OF_CONTENTS(목차 쪽), DIVIDERS(간지)도 받는다. 쪽수 제한이 남을 때만 받고 근거 사실 이름만 본다(BIZ-152)
+- 최종 파일 검사: 센 쪽수에서 쪽수에서 빼는 것에 적힌 목차 쪽과 간지도 뺀다(BIZ-148). 응답 꼴은 그대로다
 
