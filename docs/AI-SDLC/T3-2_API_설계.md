@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.62 | 최종 수정: 2026-11-28 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.63 | 최종 수정: 2026-11-29 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -761,6 +761,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | GET | /sections/{sectionId}/verification | 절 검증 결과(최신 1건) | 🔒 ADMIN | BID-DOC-001 |
 | POST | /sections/{sectionId}/reverify | 본문은 두고 검증만 다시 | 🔒 ADMIN | BID-DOC-001 |
 | GET | /coverage | 커버리지 검증 (CR-159, BIZ-078) | 🔒 ADMIN | BID-COMP-002 |
+| POST | /reassemble | 다시 묶기 (CR-210 13차, BIZ-164). AI 없이 지금 절 본문으로 묶는다. 200 `{versionNo, changed}`: changed 가 false 면 마지막 판과 같아 새 판을 만들지 않았고 versionNo 는 마지막 판 번호다. 409 `{"error":"REASSEMBLE_NOT_ALLOWED","reason":"NOT_IN_REVIEW, DOCUMENT_LOCKED, SECTION_DRAFTING, DOCUMENT_EMPTY 가운데 하나"}` | 🔒 ADMIN | BID-DOC-001 |
 
 **GET /coverage 응답 (CR-159)**:
 
