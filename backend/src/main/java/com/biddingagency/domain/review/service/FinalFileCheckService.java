@@ -263,7 +263,7 @@ public class FinalFileCheckService {
                 }
             }
         }
-        if (!json(input.latest().getContentJson()).equals(json(input.built()))) {
+        if (!ProposalAssembleService.sameContent(input.latest().getContentJson(), input.built())) {
             tally.hit(FINAL_BEHIND, null, input.latest().getVersionLabel(), null);
         }
         return tally.toMap(fileName);

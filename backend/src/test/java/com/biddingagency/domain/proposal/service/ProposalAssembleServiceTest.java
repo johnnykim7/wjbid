@@ -2,16 +2,22 @@ package com.biddingagency.domain.proposal.service;
 
 import com.biddingagency.TestHelper;
 import com.biddingagency.domain.bid.entity.BidRequest;
+import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
+import com.biddingagency.domain.document.entity.DocumentStatus;
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.render.DocumentRenderModel;
+import com.biddingagency.domain.document.service.BidDocumentService;
 import com.biddingagency.domain.document.service.DocumentVersionService;
 import com.biddingagency.domain.event.DocumentGeneratedEvent;
 import com.biddingagency.domain.proposal.entity.BlockType;
 import com.biddingagency.domain.proposal.entity.ProposalBlock;
 import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
+import com.biddingagency.domain.proposal.entity.SectionStatus;
+import com.biddingagency.domain.proposal.service.ProposalAssembleService.ReassembleBlocker;
+import com.biddingagency.domain.proposal.service.ProposalAssembleService.Reassembly;
 import com.biddingagency.domain.proposal.service.ProposalService.ChapterWithSections;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +31,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,16 +39,19 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * 제안서 묶기 (CR-169, TC-DOC-239~242).
+ * 제안서 묶기 (CR-169, TC-DOC-239~242), 관리자 다시 묶기 (CR-210 13차, TC-DOC-632~638).
  */
 @ExtendWith(MockitoExtension.class)
 class ProposalAssembleServiceTest {
 
     @Mock private ProposalService proposalService;
     @Mock private DocumentVersionService documentVersionService;
+    @Mock private BidDocumentService bidDocumentService;
     @Mock private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks private ProposalAssembleService assembleService;
@@ -226,5 +236,138 @@ class ProposalAssembleServiceTest {
                 "attrs", Map.of("level", 3, "textAlign", "center"),
                 "content", List.of(Map.of("type", "text", "text", "Crew"))));
         assertThat(stored.get("attrs")).isEqualTo(Map.of("level", 2, "textAlign", "center"));
+    }
+
+    private BidDocument reviewDocument(BidRequestState state, DocumentStatus status) {
+        BidRequest bidRequest = TestHelper.withId(BidRequest.builder().state(state).build());
+        BidDocument document = TestHelper.withId(BidDocument.builder().bidRequest(bidRequest)
+                .documentType(DocumentType.TECHNICAL_PROPOSAL).currentVersionNo(3).status(status).build(), documentId);
+        given(bidDocumentService.findById(documentId)).willReturn(document);
+        return document;
+    }
+
+    private ProposalSection oneSection(SectionStatus status) {
+        ProposalSection s = TestHelper.withId(ProposalSection.builder().subfactorLabel("A").title("Staffing").status(status).build());
+        given(proposalService.getTree(documentId)).willReturn(List.of(
+                new ChapterWithSections(chapter("I", "Technical"), List.of(s))));
+        return s;
+    }
+
+    private static BidDocumentVersion version(BidDocument document, int no, Map<String, Object> content) {
+        return BidDocumentVersion.builder().document(document).versionNo(no).contentJson(content).build();
+    }
+
+    @Test
+    @DisplayName("IT-10-167 4,5 TC-DOC-632 다시묶기_다르면_새버전저장_완료이벤트없음")
+    void 다시묶기_다르면_새버전저장() {
+        UUID admin = UUID.randomUUID();
+        BidDocument document = reviewDocument(BidRequestState.REVIEW, DocumentStatus.DRAFT);
+        ProposalSection s = oneSection(SectionStatus.DRAFTED);
+        given(proposalService.getBlocks(s.getId())).willReturn(List.of(block(heading(1, "Crew")), block(paragraph("p1"))));
+        given(documentVersionService.findLatestVersion(documentId)).willReturn(Optional.of(version(document, 3,
+                Map.of("type", "doc", "content", List.of(heading(1, "I. Technical"), heading(2, "A Staffing"),
+                        heading(1, "Crew"), paragraph("p1"))))));
+        given(documentVersionService.saveVersion(eq(documentId), anyMap(), any(), eq(admin)))
+                .willAnswer(inv -> version(document, 4, inv.getArgument(1)));
+
+        Reassembly result = assembleService.reassemble(documentId, admin);
+
+        ArgumentCaptor<Map<String, Object>> saved = ArgumentCaptor.forClass(Map.class);
+        verify(documentVersionService).saveVersion(eq(documentId), saved.capture(), eq(ProposalAssembleService.CHANGE_SUMMARY), eq(admin));
+        assertThat(result).isEqualTo(new Reassembly(null, 4, true));
+        assertThat(saved.getValue()).isEqualTo(assembleService.buildDocument(documentId));
+        assertThat(content(saved.getValue())).containsExactly(
+                heading(1, "I. Technical"), heading(2, "A Staffing"), heading(3, "Crew"), paragraph("p1"));
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("IT-10-168 7,8 TC-DOC-633 다시묶기_같으면_새버전없음")
+    void 다시묶기_같으면_새버전없음() {
+        BidDocument document = reviewDocument(BidRequestState.REVIEW, DocumentStatus.DRAFT);
+        ProposalSection s = oneSection(SectionStatus.VERIFIED);
+        given(proposalService.getBlocks(s.getId())).willReturn(List.of(block(paragraph("p1"))));
+        Map<String, Object> reordered = new LinkedHashMap<>();
+        reordered.put("content", List.of(heading(1, "I. Technical"), heading(2, "A Staffing"), paragraph("p1")));
+        reordered.put("type", "doc");
+        given(documentVersionService.findLatestVersion(documentId)).willReturn(Optional.of(version(document, 3, reordered)));
+
+        Reassembly result = assembleService.reassemble(documentId, UUID.randomUUID());
+
+        assertThat(result).isEqualTo(new Reassembly(null, 3, false));
+        verify(documentVersionService, never()).saveVersion(any(), anyMap(), any(), any());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("IT-10-168 7,8 TC-DOC-634 다시묶기_관리자검토아님_거절")
+    void 다시묶기_관리자검토아님_거절() {
+        BidDocument document = reviewDocument(BidRequestState.CONFIRMED, DocumentStatus.DRAFT);
+        oneSection(SectionStatus.DRAFTED);
+        given(documentVersionService.findLatestVersion(documentId)).willReturn(Optional.of(version(document, 3, Map.of())));
+
+        Reassembly result = assembleService.reassemble(documentId, UUID.randomUUID());
+
+        assertThat(result).isEqualTo(new Reassembly(ReassembleBlocker.NOT_IN_REVIEW, 3, false));
+        verify(documentVersionService, never()).saveVersion(any(), anyMap(), any(), any());
+    }
+
+    @Test
+    @DisplayName("IT-10-168 7,8 TC-DOC-635 다시묶기_잠긴문서_거절")
+    void 다시묶기_잠긴문서_거절() {
+        BidDocument document = reviewDocument(BidRequestState.REVIEW, DocumentStatus.LOCKED);
+        oneSection(SectionStatus.DRAFTED);
+        given(documentVersionService.findLatestVersion(documentId)).willReturn(Optional.of(version(document, 3, Map.of())));
+
+        Reassembly result = assembleService.reassemble(documentId, UUID.randomUUID());
+
+        assertThat(result).isEqualTo(new Reassembly(ReassembleBlocker.DOCUMENT_LOCKED, 3, false));
+        verify(documentVersionService, never()).saveVersion(any(), anyMap(), any(), any());
+    }
+
+    @Test
+    @DisplayName("IT-10-168 7,8 TC-DOC-636 다시묶기_작성중절_거절")
+    void 다시묶기_작성중절_거절() {
+        BidDocument document = reviewDocument(BidRequestState.REVIEW, DocumentStatus.DRAFT);
+        ProposalSection done = TestHelper.withId(ProposalSection.builder().title("Done").status(SectionStatus.VERIFIED).build());
+        ProposalSection drafting = TestHelper.withId(ProposalSection.builder().title("Writing").status(SectionStatus.DRAFTING).build());
+        given(proposalService.getTree(documentId)).willReturn(List.of(
+                new ChapterWithSections(chapter("I", "Technical"), List.of(done, drafting))));
+        given(documentVersionService.findLatestVersion(documentId)).willReturn(Optional.of(version(document, 3, Map.of())));
+
+        Reassembly result = assembleService.reassemble(documentId, UUID.randomUUID());
+
+        assertThat(result).isEqualTo(new Reassembly(ReassembleBlocker.SECTION_DRAFTING, 3, false));
+        verify(documentVersionService, never()).saveVersion(any(), anyMap(), any(), any());
+    }
+
+    @Test
+    @DisplayName("IT-10-168 7,8 TC-DOC-637 다시묶기_장없음_거절")
+    void 다시묶기_장없음_거절() {
+        BidDocument document = reviewDocument(BidRequestState.REVIEW, DocumentStatus.DRAFT);
+        given(proposalService.getTree(documentId)).willReturn(List.of());
+        given(documentVersionService.findLatestVersion(documentId)).willReturn(Optional.of(version(document, 3, Map.of())));
+
+        Reassembly result = assembleService.reassemble(documentId, UUID.randomUUID());
+
+        assertThat(result).isEqualTo(new Reassembly(ReassembleBlocker.DOCUMENT_EMPTY, 3, false));
+        verify(documentVersionService, never()).saveVersion(any(), anyMap(), any(), any());
+    }
+
+    @Test
+    @DisplayName("IT-10-168 9 TC-DOC-638 다시묶기_버전없는문서_1버전저장")
+    void 다시묶기_버전없는문서_1버전저장() {
+        UUID admin = UUID.randomUUID();
+        BidDocument document = reviewDocument(BidRequestState.REVIEW, DocumentStatus.DRAFT);
+        ProposalSection s = oneSection(SectionStatus.DRAFTED);
+        given(proposalService.getBlocks(s.getId())).willReturn(List.of(block(paragraph("p1"))));
+        given(documentVersionService.findLatestVersion(documentId)).willReturn(Optional.empty());
+        given(documentVersionService.saveVersion(eq(documentId), anyMap(), any(), eq(admin)))
+                .willAnswer(inv -> version(document, 1, inv.getArgument(1)));
+
+        Reassembly result = assembleService.reassemble(documentId, admin);
+
+        assertThat(result).isEqualTo(new Reassembly(null, 1, true));
+        verifyNoInteractions(eventPublisher);
     }
 }

@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -125,6 +126,11 @@ public class DocumentVersionService {
     public BidDocumentVersion getLatestVersion(UUID documentId) {
         return versionRepository.findLatestVersion(documentId)
                 .orElseThrow(() -> new IllegalArgumentException("No versions found for document: " + documentId));
+    }
+
+    /** 마지막 버전. 버전이 하나도 없으면 비어 있다 */
+    public Optional<BidDocumentVersion> findLatestVersion(UUID documentId) {
+        return versionRepository.findLatestVersion(documentId);
     }
 
     /**

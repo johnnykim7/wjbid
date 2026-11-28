@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
-import { FilePenLine, Lock, LockOpen, RotateCw, ShieldCheck } from 'lucide-react'
+import { FilePenLine, Layers, Lock, LockOpen, RotateCw, ShieldCheck } from 'lucide-react'
 import {
   getProposalTree,
   getProposalSection,
   regenerateProposalSection,
+  reassembleProposalDocument,
   lockProposalSection,
   unlockProposalSection,
   getProposalSectionVerification,
@@ -98,6 +99,31 @@ interface VerificationView {
   message?: string
 }
 
+/** 다시 묶기 문구 (T3-4 확인 창 12, 알림 17~20) */
+const REASSEMBLE_TEXT = {
+  button: '다시 묶기',
+  title: '다시 묶기',
+  description: [
+    'AI 로 다시 쓰지 않고 지금 절 본문을 그대로 묶어 새 버전으로 저장합니다.',
+    '통합 편집기에서 직접 고친 내용은 새 버전에 들어가지 않고 이전 버전에 남습니다.',
+  ].join('\n'),
+  saved: (versionNo: number) => `다시 묶어 새 버전(v${versionNo})을 저장했습니다. 최종 파일 검사를 다시 실행해 주세요.`,
+  unchanged: '이미 절 본문과 같아 새 버전을 만들지 않았습니다.',
+  blocked: {
+    NOT_IN_REVIEW: '관리자 검토 상태의 입찰 건만 다시 묶을 수 있습니다.',
+    DOCUMENT_LOCKED: '잠긴 문서는 다시 묶을 수 없습니다.',
+    SECTION_DRAFTING: '작성 중인 절이 있어 다시 묶을 수 없습니다. 작성이 끝난 뒤 다시 실행해 주세요.',
+    DOCUMENT_EMPTY: '묶을 장과 절이 없습니다.',
+  } as Record<string, string>,
+  failed: '다시 묶기에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+}
+
+function reassembleErrorText(e: unknown): string {
+  const data = (e as { response?: { status?: number; data?: { error?: string; reason?: string } } })?.response
+  const reason = data?.status === 409 && data.data?.error === 'REASSEMBLE_NOT_ALLOWED' ? data.data.reason : undefined
+  return (reason && REASSEMBLE_TEXT.blocked[reason]) || REASSEMBLE_TEXT.failed
+}
+
 const STATUS_TONE: Record<SectionStatus, StateTone> = {
   PENDING: 'gray',
   DRAFTING: 'info',
@@ -163,6 +189,7 @@ export default function ProposalTreePage() {
   const [coverageFailed, setCoverageFailed] = useState(false)
   const [openSourceId, setOpenSourceId] = useState<string | null>(null)
   const [regenerateId, setRegenerateId] = useState<string | null>(null)
+  const [reassembling, setReassembling] = useState(false)
 
   const loadTree = useCallback(async () => {
     if (!documentId) return
@@ -257,6 +284,14 @@ export default function ProposalTreePage() {
     } finally {
       setActing(false)
     }
+  }
+
+  const handleReassemble = async () => {
+    if (!documentId) return
+    const { data } = await reassembleProposalDocument(documentId)
+    setReassembling(false)
+    if (data.changed) toast.success(REASSEMBLE_TEXT.saved(data.versionNo))
+    else toast.info(REASSEMBLE_TEXT.unchanged)
   }
 
   const handleRegenerate = async (sectionId: string) => {
@@ -357,10 +392,16 @@ export default function ProposalTreePage() {
         back={{ onClick: () => navigate(-1) }}
         title="제안서 Section 관리"
         actions={
-          <Button variant="outline" onClick={() => documentId && navigate(`/documents/${documentId}/edit`)}>
-            <FilePenLine />
-            통합 편집기
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => documentId && navigate(`/documents/${documentId}/edit`)}>
+              <FilePenLine />
+              통합 편집기
+            </Button>
+            <Button variant="outline" onClick={() => setReassembling(true)}>
+              <Layers />
+              {REASSEMBLE_TEXT.button}
+            </Button>
+          </>
         }
       />
 
@@ -618,6 +659,16 @@ export default function ProposalTreePage() {
           setRegenerateId(null)
           if (sectionId) handleRegenerate(sectionId)
         }}
+      />
+
+      <ConfirmDialog
+        open={reassembling}
+        onOpenChange={setReassembling}
+        title={REASSEMBLE_TEXT.title}
+        description={REASSEMBLE_TEXT.description}
+        confirmLabel={REASSEMBLE_TEXT.button}
+        onConfirm={handleReassemble}
+        errorText={reassembleErrorText}
       />
     </div>
   )

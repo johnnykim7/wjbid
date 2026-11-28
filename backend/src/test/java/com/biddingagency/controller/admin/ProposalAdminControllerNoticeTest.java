@@ -13,6 +13,7 @@ import com.biddingagency.domain.notice.NoticeNotReadyExceptionHandler;
 import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.ProposalAssembleService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -47,6 +48,7 @@ class ProposalAdminControllerNoticeTest {
     @Mock private ComplianceService complianceService;
     @Mock private BidDocumentService bidDocumentService;
     @Mock private DocumentCompositionService documentCompositionService;
+    @Mock private ProposalAssembleService proposalAssembleService;
 
     private ProposalAdminController controller;
     private BidDocument document;
@@ -55,7 +57,8 @@ class ProposalAdminControllerNoticeTest {
     @BeforeEach
     void setUp() {
         controller = new ProposalAdminController(proposalService, documentReadingService, aiWorkflowService,
-                verificationLogService, complianceService, bidDocumentService, documentCompositionService);
+                verificationLogService, complianceService, bidDocumentService, documentCompositionService,
+                proposalAssembleService);
         BidRequest bid = TestHelper.withId(BidRequest.builder().state(BidRequestState.REVIEW).stateHistory(new ArrayList<>()).build());
         document = TestHelper.withId(BidDocument.builder().bidRequest(bid).documentType(DocumentType.TECHNICAL_PROPOSAL).build());
         ProposalChapter chapter = TestHelper.withId(ProposalChapter.builder().documentId(document.getId()).build());

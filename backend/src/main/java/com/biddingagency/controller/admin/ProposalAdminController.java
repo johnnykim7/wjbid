@@ -11,6 +11,7 @@ import com.biddingagency.domain.proposal.entity.VerificationLog;
 import com.biddingagency.domain.proposal.entity.VerificationTargetType;
 import com.biddingagency.domain.document.service.BidDocumentService;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.ProposalAssembleService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
@@ -53,6 +54,7 @@ public class ProposalAdminController {
     private final ComplianceService complianceService;
     private final BidDocumentService bidDocumentService;
     private final DocumentCompositionService documentCompositionService;
+    private final ProposalAssembleService proposalAssembleService;
 
     /** 좌측 트리 — chapter → section. */
     @GetMapping("/chapters")
@@ -64,6 +66,22 @@ public class ProposalAdminController {
                         cw.sections().stream().map(ProposalTreeDto.SectionNode::of).toList()))
                 .toList();
         return ResponseEntity.ok(new ProposalTreeDto(documentId, chapters));
+    }
+
+    /** 다시 묶기 (CR-210 13차, BIZ-164). AI 없이 지금 절 본문을 묶어 마지막 버전과 다르면 새 버전으로 저장한다. */
+    @PostMapping("/reassemble")
+    @Operation(summary = "다시 묶기", description = "AI 없이 지금 절 본문을 묶어 마지막 버전과 다르면 새 버전으로 저장")
+    public ResponseEntity<Map<String, Object>> reassemble(
+            @PathVariable UUID documentId,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        ProposalAssembleService.Reassembly result =
+                proposalAssembleService.reassemble(documentId, userDetails.getMember().getId());
+        if (result.blocker() != null) {
+            return ResponseEntity.status(409).body(Map.of(
+                    "error", "REASSEMBLE_NOT_ALLOWED",
+                    "reason", result.blocker().name()));
+        }
+        return ResponseEntity.ok(Map.of("versionNo", result.versionNo(), "changed", result.changed()));
     }
 
     /** 우측 패널 — 선택한 section 본문(block) + 메타. */

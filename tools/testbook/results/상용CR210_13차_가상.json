@@ -1,0 +1,89 @@
+{
+  "run": "상용CR210_13차",
+  "results": {
+    "WJBID_10167": {
+      "testId": "WJBID_10167",
+      "result": "N/T",
+      "steps": [
+        "pass",
+        "pass",
+        "pass",
+        "",
+        "",
+        ""
+      ],
+      "comment": "가상 화면 판정 기대결과 3/6개",
+      "date": "2026-11-29",
+      "at": "2026-11-29 08:16:30",
+      "tester": "가상화면",
+      "evidence": {
+        "0": {
+          "q": "머리의 [통합 편집기] 옆에 [다시 묶기] 단추가 있는지",
+          "r": "머리 단추 통합 편집기, 다시 묶기",
+          "at": "2026-11-29 08:16:30"
+        },
+        "1": {
+          "q": "제목 \"다시 묶기\" 확인 창에 \"AI 로 다시 쓰지 않고 지금 절 본문을 그대로 묶어 새 버전으로 저장합니다.\", \"통합 편집기에서 직접 고친 내용은 새 버전에 들어가지 않고 이전 버전에 남습니다.\" 두 줄이 있는지",
+          "r": "창 제목 다시 묶기 / 다시 묶기AI 로 다시 쓰지 않고 지금 절 본문을 그대로 묶어 새 버전으로 저장합니다.통합 편집기에서 직접 고친 내용은 새 버전에 들어가지 않고 이전 버전에 남습니다.취소다시 묶기Close",
+          "at": "2026-11-29 08:16:30"
+        },
+        "2": {
+          "q": "POST /admin/bid-documents/bb86b0fc-f988-4b43-817c-6edd46ecd165/reassemble 요청을 서버로 보내지 않고 200 응답으로 흉내(관리자 다시 묶기는 막는 사유가 있으면 409 로 error REASSEMBLE_NOT_ALLOWED 와 reason(NOT_IN_REVIEW, DOCUMENT_LOCKED, SECTION_DRAFTING, DOCUMENT_EMPTY)을, 아니면 200 으로 versionNo 와 changed 를 준다(ProposalAdminController reassemble, ProposalAssembleService reassemble)). 확인 창이 닫히고 \"다시 묶어 새 버전(v7)을 저장했습니다. 최종 파일 검사를 다시 실행해 주세요.\" 알림이 뜨는지",
+          "r": "창 닫힘 / 알림 보임 / 가로챈 요청 1회",
+          "at": "2026-11-29 08:16:30"
+        }
+      }
+    },
+    "WJBID_10168": {
+      "testId": "WJBID_10168",
+      "result": "N/T",
+      "steps": [
+        "pass",
+        "pass",
+        "pass",
+        "pass",
+        "pass",
+        "pass",
+        "",
+        "",
+        ""
+      ],
+      "comment": "가상 화면 판정 기대결과 6/9개",
+      "date": "2026-11-29",
+      "at": "2026-11-29 08:16:30",
+      "tester": "가상화면",
+      "evidence": {
+        "0": {
+          "q": "POST /admin/bid-documents/bb86b0fc-f988-4b43-817c-6edd46ecd165/reassemble 요청을 서버로 보내지 않고 200 응답으로 흉내(관리자 다시 묶기는 막는 사유가 있으면 409 로 error REASSEMBLE_NOT_ALLOWED 와 reason(NOT_IN_REVIEW, DOCUMENT_LOCKED, SECTION_DRAFTING, DOCUMENT_EMPTY)을, 아니면 200 으로 versionNo 와 changed 를 준다(ProposalAdminController reassemble, ProposalAssembleService reassemble)). 확인 창이 닫히고 \"이미 절 본문과 같아 새 버전을 만들지 않았습니다.\" 알림이 뜨는지",
+          "r": "창 닫힘 / 알림 보임 / 가로챈 요청 1회",
+          "at": "2026-11-29 08:16:30"
+        },
+        "1": {
+          "q": "POST /admin/bid-documents/bb86b0fc-f988-4b43-817c-6edd46ecd165/reassemble 요청을 서버로 보내지 않고 409 응답으로 흉내(관리자 다시 묶기는 막는 사유가 있으면 409 로 error REASSEMBLE_NOT_ALLOWED 와 reason(NOT_IN_REVIEW, DOCUMENT_LOCKED, SECTION_DRAFTING, DOCUMENT_EMPTY)을, 아니면 200 으로 versionNo 와 changed 를 준다(ProposalAdminController reassemble, ProposalAssembleService reassemble)). 확인 창이 남고 창 안에 \"관리자 검토 상태의 입찰 건만 다시 묶을 수 있습니다.\" 가 보이는지",
+          "r": "창 열림 다시 묶기관리자 검토 상태의 입찰 건만 다시 묶을 수 있습니다.AI 로 다시 쓰지 않고 지금 절 본문을 그대로 묶어 새 버전으로 저장합니다.통합 편집기에서 직접 고친 내용은 새 버전에 들어가지 않고 이전 버전에 남습니다.취소다시 묶기Close / 가로챈 요청 1회",
+          "at": "2026-11-29 08:16:30"
+        },
+        "2": {
+          "q": "POST /admin/bid-documents/bb86b0fc-f988-4b43-817c-6edd46ecd165/reassemble 요청을 서버로 보내지 않고 409 응답으로 흉내(관리자 다시 묶기는 막는 사유가 있으면 409 로 error REASSEMBLE_NOT_ALLOWED 와 reason(NOT_IN_REVIEW, DOCUMENT_LOCKED, SECTION_DRAFTING, DOCUMENT_EMPTY)을, 아니면 200 으로 versionNo 와 changed 를 준다(ProposalAdminController reassemble, ProposalAssembleService reassemble)). 확인 창이 남고 창 안에 \"작성 중인 절이 있어 다시 묶을 수 없습니다. 작성이 끝난 뒤 다시 실행해 주세요.\" 가 보이는지",
+          "r": "창 열림 다시 묶기작성 중인 절이 있어 다시 묶을 수 없습니다. 작성이 끝난 뒤 다시 실행해 주세요.AI 로 다시 쓰지 않고 지금 절 본문을 그대로 묶어 새 버전으로 저장합니다.통합 편집기에서 직접 고친 내용은 새 버전에 들어가지 않고 이전 버전에 남습니다.취소다시 묶기Close / 가로챈 요청 1회",
+          "at": "2026-11-29 08:16:30"
+        },
+        "3": {
+          "q": "POST /admin/bid-documents/bb86b0fc-f988-4b43-817c-6edd46ecd165/reassemble 요청을 서버로 보내지 않고 409 응답으로 흉내(관리자 다시 묶기는 막는 사유가 있으면 409 로 error REASSEMBLE_NOT_ALLOWED 와 reason(NOT_IN_REVIEW, DOCUMENT_LOCKED, SECTION_DRAFTING, DOCUMENT_EMPTY)을, 아니면 200 으로 versionNo 와 changed 를 준다(ProposalAdminController reassemble, ProposalAssembleService reassemble)). 확인 창이 남고 창 안에 \"잠긴 문서는 다시 묶을 수 없습니다.\" 가 보이는지",
+          "r": "창 열림 다시 묶기잠긴 문서는 다시 묶을 수 없습니다.AI 로 다시 쓰지 않고 지금 절 본문을 그대로 묶어 새 버전으로 저장합니다.통합 편집기에서 직접 고친 내용은 새 버전에 들어가지 않고 이전 버전에 남습니다.취소다시 묶기Close / 가로챈 요청 1회",
+          "at": "2026-11-29 08:16:30"
+        },
+        "4": {
+          "q": "POST /admin/bid-documents/bb86b0fc-f988-4b43-817c-6edd46ecd165/reassemble 요청을 서버로 보내지 않고 409 응답으로 흉내(관리자 다시 묶기는 막는 사유가 있으면 409 로 error REASSEMBLE_NOT_ALLOWED 와 reason(NOT_IN_REVIEW, DOCUMENT_LOCKED, SECTION_DRAFTING, DOCUMENT_EMPTY)을, 아니면 200 으로 versionNo 와 changed 를 준다(ProposalAdminController reassemble, ProposalAssembleService reassemble)). 확인 창이 남고 창 안에 \"묶을 장과 절이 없습니다.\" 가 보이는지",
+          "r": "창 열림 다시 묶기묶을 장과 절이 없습니다.AI 로 다시 쓰지 않고 지금 절 본문을 그대로 묶어 새 버전으로 저장합니다.통합 편집기에서 직접 고친 내용은 새 버전에 들어가지 않고 이전 버전에 남습니다.취소다시 묶기Close / 가로챈 요청 1회",
+          "at": "2026-11-29 08:16:30"
+        },
+        "5": {
+          "q": "POST /admin/bid-documents/bb86b0fc-f988-4b43-817c-6edd46ecd165/reassemble 요청을 서버로 보내지 않고 500 응답으로 흉내(두 관리자가 같이 눌러 버전 번호가 겹치는 등 DB 오류는 500 으로 status, error Internal Server Error, 일반 안내 message 를 준다(DataAccessExceptionHandler)). 확인 창이 남고 창 안에 \"다시 묶기에 실패했습니다. 잠시 후 다시 시도해 주세요.\" 가 보이는지",
+          "r": "창 열림 다시 묶기다시 묶기에 실패했습니다. 잠시 후 다시 시도해 주세요.AI 로 다시 쓰지 않고 지금 절 본문을 그대로 묶어 새 버전으로 저장합니다.통합 편집기에서 직접 고친 내용은 새 버전에 들어가지 않고 이전 버전에 남습니다.취소다시 묶기Close / 가로챈 요청 1회",
+          "at": "2026-11-29 08:16:30"
+        }
+      }
+    }
+  }
+}

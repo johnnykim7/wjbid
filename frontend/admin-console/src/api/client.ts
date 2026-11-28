@@ -205,6 +205,10 @@ export const getProposalSection = (documentId: string, sectionId: string) =>
 export const regenerateProposalSection = (documentId: string, sectionId: string) =>
   api.post(`/admin/bid-documents/${documentId}/sections/${sectionId}/regenerate`)
 
+/** 다시 묶기 (CR-210 13차). AI 없이 지금 절 본문을 묶어 마지막 버전과 다르면 새 버전으로 저장한다 */
+export const reassembleProposalDocument = (documentId: string) =>
+  api.post<{ versionNo: number; changed: boolean }>(`/admin/bid-documents/${documentId}/reassemble`)
+
 export const lockProposalSection = (documentId: string, sectionId: string) =>
   api.post(`/admin/bid-documents/${documentId}/sections/${sectionId}/lock`)
 

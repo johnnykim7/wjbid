@@ -2368,3 +2368,109 @@ test('IT-10-157 분석이 끝난 공고문이 없으면 전체 리뷰 시작이 
   const cancel = screen.queryByRole('dialog') ? within(screen.queryByRole('dialog') as HTMLElement).queryByRole('button', { name: '취소' }) : null
   if (cancel) await click(cancel)
 })
+
+// 다시 묶기는 문서에 새 버전을 쓴다. 시험이 서버에 새 버전을 남기지 않게 다시 묶기 요청은 늘 서버로 보내지 않고 흉내 낸다
+const REASSEMBLE_WHY = '관리자 다시 묶기는 막는 사유가 있으면 409 로 error REASSEMBLE_NOT_ALLOWED 와 reason(NOT_IN_REVIEW, DOCUMENT_LOCKED, '
+  + 'SECTION_DRAFTING, DOCUMENT_EMPTY)을, 아니면 200 으로 versionNo 와 changed 를 준다(ProposalAdminController reassemble, '
+  + 'ProposalAssembleService reassemble)'
+const REASSEMBLE_LINES = [
+  'AI 로 다시 쓰지 않고 지금 절 본문을 그대로 묶어 새 버전으로 저장합니다.',
+  '통합 편집기에서 직접 고친 내용은 새 버전에 들어가지 않고 이전 버전에 남습니다.',
+]
+
+/** 장과 절이 있는 시험 고객 건의 기술 문서. 다시 묶기 요청은 흉내 내므로 입찰 건 상태는 가리지 않는다 */
+async function qaProposalDoc(): Promise<string | undefined> {
+  for (const b of await qaBids()) {
+    for (const d of await docsOf(b.id)) {
+      if (d.documentType === 'TECHNICAL_PROPOSAL' && (await sectionsOf(d.id)).length > 0) return d.id
+    }
+  }
+  return undefined
+}
+
+/** 머리의 [다시 묶기] 를 누르고 확인 창의 [다시 묶기] 를 누른다. 확인 창의 단추를 누르기 전 창을 돌려준다 */
+async function pressReassemble(): Promise<HTMLElement | null> {
+  const open = buttonNamed('다시 묶기')
+  if (!open) return null
+  await click(open)
+  const dialog = dialogNow()
+  const confirm = dialog ? within(dialog).queryByRole('button', { name: '다시 묶기' }) : null
+  if (confirm) await click(confirm)
+  return dialog
+}
+
+test('IT-10-167 제안서 Section 관리의 [다시 묶기] 는 확인 창을 거쳐 새 버전 번호를 알린다', async () => {
+  const ID = 'IT-10-167'
+  const doc = await qaProposalDoc()
+  if (!doc) {
+    for (const n of [1, 2, 3]) noMaterial(ID, n, '장과 절이 있는 시험 고객 건의 기술 문서가 없다')
+    return
+  }
+  const versionNo = 7
+  fake.fail('POST', new RegExp(`/admin/bid-documents/${doc}/reassemble(\\?|$)`), 200, { versionNo, changed: true }, REASSEMBLE_WHY)
+  await openScreen(`/documents/${doc}/sections`)
+  const editor = buttonNamed('통합 편집기')
+  const reassemble = buttonNamed('다시 묶기')
+  const row = editor?.parentElement ? Array.from(editor.parentElement.querySelectorAll('button')).map((b) => text(b)) : []
+  judge(ID, 1, !!reassemble && row.includes('통합 편집기') && row.includes('다시 묶기') ? 'pass' : 'fail',
+    '머리의 [통합 편집기] 옆에 [다시 묶기] 단추가 있는지', `머리 단추 ${row.join(', ') || '없음'}`)
+  if (!reassemble) {
+    for (const n of [2, 3]) judge(ID, n, 'fail', '[다시 묶기] 단추', screenText().slice(0, 300))
+    return
+  }
+  await click(reassemble)
+  const dialog = dialogNow()
+  const title = dialog ? text(within(dialog).queryByRole('heading')) : ''
+  const body = text(dialog)
+  judge(ID, 2, title === '다시 묶기' && REASSEMBLE_LINES.every((l) => body.includes(l)) ? 'pass' : 'fail',
+    `제목 "다시 묶기" 확인 창에 ${REASSEMBLE_LINES.map((l) => `"${l}"`).join(', ')} 두 줄이 있는지`,
+    `창 ${dialog ? `제목 ${title} / ${body.slice(0, 300)}` : '열리지 않음'}`)
+  const confirm = dialog ? within(dialog).queryByRole('button', { name: '다시 묶기' }) : null
+  if (confirm) await click(confirm)
+  const want = `다시 묶어 새 버전(v${versionNo})을 저장했습니다. 최종 파일 검사를 다시 실행해 주세요.`
+  judge(ID, 3, !dialogNow() && screenText().includes(want) && fake.hits() === 1 ? 'pass' : 'fail',
+    `${fake.said()}. 확인 창이 닫히고 "${want}" 알림이 뜨는지`,
+    `창 ${dialogNow() ? '열림' : '닫힘'} / 알림 ${screenText().includes(want) ? '보임' : '안 보임'} / 가로챈 요청 ${fake.hits()}회`)
+})
+
+test('IT-10-168 [다시 묶기] 가 같은 글이면 안내하고 막히거나 실패하면 확인 창 안에 사유를 보인다', async () => {
+  const ID = 'IT-10-168'
+  const doc = await qaProposalDoc()
+  if (!doc) {
+    for (const n of [1, 2, 3, 4, 5, 6]) noMaterial(ID, n, '장과 절이 있는 시험 고객 건의 기술 문서가 없다')
+    return
+  }
+  const url = new RegExp(`/admin/bid-documents/${doc}/reassemble(\\?|$)`)
+
+  fake.fail('POST', url, 200, { versionNo: 3, changed: false }, REASSEMBLE_WHY)
+  await openScreen(`/documents/${doc}/sections`)
+  const opened = await pressReassemble()
+  const same = '이미 절 본문과 같아 새 버전을 만들지 않았습니다.'
+  judge(ID, 1, !!opened && !dialogNow() && screenText().includes(same) && fake.hits() === 1 ? 'pass' : 'fail',
+    `${fake.said()}. 확인 창이 닫히고 "${same}" 알림이 뜨는지`,
+    `창 ${opened ? (dialogNow() ? '열림' : '닫힘') : '열리지 않음'} / 알림 ${screenText().includes(same) ? '보임' : '안 보임'} / 가로챈 요청 ${fake.hits()}회`)
+
+  const cases: { n: number; status: number; body: unknown; want: string }[] = [
+    { n: 2, status: 409, body: { error: 'REASSEMBLE_NOT_ALLOWED', reason: 'NOT_IN_REVIEW' }, want: '관리자 검토 상태의 입찰 건만 다시 묶을 수 있습니다.' },
+    { n: 3, status: 409, body: { error: 'REASSEMBLE_NOT_ALLOWED', reason: 'SECTION_DRAFTING' }, want: '작성 중인 절이 있어 다시 묶을 수 없습니다. 작성이 끝난 뒤 다시 실행해 주세요.' },
+    { n: 4, status: 409, body: { error: 'REASSEMBLE_NOT_ALLOWED', reason: 'DOCUMENT_LOCKED' }, want: '잠긴 문서는 다시 묶을 수 없습니다.' },
+    { n: 5, status: 409, body: { error: 'REASSEMBLE_NOT_ALLOWED', reason: 'DOCUMENT_EMPTY' }, want: '묶을 장과 절이 없습니다.' },
+    { n: 6, status: 500, body: { status: 500, error: 'Internal Server Error', message: '일시적인 서버 오류입니다. 잠시 후 다시 시도해 주세요.' },
+      want: '다시 묶기에 실패했습니다. 잠시 후 다시 시도해 주세요.' },
+  ]
+  for (const c of cases) {
+    fake.reset()
+    fake.fail('POST', url, c.status, c.body, c.status === 500
+      ? '두 관리자가 같이 눌러 버전 번호가 겹치는 등 DB 오류는 500 으로 status, error Internal Server Error, 일반 안내 message 를 준다(DataAccessExceptionHandler)'
+      : REASSEMBLE_WHY)
+    await openScreen(`/documents/${doc}/sections`)
+    const before = await pressReassemble()
+    const after = dialogNow()
+    const inside = text(after)
+    judge(ID, c.n, !!before && !!after && inside.includes(c.want) && fake.hits() === 1 ? 'pass' : 'fail',
+      `${fake.said()}. 확인 창이 남고 창 안에 "${c.want}" 가 보이는지`,
+      `창 ${after ? `열림 ${inside.slice(0, 300)}` : (before ? '닫힘' : '열리지 않음')} / 가로챈 요청 ${fake.hits()}회`)
+    const cancel = after ? within(after).queryByRole('button', { name: '취소' }) : null
+    if (cancel) await click(cancel)
+  }
+})

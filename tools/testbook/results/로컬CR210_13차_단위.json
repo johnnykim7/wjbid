@@ -1,0 +1,69 @@
+{
+ "run": "로컬CR210_13차",
+ "results": {
+  "WJBID_10167": {
+   "testId": "WJBID_10167",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 2/6개",
+   "date": "2026-11-29",
+   "at": "2026-11-29 08:16:24",
+   "tester": "단위시험",
+   "evidence": {
+    "3": {
+     "q": "ProposalAssembleServiceTest IT-10-167 4,5 TC-DOC-632 다시묶기_다르면_새버전저장_완료이벤트없음",
+     "r": "통과",
+     "at": "2026-11-29 08:16:24"
+    },
+    "4": {
+     "q": "ProposalAssembleServiceTest IT-10-167 4,5 TC-DOC-632 다시묶기_다르면_새버전저장_완료이벤트없음",
+     "r": "통과",
+     "at": "2026-11-29 08:16:24"
+    }
+   }
+  },
+  "WJBID_10168": {
+   "testId": "WJBID_10168",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 3/9개",
+   "date": "2026-11-29",
+   "at": "2026-11-29 08:16:24",
+   "tester": "단위시험",
+   "evidence": {
+    "6": {
+     "q": "ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-637 다시묶기_장없음_거절 / ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-635 다시묶기_잠긴문서_거절 / ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-636 다시묶기_작성중절_거절 / ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-633 다시묶기_같으면_새버전없음 / ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-634 다시묶기_관리자검토아님_거절",
+     "r": "통과 / 통과 / 통과 / 통과 / 통과",
+     "at": "2026-11-29 08:16:24"
+    },
+    "7": {
+     "q": "ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-637 다시묶기_장없음_거절 / ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-635 다시묶기_잠긴문서_거절 / ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-636 다시묶기_작성중절_거절 / ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-633 다시묶기_같으면_새버전없음 / ProposalAssembleServiceTest IT-10-168 7,8 TC-DOC-634 다시묶기_관리자검토아님_거절",
+     "r": "통과 / 통과 / 통과 / 통과 / 통과",
+     "at": "2026-11-29 08:16:24"
+    },
+    "8": {
+     "q": "ProposalAssembleServiceTest IT-10-168 9 TC-DOC-638 다시묶기_버전없는문서_1버전저장",
+     "r": "통과",
+     "at": "2026-11-29 08:16:24"
+    }
+   }
+  }
+ }
+}
