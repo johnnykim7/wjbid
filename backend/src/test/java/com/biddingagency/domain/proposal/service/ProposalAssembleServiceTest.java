@@ -5,6 +5,7 @@ import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
 import com.biddingagency.domain.document.entity.DocumentType;
+import com.biddingagency.domain.document.render.DocumentRenderModel;
 import com.biddingagency.domain.document.service.DocumentVersionService;
 import com.biddingagency.domain.event.DocumentGeneratedEvent;
 import com.biddingagency.domain.proposal.entity.BlockType;
@@ -21,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -174,5 +176,55 @@ class ProposalAssembleServiceTest {
                 Map.of("type", "evidencePages", "attrs", Map.of("reqId", "REQ-1", "clientDocumentId", tax.toString(),
                         "fileName", "tax.png", "pageFrom", 1, "pageTo", 1)),
                 paragraph("after"));
+    }
+
+    @Test
+    @DisplayName("IT-10-166 3 TC-DOC-630 묶기_블록안제목_절아래단계로_높낮이살림")
+    void 묶기_블록안제목_절아래단계로() {
+        ProposalSection s1 = section("F1.1", "Permits");
+        ProposalSection s2 = section("F1.2", "Holding Area");
+        ProposalSection s3 = section("F1.3", "Experience");
+        given(proposalService.getTree(documentId)).willReturn(List.of(
+                new ChapterWithSections(chapter("F1", "TECHNICAL"), List.of(s1, s2, s3))));
+        given(proposalService.getBlocks(s1.getId())).willReturn(List.of(
+                block(heading(2, "Permit Table")), block(heading(3, "Detail")), block(paragraph("p1"))));
+        given(proposalService.getBlocks(s2.getId())).willReturn(List.of(
+                block(heading(3, "Already Low")), block(paragraph("p2"))));
+        given(proposalService.getBlocks(s3.getId())).willReturn(List.of(
+                block(Map.of("type", "heading", "content", List.of(Map.of("type", "text", "text", "No Level")))),
+                block(heading(2, "Second")), block(heading(6, "Deepest"))));
+
+        Map<String, Object> doc = assembleService.buildDocument(documentId);
+        List<DocumentRenderModel.Block> blocks = DocumentRenderModel.parse(doc);
+
+        assertThat(content(doc)).containsExactly(
+                heading(1, "F1. TECHNICAL"),
+                heading(2, "F1.1 Permits"), heading(3, "Permit Table"), heading(4, "Detail"), paragraph("p1"),
+                heading(2, "F1.2 Holding Area"), heading(3, "Already Low"), paragraph("p2"),
+                heading(2, "F1.3 Experience"), heading(3, "No Level"), heading(4, "Second"), heading(6, "Deepest"));
+        assertThat(blocks.stream().filter(DocumentRenderModel::outlined)
+                .map(b -> DocumentRenderModel.text((DocumentRenderModel.Heading) b)).toList())
+                .containsExactly("F1. TECHNICAL", "F1.1 Permits", "F1.2 Holding Area", "F1.3 Experience");
+        assertThat(DocumentRenderModel.sectionsOf(blocks, 0))
+                .containsExactly("F1.1 Permits", "F1.2 Holding Area", "F1.3 Experience");
+    }
+
+    @Test
+    @DisplayName("IT-10-166 4 TC-DOC-631 묶기_블록저장내용그대로_다른속성살림")
+    void 묶기_블록저장내용그대로() {
+        ProposalSection s = section("A", "Staffing");
+        Map<String, Object> attrs = new LinkedHashMap<>(Map.of("level", 2, "textAlign", "center"));
+        Map<String, Object> stored = new LinkedHashMap<>(Map.of("type", "heading", "attrs", attrs,
+                "content", List.of(Map.of("type", "text", "text", "Crew"))));
+        given(proposalService.getTree(documentId)).willReturn(List.of(
+                new ChapterWithSections(chapter("I", "Technical"), List.of(s))));
+        given(proposalService.getBlocks(s.getId())).willReturn(List.of(block(stored)));
+
+        Map<String, Object> doc = assembleService.buildDocument(documentId);
+
+        assertThat(content(doc).get(2)).isEqualTo(Map.of("type", "heading",
+                "attrs", Map.of("level", 3, "textAlign", "center"),
+                "content", List.of(Map.of("type", "text", "text", "Crew"))));
+        assertThat(stored.get("attrs")).isEqualTo(Map.of("level", 2, "textAlign", "center"));
     }
 }

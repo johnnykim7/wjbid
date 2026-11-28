@@ -2,6 +2,7 @@ package com.biddingagency.domain.proposal.service;
 
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
+import com.biddingagency.domain.document.render.DocumentRenderModel;
 import com.biddingagency.domain.document.service.DocumentVersionService;
 import com.biddingagency.domain.event.DocumentGeneratedEvent;
 import com.biddingagency.domain.proposal.entity.ProposalBlock;
@@ -58,13 +59,44 @@ public class ProposalAssembleService {
             content.add(heading(1, joinLabel(chapter.getFactorLabel(), ". ", chapter.getFactorTitle())));
             for (ProposalSection section : tree.sections()) {
                 content.add(heading(2, joinLabel(section.getSubfactorLabel(), " ", section.getTitle())));
+                List<Map<String, Object>> body = new ArrayList<>();
                 for (ProposalBlock block : proposalService.getBlocks(section.getId())) {
-                    appendBlock(content, block.getContentJson());
-                    EvidenceAttachService.attachments(block).forEach(a -> content.add(evidencePages(a)));
+                    appendBlock(body, block.getContentJson());
+                    EvidenceAttachService.attachments(block).forEach(a -> body.add(evidencePages(a)));
                 }
+                content.addAll(belowSection(body));
             }
         }
         return Map.of("type", "doc", "content", content);
+    }
+
+    /**
+     * 절 본문의 제목을 절 제목 아래 단계에 둔다. 절 작성이 블록 안 제목을 장, 절 제목과 같은 단계로 써도
+     * 목차와 간지에는 장 제목과 절 제목만 오른다. 절 본문에서 가장 높은 제목을 3단계로 내리고 나머지 제목도
+     * 같은 만큼 내려 블록 안 제목끼리의 높낮이를 살린다. 블록에 저장된 내용은 바꾸지 않는다 (BIZ-153, CR-210 12차)
+     */
+    static List<Map<String, Object>> belowSection(List<Map<String, Object>> body) {
+        int top = body.stream().mapToInt(DocumentRenderModel::headingLevel).filter(level -> level > 0)
+                .min().orElse(DocumentRenderModel.BLOCK_HEADING_LEVEL);
+        int shift = DocumentRenderModel.BLOCK_HEADING_LEVEL - top;
+        if (shift <= 0) return body;
+        List<Map<String, Object>> out = new ArrayList<>(body.size());
+        for (Map<String, Object> node : body) {
+            int level = DocumentRenderModel.headingLevel(node);
+            out.add(level == 0 ? node : withLevel(node, Math.min(level + shift, DocumentRenderModel.LOWEST_HEADING_LEVEL)));
+        }
+        return out;
+    }
+
+    private static Map<String, Object> withLevel(Map<String, Object> heading, int level) {
+        Map<String, Object> attrs = new LinkedHashMap<>();
+        if (heading.get("attrs") instanceof Map<?, ?> old) {
+            old.forEach((k, v) -> attrs.put(String.valueOf(k), v));
+        }
+        attrs.put("level", level);
+        Map<String, Object> out = new LinkedHashMap<>(heading);
+        out.put("attrs", attrs);
+        return out;
     }
 
     /** 블록은 TipTap 노드 하나지만 AI 가 doc 로 싸서 보내도 doc 안에 doc 가 생기지 않게 안의 내용만 붙인다. */

@@ -12,8 +12,17 @@ import java.util.UUID;
 public final class DocumentRenderModel {
 
     public static final String EVIDENCE_PAGES = "evidencePages";
+    /** 블록 안 제목이 놓이는 가장 높은 단계. 1 은 장 제목, 2 는 절 제목이라 목차와 간지에 오른다 */
+    public static final int BLOCK_HEADING_LEVEL = 3;
+    /** 편집기(TipTap 기본)가 받는 가장 낮은 제목 단계 */
+    public static final int LOWEST_HEADING_LEVEL = 6;
 
     private DocumentRenderModel() {
+    }
+
+    /** 노드가 제목이면 그릴 때 쓰는 단계, 아니면 0. 단계가 없거나 1 보다 작으면 장 제목으로 읽는다 */
+    public static int headingLevel(Map<?, ?> node) {
+        return "heading".equals(node.get("type")) ? Math.max(1, intAttr(node, "level", 1)) : 0;
     }
 
     public enum Align { LEFT, CENTER, RIGHT, JUSTIFY }
@@ -88,7 +97,7 @@ public final class DocumentRenderModel {
             return;
         }
         switch (type.toString()) {
-            case "heading" -> out.add(new Heading(Math.max(1, intAttr(node, "level", 1)), runs(node)));
+            case "heading" -> out.add(new Heading(headingLevel(node), runs(node)));
             case "paragraph" -> out.add(new Para(runs(node), align(node)));
             case "codeBlock" -> out.add(new Para(runs(node), Align.LEFT));
             case "bulletList" -> out.add(list(node, false));
@@ -263,7 +272,7 @@ public final class DocumentRenderModel {
 
     /** 목차 쪽에 적는 제목은 맨 위의 장 제목(1)과 절 제목(2)이다. 블록 안 제목은 적지 않는다 (CR-210 11차) */
     public static boolean outlined(Block block) {
-        return block instanceof Heading h && h.level() <= 2;
+        return block instanceof Heading h && h.level() < BLOCK_HEADING_LEVEL;
     }
 
     /** 제목 한 줄의 글. 제목 안 줄 바꿈은 띄어쓰기로 둔다 */
