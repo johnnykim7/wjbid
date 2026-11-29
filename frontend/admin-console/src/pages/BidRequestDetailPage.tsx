@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { FileText, Paperclip, PencilLine, RotateCw } from 'lucide-react'
 import {
   Alert,
@@ -23,6 +23,10 @@ import {
   RadioGroup,
   RadioGroupItem,
   Spinner,
+  StatusFlow,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   Textarea,
   toast,
 } from '@therecommerce-develop/ds-ui'
@@ -43,6 +47,26 @@ import WinStrategyPanel from '../components/WinStrategyPanel'
 import ProposalPlanningPanel from '../components/ProposalPlanningPanel'
 import SubmissionCheckPanel from '../components/SubmissionCheckPanel'
 import ProposalReviewPanel from '../components/ProposalReviewPanel'
+import { PROPOSAL_REVIEW_ANCHOR } from '../components/proposalReview'
+import {
+  NOT_STARTED_TEXT,
+  STEP_KEYS,
+  STEP_TITLE,
+  TAB_KEYS,
+  initialTab,
+  stepViews,
+  tabTitle,
+  type AreaReport,
+  type AreaReports,
+  type StepKey,
+  type TabKey,
+} from '../components/bidSteps'
+
+// 분석 단계에 들어가기 전에는 상세 화면이 그리지 않는 영역 (CR-170)
+const AFTER_ANALYSIS_START: readonly StepKey[] = ['analysis', 'strategy', 'planning']
+
+// 한 장 보기에서 전체 리뷰로 내려갈 때 고정한 머리 아래로 띄우는 간격. 본문 영역 사이 간격(gap-4)과 같다
+const SECTION_GAP_PX = 16
 
 const NEXT_STATES: Record<string, string[]> = {
   CREATED: ['DOCS_PENDING', 'CLOSED'],
@@ -136,6 +160,54 @@ export default function BidRequestDetailPage() {
   const [strategyApproved, setStrategyApproved] = useState<boolean | null>(null)
   const [strategyReloadKey, setStrategyReloadKey] = useState(0)
   const [submissionReloadKey, setSubmissionReloadKey] = useState(0)
+
+  // CR-211 단계 표시와 탭. 단계 판정은 영역들이 알린 결과로 하고 서버를 더 부르지 않는다
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab')
+  const [reports, setReports] = useState<AreaReports>({})
+  const onReport = useMemo(
+    () =>
+      Object.fromEntries(
+        STEP_KEYS.map((key) => [key, (report: AreaReport) => setReports((prev) => ({ ...prev, [key]: report }))]),
+      ) as Record<StepKey, (report: AreaReport) => void>,
+    [],
+  )
+  const tab = initialTab(tabParam, reports)
+  const fixedTop = useRef<HTMLDivElement>(null)
+
+  useEffect(() => { setReports({}) }, [id])
+
+  // 주소에 tab 이 없거나 모르는 값이면 정한 탭을 남기되 방문 기록은 늘리지 않는다 (T3-4 시나리오 3-1)
+  useEffect(() => {
+    if (tab === undefined || tab === tabParam) return
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', tab)
+      return next
+    }, { replace: true })
+  }, [tab, tabParam, setSearchParams])
+
+  const selectTab = (next: TabKey) => {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev)
+      params.set('tab', next)
+      return params
+    }, { replace: true })
+    fixedTop.current?.closest('main')?.scrollTo({ top: 0 })
+  }
+
+  const goReview = () => {
+    if (tab !== 'all') {
+      selectTab('review')
+      return
+    }
+    const target = document.getElementById(PROPOSAL_REVIEW_ANCHOR)
+    const top = fixedTop.current
+    const main = top?.closest('main')
+    if (!target || !top || !main) return
+    const offset = target.getBoundingClientRect().top - top.getBoundingClientRect().bottom - SECTION_GAP_PX
+    main.scrollBy({ top: offset, behavior: 'smooth' })
+  }
 
   const loadData = async () => {
     if (!id) return
@@ -245,20 +317,54 @@ export default function BidRequestDetailPage() {
 
   const nextStates = NEXT_STATES[bidRequest.state] ?? []
 
-  return (
-    <div className="space-y-4">
-      <PageHeader
-        variant="detail"
-        back={{ onClick: () => navigate('/bid-requests') }}
-        title={bidRequest.opportunityTitle ?? '-'}
-        badge={<StateBadge state={bidRequest.state} />}
-        actions={nextStates.length > 0 && (
-          <Button variant="primary" onClick={() => openTransition(nextStates[0])}>
-            상태 전환
-          </Button>
-        )}
-      />
+  const steps = stepViews(reports)
+  // 다른 탭의 영역도 내리지 않고 숨기기만 해 10초 다시 부르기와 전환 막기가 그대로 돈다 (T3-4 시나리오 3-4)
+  const shownIn = (key: TabKey) => tab === key || tab === 'all'
+  const areaHidden = (key: StepKey) => !shownIn(key) || reports[key]?.shown === false
+  const notStarted = (key: StepKey) =>
+    (AFTER_ANALYSIS_START.includes(key) && !analysisStarted) || reports[key]?.shown === false
+  const stepTab = STEP_KEYS.find((key) => key === tab)
 
+  return (
+    <div className="flex flex-col gap-4">
+      <div ref={fixedTop} className="sticky top-0 z-20 -mx-6 -mt-3 space-y-3 bg-muted px-6 pt-3">
+        <PageHeader
+          variant="detail"
+          back={{ onClick: () => navigate('/bid-requests') }}
+          title={bidRequest.opportunityTitle ?? '-'}
+          badge={<StateBadge state={bidRequest.state} />}
+          actions={nextStates.length > 0 && (
+            <Button variant="primary" onClick={() => openTransition(nextStates[0])}>
+              상태 전환
+            </Button>
+          )}
+        />
+        <div className="overflow-x-auto rounded-md border border-border bg-background px-4 py-3">
+          <StatusFlow
+            items={steps.map((step, i) => ({
+              label: `${i + 1} ${STEP_TITLE[step.key]}`,
+              status: step.status,
+              timestamp: step.text || undefined,
+            }))}
+          />
+        </div>
+        <Tabs value={tab ?? ''} onValueChange={(value) => selectTab(value as TabKey)}>
+          <div className="overflow-x-auto">
+            <TabsList variant="line">
+              {TAB_KEYS.map((key) => (
+                <TabsTrigger key={key} value={key}>{tabTitle(key)}</TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+        </Tabs>
+      </div>
+
+      {tab === undefined && <Loading className="h-48" />}
+      {stepTab && notStarted(stepTab) && (
+        <p className="py-8 text-center text-sm text-muted-foreground">{NOT_STARTED_TEXT}</p>
+      )}
+
+      <div hidden={!shownIn('info')} className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
@@ -366,53 +472,76 @@ export default function BidRequestDetailPage() {
           )}
         </CardContent>
       </Card>
+      </div>
 
-      <DocumentReadingPanel
-        bidRequestId={bidRequest.id}
-        bidState={bidRequest.state}
-        reloadKey={readingReloadKey}
-        onInProgressChange={setReadingInProgress}
-        onStartedChange={setAnalysisStarted}
-      />
-
-      {analysisStarted && (
-        <BidAnalysisPanel
+      <div hidden={areaHidden('reading')}>
+        <DocumentReadingPanel
           bidRequestId={bidRequest.id}
           bidState={bidRequest.state}
-          noticeId={bidRequest.noticeId}
-          reloadKey={analysisReloadKey}
-          onDecisionChange={setDecisionAllowsGeneration}
-          onAnalysisChanged={() => setStrategyReloadKey((k) => k + 1)}
+          reloadKey={readingReloadKey}
+          onInProgressChange={setReadingInProgress}
+          onStartedChange={setAnalysisStarted}
+          onReport={onReport.reading}
         />
+      </div>
+
+      {analysisStarted && (
+        <div hidden={areaHidden('analysis')}>
+          <BidAnalysisPanel
+            bidRequestId={bidRequest.id}
+            bidState={bidRequest.state}
+            noticeId={bidRequest.noticeId}
+            reloadKey={analysisReloadKey}
+            onDecisionChange={setDecisionAllowsGeneration}
+            onAnalysisChanged={() => setStrategyReloadKey((k) => k + 1)}
+            onReport={onReport.analysis}
+          />
+        </div>
       )}
 
       {analysisStarted && (
-        <WinStrategyPanel
-          bidRequestId={bidRequest.id}
-          bidState={bidRequest.state}
-          noticeId={bidRequest.noticeId}
-          reloadKey={strategyReloadKey}
-          onApprovalChange={setStrategyApproved}
-        />
+        <div hidden={areaHidden('strategy')}>
+          <WinStrategyPanel
+            bidRequestId={bidRequest.id}
+            bidState={bidRequest.state}
+            noticeId={bidRequest.noticeId}
+            reloadKey={strategyReloadKey}
+            onApprovalChange={setStrategyApproved}
+            onReport={onReport.strategy}
+          />
+        </div>
       )}
 
       {analysisStarted && (
-        <ProposalPlanningPanel
-          bidRequestId={bidRequest.id}
-          bidState={bidRequest.state}
-          noticeId={bidRequest.noticeId}
-        />
+        <div hidden={areaHidden('planning')}>
+          <ProposalPlanningPanel
+            bidRequestId={bidRequest.id}
+            bidState={bidRequest.state}
+            noticeId={bidRequest.noticeId}
+            onReport={onReport.planning}
+          />
+        </div>
       )}
 
-      <ProposalReviewPanel
-        bidRequestId={bidRequest.id}
-        bidState={bidRequest.state}
-        onChanged={() => setSubmissionReloadKey((k) => k + 1)}
-      />
+      <div hidden={areaHidden('review')}>
+        <ProposalReviewPanel
+          bidRequestId={bidRequest.id}
+          bidState={bidRequest.state}
+          onChanged={() => setSubmissionReloadKey((k) => k + 1)}
+          onReport={onReport.review}
+        />
+      </div>
 
-      <SubmissionCheckPanel bidRequestId={bidRequest.id} reloadKey={submissionReloadKey} />
+      <div hidden={areaHidden('submission')}>
+        <SubmissionCheckPanel
+          bidRequestId={bidRequest.id}
+          reloadKey={submissionReloadKey}
+          onReport={onReport.submission}
+          onGoReview={goReview}
+        />
+      </div>
 
-      <Card>
+      <Card hidden={!shownIn('info')}>
         <CardHeader>
           <CardTitle>기타 정보</CardTitle>
         </CardHeader>

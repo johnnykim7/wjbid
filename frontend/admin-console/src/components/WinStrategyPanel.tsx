@@ -42,6 +42,7 @@ import {
 } from './winStrategy'
 import type { MethodChoice, WinStrategy, WinStrategyOverview, WinStrategyStatus } from './winStrategy'
 import { Loading } from './LoadState'
+import { strategyResult, useAreaReport, type AreaReport } from './bidSteps'
 import { ToneBadge } from './StateBadge'
 import type { StateTone } from '../utils/bidState'
 
@@ -116,13 +117,15 @@ function Summary({ strategy }: { strategy: WinStrategy }) {
  * 작성 중이면 10초마다 다시 부르고, 지금 회차가 승인됐는지 상태 패널에 알린다.
  * 불러오지 못하면 알 수 없음(null)으로 알려 전환을 막지 않는다. 서버가 409 로 막는다.
  */
-export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, reloadKey, onApprovalChange }: {
+export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, reloadKey, onApprovalChange, onReport }: {
   bidRequestId: string
   bidState: string
   /** REQ ID 옆에 요구 문장을 붙일 공고. 없으면 REQ ID 만 보인다 */
   noticeId?: string
   reloadKey?: number
   onApprovalChange?: (approved: boolean | null) => void
+  /** 전략과 승인을 상세 화면의 단계 표시에 알린다 (CR-211) */
+  onReport?: (report: AreaReport) => void
 }) {
   const [overview, setOverview] = useState<WinStrategyOverview | null>(null)
   const [loading, setLoading] = useState(true)
@@ -183,6 +186,11 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
   const running = strategy?.status === 'RUNNING'
   const analyzing = bidState === 'ANALYZING'
   const approved = strategy?.approvedAt != null
+
+  useAreaReport(
+    onReport,
+    loading ? undefined : failed ? { shown: true, result: null } : overview ? { shown: true, result: strategyResult(overview) } : undefined,
+  )
 
   useEffect(() => {
     if (!running) return

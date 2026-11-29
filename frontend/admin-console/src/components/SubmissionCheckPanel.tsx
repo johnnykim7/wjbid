@@ -48,6 +48,8 @@ import { ToneBadge } from './StateBadge'
 import { Loading } from './LoadState'
 import { formatDateTime } from './bidAnalysis'
 import { PROPOSAL_REVIEW_ANCHOR } from './proposalReview'
+import ListPagination from './ListPagination'
+import { submissionResult, useAreaReport, type AreaReport } from './bidSteps'
 import {
   LINE_DISPOSITIONS,
   LINE_STATUS,
@@ -56,8 +58,10 @@ import {
   blockerLabel,
   finalFileLabel,
   finalHitPlace,
+  foldLines,
   formatNumber,
   lineReason,
+  pageOf,
   type ConditionRow,
   type FinalCheck,
   type FinalCheckFile,
@@ -103,6 +107,8 @@ function LineDialog({
   const sourceRequired = disposition === 'NOT_ANSWERED'
   const reasonMissing = reasonRequired && !reason.trim()
   const sourceMissing = sourceRequired && !sourceRef.trim()
+  // 표에서는 두 줄까지만 보여 전문은 여기서 읽는다 (CR-211)
+  const answered = line.evidenceQuote ?? lineReason(line.reason)
 
   const run = async (action: () => Promise<{ data: SubmissionCheck }>, fallback: string) => {
     setSaving(true)
@@ -132,6 +138,12 @@ function LineDialog({
             <p className="whitespace-pre-wrap">{line.text ?? '-'}</p>
             {line.translation && <p className="whitespace-pre-wrap text-muted-foreground">{line.translation}</p>}
           </div>
+          {answered && (
+            <div className="space-y-1 text-sm">
+              <p className="text-xs text-muted-foreground">답한 문장이나 사유</p>
+              <p className="whitespace-pre-wrap">{answered}</p>
+            </div>
+          )}
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted-foreground">지금 상태</span>
             <ToneBadge tone={LINE_STATUS[line.status].tone}>{LINE_STATUS[line.status].label}</ToneBadge>
@@ -343,8 +355,42 @@ function FinalCheckSection({
   )
 }
 
-function ReviewNoticeLine({ review }: { review: SubmissionCheck['review'] }) {
-  const goReview = () => document.getElementById(PROPOSAL_REVIEW_ANCHOR)?.scrollIntoView({ behavior: 'smooth' })
+const CLAMP_NOTE = '원문과 답한 문장은 두 줄까지 보이고 전문은 [처리] 에서 봅니다'
+
+function LineFoldNotice({
+  shown,
+  handled,
+  folding,
+  onToggle,
+}: {
+  shown: number
+  handled: number
+  folding: boolean
+  onToggle?: () => void
+}) {
+  const head =
+    folding && shown === 0
+      ? '조치가 필요한 줄이 없습니다'
+      : folding && handled > 0
+        ? `조치가 필요한 줄 ${shown}줄을 보이고 있습니다`
+        : `${shown}줄을 보이고 있습니다`
+  const fold = folding && handled > 0 ? ` 처리한 줄 ${handled}줄은 접어 두었습니다.` : ''
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <span>{`${head}.${fold} ${CLAMP_NOTE}`}</span>
+      {onToggle && (
+        <Button size="sm" variant="outline" onClick={onToggle}>
+          {folding ? `처리한 줄 ${handled}줄도 보기` : '조치가 필요한 줄만 보기'}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+// 상세 화면이 탭으로 나뉘어 있으면 전체 리뷰 탭으로 바꾸는 일은 상세 화면이 한다 (CR-211)
+function ReviewNoticeLine({ review, onGoReview }: { review: SubmissionCheck['review']; onGoReview?: () => void }) {
+  const goReview =
+    onGoReview ?? (() => document.getElementById(PROPOSAL_REVIEW_ANCHOR)?.scrollIntoView({ behavior: 'smooth' }))
   return (
     <section className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
       <Button mode="link" underlined="solid" className="font-medium" onClick={goReview}>
@@ -411,10 +457,25 @@ function PriceDialog({ table, onClose }: { table: PriceTable; onClose: () => voi
   )
 }
 
-export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { bidRequestId: string; reloadKey?: number }) {
+export default function SubmissionCheckPanel({
+  bidRequestId,
+  reloadKey = 0,
+  onReport,
+  onGoReview,
+}: {
+  bidRequestId: string
+  reloadKey?: number
+  /** 제출 가능 여부를 상세 화면의 단계 표시에 알린다 (CR-211) */
+  onReport?: (report: AreaReport) => void
+  /** 리뷰 알림의 "전체 리뷰" 를 누를 때. 없으면 전체 리뷰 영역으로 내려간다 (CR-211) */
+  onGoReview?: () => void
+}) {
   const [check, setCheck] = useState<SubmissionCheck | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [filter, setFilter] = useState<LineStatus | typeof ALL>(ALL)
+  // CR-211 탭 안 줄이기: 처리한 줄은 처음에 접고 20줄씩 쪽을 나눈다
+  const [showHandled, setShowHandled] = useState(false)
+  const [page, setPage] = useState(0)
   const [line, setLine] = useState<LineRow | null>(null)
   const [condition, setCondition] = useState<ConditionRow | null>(null)
   const [priceTable, setPriceTable] = useState<PriceTable | null>(null)
@@ -434,9 +495,25 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
     return (Object.keys(LINE_STATUS) as LineStatus[]).filter((s) => present.has(s))
   }, [check])
 
-  const lines = useMemo(
-    () => (check?.lines ?? []).filter((l) => filter === ALL || l.status === filter),
-    [check, filter],
+  const folded = useMemo(
+    () => foldLines(check?.lines ?? [], filter === ALL ? null : filter, showHandled),
+    [check, filter, showHandled],
+  )
+  const paged = pageOf(folded.rows, page)
+
+  const changeFilter = (next: LineStatus | typeof ALL) => {
+    setFilter(next)
+    setPage(0)
+  }
+
+  const toggleHandled = () => {
+    setShowHandled((v) => !v)
+    setPage(0)
+  }
+
+  useAreaReport(
+    onReport,
+    loadError ? { shown: true, result: null } : check ? { shown: true, result: submissionResult(check) } : undefined,
   )
 
   const applySaved = (saved: SubmissionCheck) => {
@@ -526,7 +603,7 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
           )}
         </section>
 
-        <ReviewNoticeLine review={check.review} />
+        <ReviewNoticeLine review={check.review} onGoReview={onGoReview} />
 
         <FinalCheckSection finalCheck={check.finalCheck} running={finalRunning} onRun={runFinal} />
 
@@ -551,7 +628,7 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-sm font-medium">요구 줄 {check.lines.length}</h3>
             <div className="w-44">
-              <Select value={filter} onValueChange={(v) => setFilter(v as LineStatus | typeof ALL)}>
+              <Select value={filter} onValueChange={(v) => changeFilter(v as LineStatus | typeof ALL)}>
                 <SelectTrigger aria-label="상태 거르기">
                   <SelectValue />
                 </SelectTrigger>
@@ -566,6 +643,12 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
               </Select>
             </div>
           </div>
+          <LineFoldNotice
+            shown={folded.rows.length}
+            handled={folded.handled}
+            folding={filter === ALL && !showHandled}
+            onToggle={filter === ALL && folded.handled > 0 ? toggleHandled : undefined}
+          />
           <Table>
             <TableHeader>
               <TableRow>
@@ -578,12 +661,14 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
               </TableRow>
             </TableHeader>
             <TableBody>
-              {lines.map((row) => (
+              {paged.rows.map((row) => (
                 <TableRow key={row.reqId}>
                   <TableCell className="whitespace-nowrap">{row.reqId}</TableCell>
                   <TableCell className="max-w-md whitespace-normal">
-                    <p>{row.text ?? '-'}</p>
-                    {row.translation && <p className="text-xs text-muted-foreground">{row.translation}</p>}
+                    <div className="line-clamp-2">
+                      <p>{row.text ?? '-'}</p>
+                      {row.translation && <p className="text-xs text-muted-foreground">{row.translation}</p>}
+                    </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {(row.fulfillmentParty && PARTY_LABEL[row.fulfillmentParty]) ?? '-'}
@@ -592,7 +677,7 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
                     <ToneBadge tone={LINE_STATUS[row.status].tone}>{LINE_STATUS[row.status].label}</ToneBadge>
                   </TableCell>
                   <TableCell className="max-w-md whitespace-normal text-xs">
-                    {row.evidenceQuote ?? lineReason(row.reason) ?? row.note?.reason ?? '-'}
+                    <p className="line-clamp-2">{row.evidenceQuote ?? lineReason(row.reason) ?? row.note?.reason ?? '-'}</p>
                   </TableCell>
                   <TableCell>
                     <Button variant="outline" size="sm" onClick={() => setLine(row)}>
@@ -603,6 +688,7 @@ export default function SubmissionCheckPanel({ bidRequestId, reloadKey = 0 }: { 
               ))}
             </TableBody>
           </Table>
+          <ListPagination page={paged.page} totalPages={paged.totalPages} onChange={setPage} />
         </section>
 
         <section className="space-y-2">

@@ -147,3 +147,14 @@ export function rewriteTargets(findings: ReviewFinding[]): RewriteTarget[] {
 export function selectable(finding: ReviewFinding): boolean {
   return finding.status === 'OPEN' && !finding.stale
 }
+
+/** 처리한 지적 (CR-211). 처음에 접어 둔다 */
+export const HANDLED_FINDING_STATUSES: readonly FindingStatus[] = ['APPLIED', 'DECLINED']
+
+/** 지적 목록에 보일 지적 (CR-211, T3-3 탭 안 줄이기 3). 순서는 그대로 두고, 펼치지 않으면 처리한 지적을 뺀다 */
+export function foldFindings(findings: ReviewFinding[], showHandled: boolean) {
+  const applied = findings.filter((f) => f.status === 'APPLIED').length
+  const declined = findings.filter((f) => f.status === 'DECLINED').length
+  const rows = showHandled ? findings : findings.filter((f) => !HANDLED_FINDING_STATUSES.includes(f.status))
+  return { rows, applied, declined }
+}

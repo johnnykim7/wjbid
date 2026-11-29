@@ -31,12 +31,14 @@ import { ToneBadge } from './StateBadge'
 import { Loading } from './LoadState'
 import { formatDateTime } from './bidAnalysis'
 import { METHOD_LABEL, type EvaluationMethod } from './winStrategy'
+import { reviewResult, useAreaReport, type AreaReport } from './bidSteps'
 import {
   FINDING_STATUS,
   FINDING_TYPE,
   PROPOSAL_REVIEW_ANCHOR,
   REVIEW_STATUS,
   applyRejectionLabel,
+  foldFindings,
   rewriteTargets,
   selectable,
   startBlockerLabel,
@@ -295,17 +297,51 @@ function FindingRow({
   )
 }
 
+function FindingFoldNotice({
+  shown,
+  total,
+  applied,
+  declined,
+  showHandled,
+  onToggle,
+}: {
+  shown: number
+  total: number
+  applied: number
+  declined: number
+  showHandled: boolean
+  onToggle: () => void
+}) {
+  const handled = applied + declined
+  const text = showHandled
+    ? `지적 ${total}건을 모두 보이고 있습니다`
+    : `${shown === 0 ? '처리 전 지적이 없습니다' : `처리 전 지적 ${shown}건을 보이고 있습니다`}. 처리한 지적 ${handled}건(반영 ${applied}, 받지 않음 ${declined})은 접어 두었습니다`
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <span>{text}</span>
+      <Button size="sm" variant="outline" onClick={onToggle}>
+        {showHandled ? '처리 전 지적만 보기' : `처리한 지적 ${handled}건도 보기`}
+      </Button>
+    </div>
+  )
+}
+
 export default function ProposalReviewPanel({
   bidRequestId,
   bidState,
   onChanged,
+  onReport,
 }: {
   bidRequestId: string
   bidState: string
   onChanged: () => void
+  /** 리뷰 결과와 영역이 보이는지를 상세 화면의 단계 표시에 알린다 (CR-211) */
+  onReport?: (report: AreaReport) => void
 }) {
   const [overview, setOverview] = useState<ReviewOverview | null>(null)
   const [loadError, setLoadError] = useState(false)
+  // CR-211 탭 안 줄이기: 처리한 지적은 처음에 접는다
+  const [showHandled, setShowHandled] = useState(false)
   const [starting, setStarting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [applying, setApplying] = useState(false)
@@ -348,6 +384,16 @@ export default function ProposalReviewPanel({
   const selectedFindings = useMemo(
     () => (overview?.findings ?? []).filter((f) => selected.has(f.findingId)),
     [overview, selected],
+  )
+
+  // 영역이 보이는지는 아래 return null 조건과 같은 판단이다
+  useAreaReport(
+    onReport,
+    loadError
+      ? { shown: bidState === REVIEW_STATE, result: null }
+      : overview
+        ? { shown: bidState === REVIEW_STATE || overview.review !== null, result: reviewResult(overview) }
+        : undefined,
   )
 
   if (bidState !== REVIEW_STATE && !overview?.review) return null
@@ -401,6 +447,8 @@ export default function ProposalReviewPanel({
     }
     if (!overview) return <Loading className="h-24" />
     const { review, summary, findings } = overview
+    const folded = foldFindings(findings, showHandled)
+    const handled = folded.applied + folded.declined
     const blocker = overview.startable ? null : startBlockerLabel(overview.notStartableReason)
     const method = review?.evaluationMethod
     return (
@@ -454,8 +502,18 @@ export default function ProposalReviewPanel({
               <p className="text-sm text-muted-foreground">리뷰 지적이 없습니다</p>
             ) : (
               <>
-                <ul className="divide-y divide-border rounded border border-border">
-                  {findings.map((f) => (
+                {handled > 0 && (
+                  <FindingFoldNotice
+                    shown={folded.rows.length}
+                    total={findings.length}
+                    applied={folded.applied}
+                    declined={folded.declined}
+                    showHandled={showHandled}
+                    onToggle={() => setShowHandled((v) => !v)}
+                  />
+                )}
+                <ul hidden={folded.rows.length === 0} className="divide-y divide-border rounded border border-border">
+                  {folded.rows.map((f) => (
                     <FindingRow
                       key={f.findingId}
                       finding={f}

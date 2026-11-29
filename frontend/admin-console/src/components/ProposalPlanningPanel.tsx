@@ -38,6 +38,7 @@ import {
 } from './proposalPlanning'
 import type { ConfirmBlocker, Planning, PlanningOverview, PlanningStatus } from './proposalPlanning'
 import { Loading } from './LoadState'
+import { planningResult, useAreaReport, type AreaReport } from './bidSteps'
 import { ToneBadge } from './StateBadge'
 import type { StateTone } from '../utils/bidState'
 import { docTypeLabel } from '../utils/documentType'
@@ -116,12 +117,14 @@ function BlockerTargets({ blocker, reqTexts, hotButtonTitles }: {
  * 입찰 건이 문서 작성 중이거나 기획 회차가 있을 때만 보인다. 기획 중이면 10초마다 다시 부른다.
  * 목차 전략표와 섹션 기획서는 화면에서 고치지 않고 다시 기획 지시로 고친다.
  */
-export default function ProposalPlanningPanel({ bidRequestId, bidState, noticeId, reloadKey }: {
+export default function ProposalPlanningPanel({ bidRequestId, bidState, noticeId, reloadKey, onReport }: {
   bidRequestId: string
   bidState: string
   /** REQ ID 옆에 요구 문장을 붙일 공고. 없으면 REQ ID 만 보인다 */
   noticeId?: string
   reloadKey?: number
+  /** 기획 상태와 영역이 보이는지를 상세 화면의 단계 표시에 알린다 (CR-211) */
+  onReport?: (report: AreaReport) => void
 }) {
   const [overview, setOverview] = useState<PlanningOverview | null>(null)
   const [loading, setLoading] = useState(true)
@@ -156,6 +159,18 @@ export default function ProposalPlanningPanel({ bidRequestId, bidState, noticeId
   const generating = bidState === 'GENERATING'
   const confirmed = planning?.status === 'CONFIRMED'
   const documents = overview?.documents ?? []
+
+  // 영역이 보이는지는 아래 return null 조건과 같은 판단이다
+  useAreaReport(
+    onReport,
+    loading
+      ? undefined
+      : failed
+        ? { shown: true, result: null }
+        : overview
+          ? { shown: generating || planning !== null, result: planningResult(overview) }
+          : undefined,
+  )
 
   useEffect(() => {
     if (!running) return

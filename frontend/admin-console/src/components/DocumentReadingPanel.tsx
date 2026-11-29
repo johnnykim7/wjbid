@@ -23,6 +23,7 @@ import DocumentReadingFacts from './DocumentReadingFacts'
 import { Loading } from './LoadState'
 import { ORIGIN_LABEL, isReadingInFlight, readingStatusLabel } from './documentReading'
 import type { ReadingItem, ReadingOverview } from './documentReading'
+import { readingResult, useAreaReport, type AreaReport } from './bidSteps'
 
 const POLL_INTERVAL_MS = 10_000
 
@@ -42,13 +43,15 @@ function rerunnable(item: ReadingItem): boolean {
  * CR-169 입찰 상세 관리의 고객 서류 읽기 영역.
  * 읽는 중이면 10초마다 다시 부르고, 읽는 중인지를 상태 패널에 알려 문서 작성 중 전환을 막게 한다.
  */
-export default function DocumentReadingPanel({ bidRequestId, bidState, reloadKey, onInProgressChange, onStartedChange }: {
+export default function DocumentReadingPanel({ bidRequestId, bidState, reloadKey, onInProgressChange, onStartedChange, onReport }: {
   bidRequestId: string
   bidState: string
   reloadKey?: number
   onInProgressChange?: (inProgress: boolean) => void
   // CR-170: 분석 단계에 들어간 적이 있는지. 입찰 분석 영역이 같은 판단으로 보인다
   onStartedChange?: (started: boolean) => void
+  /** 읽기 결과를 상세 화면의 단계 표시에 알린다 (CR-211) */
+  onReport?: (report: AreaReport) => void
 }) {
   const [overview, setOverview] = useState<ReadingOverview | null>(null)
   const [loading, setLoading] = useState(true)
@@ -106,6 +109,11 @@ export default function DocumentReadingPanel({ bidRequestId, bidState, reloadKey
   const started = overview?.readingStarted ?? false
   const canRerun = started && bidState === 'ANALYZING'
   const doneCount = items.filter((i) => i.status === 'DONE').length
+
+  useAreaReport(
+    onReport,
+    loading ? undefined : failed ? { shown: true, result: null } : overview ? { shown: true, result: readingResult(overview) } : undefined,
+  )
 
   return (
     <Card>

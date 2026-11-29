@@ -222,3 +222,26 @@ export function formatNumber(value: number | null | undefined): string {
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
   return fraction ? `${grouped}.${fraction}` : grouped
 }
+
+/** 처리한 줄 (CR-211). 상태 거르기가 전체 상태이면 처음에 접어 둔다 */
+export const HANDLED_LINE_STATUSES: readonly LineStatus[] = ['MET', 'EQUIVALENT', 'NOT_ANSWERED']
+
+export const LINE_PAGE_SIZE = 20
+
+/**
+ * 요구 줄 표에 보일 줄 (CR-211, T3-3 탭 안 줄이기 1). filter 가 null 이면 전체 상태다.
+ * 전체 상태에서 펼치지 않으면 처리한 줄을 빼고, handled 는 그때 뺀 줄 수다. 상태 하나를 선택하면 그 상태 줄을 모두 보인다
+ */
+export function foldLines(lines: LineRow[], filter: LineStatus | null, showHandled: boolean) {
+  if (filter !== null) return { rows: lines.filter((l) => l.status === filter), handled: 0 }
+  const handled = lines.filter((l) => HANDLED_LINE_STATUSES.includes(l.status)).length
+  if (showHandled) return { rows: lines, handled }
+  return { rows: lines.filter((l) => !HANDLED_LINE_STATUSES.includes(l.status)), handled }
+}
+
+/** page 는 0 부터 센다. 줄이 줄어 쪽 수보다 크면 마지막 쪽으로 맞춘다 */
+export function pageOf<T>(rows: T[], page: number, size = LINE_PAGE_SIZE) {
+  const totalPages = Math.max(1, Math.ceil(rows.length / size))
+  const at = Math.min(Math.max(page, 0), totalPages - 1)
+  return { rows: rows.slice(at * size, (at + 1) * size), page: at, totalPages }
+}

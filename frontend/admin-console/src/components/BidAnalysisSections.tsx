@@ -1,5 +1,6 @@
-import { Fragment, useContext, useState } from 'react'
+import { createContext, Fragment, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import {
   Button,
   Table,
@@ -255,7 +256,89 @@ export function Card({ title, badges, rows }: { title: string; badges?: ReactNod
 
 // ─── 종합 분석 리포트 ────────────────────────────────────────────────
 
-export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Record<string, string> }) {
+// CR-211 탭 안 줄이기: 핵심 시사점 밖의 절은 제목과 첫머리 한 줄만 보인다. 인쇄본은 접지 않는다
+const FOLDED_REPORT_SECTIONS = [
+  '과업 개요',
+  '발주처',
+  '발주 이력',
+  '요구 테마와 평가 항목',
+  '질의 후보',
+  '자격',
+  '경쟁사',
+  '진입 공정성',
+  '수면 아래 이슈',
+] as const
+
+export interface ReportFold {
+  opened: ReadonlySet<string>
+  onOpenedChange: (opened: ReadonlySet<string>) => void
+}
+
+const ReportFoldContext = createContext<ReportFold | null>(null)
+
+const PEEK_CHARS = 120
+
+// 접힌 본문도 그려 두므로 글자 마디를 이어 첫머리를 만든다. 표 칸 글이 붙지 않게 띄어 잇는다
+function textPeek(el: HTMLElement): string {
+  const parts: string[] = []
+  let length = 0
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  while (length < PEEK_CHARS && walker.nextNode()) {
+    const text = walker.currentNode.textContent?.replace(/\s+/g, ' ').trim()
+    if (text) {
+      parts.push(text)
+      length += text.length + 1
+    }
+  }
+  return parts.join(' ').slice(0, PEEK_CHARS)
+}
+
+function ReportSection({ title, children }: { title: string; children: ReactNode }) {
+  const fold = useContext(ReportFoldContext)
+  const body = useRef<HTMLDivElement>(null)
+  const peek = useRef<HTMLSpanElement>(null)
+  // 본문이 바뀔 때마다 첫머리를 다시 만든다. 화면 글자만 바꾸므로 다시 그리지 않는다
+  useEffect(() => {
+    if (body.current && peek.current) peek.current.textContent = textPeek(body.current)
+  })
+  if (!fold) return <Section title={title}>{children}</Section>
+  const open = fold.opened.has(title)
+  const toggle = () => {
+    const next = new Set(fold.opened)
+    if (open) next.delete(title)
+    else next.add(title)
+    fold.onOpenedChange(next)
+  }
+  return (
+    <section className="space-y-2">
+      <Button variant="outline" className="w-full justify-start gap-2 overflow-hidden" aria-expanded={open} onClick={toggle}>
+        {open ? <ChevronDown /> : <ChevronRight />}
+        <span className="flex-none text-sm font-semibold text-foreground">{title}</span>
+        <span ref={peek} hidden={open} className="min-w-0 flex-1 truncate text-left text-xs font-normal text-muted-foreground" />
+      </Button>
+      <div ref={body} hidden={!open} className="space-y-2">
+        {children}
+      </div>
+    </section>
+  )
+}
+
+function ReportFoldBar({ fold }: { fold: ReportFold }) {
+  const allOpen = FOLDED_REPORT_SECTIONS.every((t) => fold.opened.has(t))
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <span>{`핵심 시사점을 맨 위에 두고 나머지 ${FOLDED_REPORT_SECTIONS.length}개 절은 제목과 첫 문장만 보입니다. 제목을 누르면 펼칩니다`}</span>
+      <Button size="sm" variant="outline" onClick={() => fold.onOpenedChange(allOpen ? new Set() : new Set(FOLDED_REPORT_SECTIONS))}>
+        {allOpen ? '모두 접기' : '모두 펼치기'}
+      </Button>
+    </div>
+  )
+}
+
+/** fold 가 없거나 인쇄 중이면 접지 않고 지금 순서(핵심 시사점이 마지막) 그대로 보인다 */
+export function ReportView({ report, reqTexts, fold }: { report: Json; reqTexts: Record<string, string>; fold?: ReportFold }) {
+  const printing = useContext(PrintMode)
+  const folding = !printing && fold ? fold : null
   const overview = obj(report.overview)
   const submission = obj(overview.submission)
   const agency = obj(report.agency)
@@ -272,9 +355,18 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
     return [Number(ind.no), ind] as const
   }))
 
+  const insights = (
+    <Section title="핵심 시사점">
+      <Lines items={arr(report.insights)} />
+    </Section>
+  )
+
   return (
-    <div className="space-y-6">
-      <Section title="과업 개요">
+    <ReportFoldContext.Provider value={folding}>
+    <div className={folding ? 'space-y-3' : 'space-y-6'}>
+      {folding && <ReportFoldBar fold={folding} />}
+      {folding && insights}
+      <ReportSection title="과업 개요">
         <Fields rows={[
           ['사업명', overview.projectName],
           ['발주처', overview.agency],
@@ -307,9 +399,9 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
             return [str(s.step), str(s.date), str(s.source)]
           })}
         />
-      </Section>
+      </ReportSection>
 
-      <Section title="발주처">
+      <ReportSection title="발주처">
         <Fields rows={[
           ['기관 개요', agency.overview],
           ['동향', agency.trends],
@@ -317,9 +409,9 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
           ['담당 부서', decisionInfo.office],
           ['평가 방식', decisionInfo.evaluationMethod],
         ]} />
-      </Section>
+      </ReportSection>
 
-      <Section title="발주 이력">
+      <ReportSection title="발주 이력">
         <p className="text-sm text-foreground">판정 <b>{label(ORDER_VERDICT_LABEL, history.verdict) || '-'}</b></p>
         <SimpleTable
           head={['기간', '계약', '낙찰사', '금액(USD)', '구분', '비고']}
@@ -340,9 +432,9 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
           ['기존 수행사', history.incumbent],
           ['기존 수행사 이점', history.incumbentAdvantage],
         ]} />
-      </Section>
+      </ReportSection>
 
-      <Section title="요구 테마와 평가 항목">
+      <ReportSection title="요구 테마와 평가 항목">
         <SimpleTable
           title="요구 테마"
           head={['테마', '건수', '요구 항목']}
@@ -368,9 +460,9 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
             ]
           })}
         />
-      </Section>
+      </ReportSection>
 
-      <Section title="질의 후보">
+      <ReportSection title="질의 후보">
         <SimpleTable
           head={['요구 항목', '질의', '이유']}
           colClass={{ 0: 'min-w-64', 1: 'min-w-60' }}
@@ -379,9 +471,9 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
             return [<ReqList ids={str(q.reqId) ? [q.reqId] : []} texts={reqTexts} />, str(q.question), <Muted text={str(q.reason)} />]
           })}
         />
-      </Section>
+      </ReportSection>
 
-      <Section title="자격">
+      <ReportSection title="자격">
         {arr(report.eligibility).length === 0 ? <Empty /> : arr(report.eligibility).map((raw, i) => {
           const e = obj(raw)
           const status = str(e.status)
@@ -395,9 +487,9 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
               ]} />
           )
         })}
-      </Section>
+      </ReportSection>
 
-      <Section title="경쟁사">
+      <ReportSection title="경쟁사">
         {arr(competitors.companies).length === 0 ? <Empty /> : arr(competitors.companies).map((raw, i) => {
           const c = obj(raw)
           const awards = arr(c.relevantAwards).map(obj)
@@ -439,9 +531,9 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
             })}
           />
         )}
-      </Section>
+      </ReportSection>
 
-      <Section title="진입 공정성">
+      <ReportSection title="진입 공정성">
         <p className="text-sm text-foreground">판단 <b>{label(FAIRNESS_LABEL, fairness.judgement) || '-'}</b></p>
         <SimpleTable
           head={['순번', '징후', '해당', '근거']}
@@ -450,9 +542,9 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
             return [no, name, label(INDICATOR_VALUE_LABEL, ind.value) || '-', str(ind.basis)]
           })}
         />
-      </Section>
+      </ReportSection>
 
-      <Section title="수면 아래 이슈">
+      <ReportSection title="수면 아래 이슈">
         <SimpleTable
           head={['이슈', '근거']}
           rows={arr(report.hiddenIssues).map((raw) => {
@@ -460,12 +552,11 @@ export function ReportView({ report, reqTexts }: { report: Json; reqTexts: Recor
             return [str(h.issue), str(h.basis)]
           })}
         />
-      </Section>
+      </ReportSection>
 
-      <Section title="핵심 시사점">
-        <Lines items={arr(report.insights)} />
-      </Section>
+      {!folding && insights}
     </div>
+    </ReportFoldContext.Provider>
   )
 }
 

@@ -43,6 +43,7 @@ import {
 } from './bidAnalysis'
 import type { BidAnalysis, BidAnalysisOverview, BidDecision, BidQuestion, Json } from './bidAnalysis'
 import { Loading } from './LoadState'
+import { analysisResult, useAreaReport, type AreaReport } from './bidSteps'
 import { ToneBadge } from './StateBadge'
 import type { StateTone } from '../utils/bidState'
 
@@ -211,7 +212,7 @@ function PrintDocument({ analysis, reqTexts }: { analysis: BidAnalysis; reqTexts
  * 분석 중이거나 서류를 읽는 중이면 10초마다 다시 부르고, 관리자 결정이 문서 작성 중 전환을 허용하는지 상태 패널에 알린다.
  * 불러오지 못하면 알 수 없음(null)으로 알려 전환을 막지 않는다. 서버가 409 로 막는다.
  */
-export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, reloadKey, onDecisionChange, onAnalysisChanged }: {
+export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, reloadKey, onDecisionChange, onAnalysisChanged, onReport }: {
   bidRequestId: string
   bidState: string
   /** REQ ID 옆에 요구 문장을 붙일 공고. 없으면 REQ ID 만 보인다 */
@@ -220,11 +221,15 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
   onDecisionChange?: (allowsGeneration: boolean | null) => void
   /** 결정 저장이나 다시 분석 뒤. 수주 전략 영역이 다시 부른다 (CR-171) */
   onAnalysisChanged?: () => void
+  /** 분석과 결정을 상세 화면의 단계 표시에 알린다 (CR-211) */
+  onReport?: (report: AreaReport) => void
 }) {
   const [overview, setOverview] = useState<BidAnalysisOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [tab, setTab] = useState('report')
+  // 다시 분석해 리포트가 바뀌거나 리포트 탭을 오가도 펼친 절은 그대로 둔다 (CR-211)
+  const [reportOpened, setReportOpened] = useState<ReadonlySet<string>>(() => new Set())
   const [choice, setChoice] = useState<BidDecision | ''>('')
   const [note, setNote] = useState('')
   const [formError, setFormError] = useState('')
@@ -275,6 +280,11 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
   // 읽기 줄이 다 읽음이 된 뒤 서버가 읽기 회차를 마무리하고 분석을 시작하기까지 틈이 있어, 분석 단계에 회차가 아직 없으면 계속 부른다
   // 분석이 끝난 공고문이 없으면 서버가 분석을 시작하지 않으므로 기다리지 않는다 (CR-210)
   const awaitingAnalysis = analyzing && overview !== null && analysis === null && noticeReady
+
+  useAreaReport(
+    onReport,
+    loading ? undefined : failed ? { shown: true, result: null } : overview ? { shown: true, result: analysisResult(overview) } : undefined,
+  )
 
   useEffect(() => {
     if (!running && !readingInProgress && !awaitingAnalysis) return
@@ -425,7 +435,10 @@ export default function BidAnalysisPanel({ bidRequestId, bidState, noticeId, rel
                 <TabsTrigger value="decision">Bid/No-Bid 결정</TabsTrigger>
               </TabsList>
               <TabsContent value="report" className="pt-4">
-                {analysis.report ? <ReportView report={analysis.report as Json} reqTexts={reqTexts} /> : <NotSaved />}
+                {analysis.report
+                  ? <ReportView report={analysis.report as Json} reqTexts={reqTexts}
+                      fold={{ opened: reportOpened, onOpenedChange: setReportOpened }} />
+                  : <NotSaved />}
               </TabsContent>
               <TabsContent value="capture" className="pt-4">
                 {analysis.capturePlan
