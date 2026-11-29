@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.63 | 최종 수정: 2026-11-29 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.64 | 최종 수정: 2026-11-29 | 관련 CR: CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1073,7 +1073,10 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | save_verification_result | 검증 결과 저장 (CR-031). CR-159: 제안서 절이면 requirementChecks[{reqId, answered, evidenceQuote, reason}] 를 더 받아 충족 매핑을 채운다(BIZ-077) | targetType, targetId, verdict, attempt, hallucinations, missingFromSource, wordCount, requirementChecks | BID-COMP-001 |
 | get_review_context | 전체 리뷰 입력 (CR-174). 회차가 리뷰 중일 때만 준다. evaluationMethod, company(get_proposal_design_input 과 같은 꼴), noticeFacts(get_section_context 와 같은 꼴), documents[{documentId, documentType, sections[{sectionId, label, title, formSection, status, blockCount, charCount}]}], lines[{reqId, text, sectionIds[], status}](요구 줄마다 그 요구를 맡은 절과 제출 검사 줄 상태). 읽기만 한다 | reviewId | BID-DOC-012 |
 | get_review_section | 전체 리뷰 절 읽기 (CR-174). 회차가 리뷰 중이 아니거나 절이 그 회차 입찰 건의 것이 아니면 error 를 준다. 응답 sectionId, documentType, title, formSection, blocks[{blockId, blockType, text}], requirements[{reqId, text, verb, answerForm}]. 읽기만 한다 | reviewId, sectionId | BID-DOC-012 |
-| save_review_findings | 리뷰 지적 저장 (CR-174). 여러 번 부를 수 있고 받은 지적을 쌓는다. 지적마다 저장 대조(BIZ-145)를 하고 통과한 것만 저장한다. 회차가 리뷰 중이 아니면 전부 거부한다. 빈 목록도 받는다(지적 0개). 응답 saved(수), rejected[{index, reasons[]}] | reviewId, findings[{type, critical, locations[{sectionId, blockId, quote}], problem, fixDirection, basis}] | BID-DOC-012 |
+| save_review_findings | 리뷰 지적 저장 (CR-174). 여러 번 부를 수 있고 받은 지적을 쌓는다. 지적마다 저장 대조(BIZ-145)를 하고 통과한 것만 저장한다. 회차가 리뷰 중이 아니면 전부 거부한다. 빈 목록도 받는다(지적 0개). 응답 saved(수), rejected[{index, reasons[]}]  CR-212: reviewer(CLAUDE, GPT)를 받는다. reviewer 가 없거나 그 검토관의 실행이 돌고 있지 않으면 전부 거부한다. 처음 부르면 그 실행의 saved_at 을 남긴다 | reviewId, reviewer, findings[{type, critical, locations[{sectionId, blockId, quote}], problem, fixDirection, basis}] | BID-DOC-012 |
+| get_judge_issues | 심사 입력 (CR-212). 그 심사위원 차수나 판정관의 실행이 돌고 있을 때만 준다. 맡은 판정할 지적마다 issueId, orderNo, kind, findings[{findingId, reviewer, type, critical, locations[{sectionId, blockId, quote}], problem, fixDirection, basis}], blocks[{sectionId, blockId, text}](자리 블록 글), lines[{reqId, text}](자리 절이 맡은 요구 줄)를 준다. 토론은 넷의 1차 판정을, 다시 판정은 넷의 1차 판정과 토론을, 판정관은 세 차수 전부를 judgments[{judge, roundNo, verdict, reason, quotes[], willChange}] 로 더하고, 판정관에는 criteria[{no, text}](여섯 기준)를 더한다. 읽기만 한다 | reviewId, judge(C1, C2, G1, G2, ARBITER), roundNo(심사위원만) | BID-DOC-012 |
+| save_judgments | 심사 판정 저장 (CR-212). 그 심사위원 차수의 실행이 돌고 있지 않으면 전부 거부한다. 여러 번 부를 수 있고 같은 지적은 마지막 저장이 남는다. 판정마다 맡은 지적인지, 1차와 다시 판정은 verdict(VALID, NOT_VALID, UNSURE)가 있는지, 토론은 verdict 가 없고 willChange 가 있는지, VALID 와 NOT_VALID 는 quotes 가 하나 이상이고 인용이 그 블록 글에 그대로 있는지(BIZ-145 와 같은 대조, 블록은 그 입찰 건 절의 것) 보고 통과한 것만 저장한다. 다시 판정은 1차와 다르면 changed 를 남긴다. 빈 목록도 받는다. 응답 saved, rejected[{index, reasons[]}] | reviewId, judge, roundNo, judgments[{issueId, verdict, reason, quotes[{sectionId, blockId, quote}], willChange}] | BID-DOC-012 |
+| save_arbitration | 판정 저장 (CR-212). 판정관 실행이 돌고 있지 않으면 전부 거부한다. 판정마다 판정관이 맡은 지적인지, criteria 가 no 1 ~ 6 을 하나씩 갖는지, VALID 와 NEEDS_DECISION 은 type, critical, 그 판정할 지적에 들어 있는 리뷰 지적의 selectedFindingIds 가 하나 이상인지, NOT_VALID 는 셋이 없는지 보고 통과한 것만 저장한다. 같은 지적은 마지막 저장이 남는다. 응답 saved, rejected[{index, reasons[]}] | reviewId, verdicts[{issueId, verdict, criteria[{no, passed, note}], reason, type, critical, selectedFindingIds[]}] | BID-DOC-012 |
 
 > CR-141: save_requirements(LLM 추출 요구사항 저장)를 걷어냈다. 요구 항목은 공고 분석에서 채운다(BIZ-045).
 > CR-159: get_opportunity_requirements 는 제출 서류 줄만 준다(BIZ-075). get_proposal_design_input 부터 save_verification_result 까지 일곱은 CR-028, CR-031 에서 들어왔으나 이 표에 빠져 있던 것을 옮겨 적었다.
@@ -1174,13 +1177,15 @@ app.aimbase:
 | P. 성공 제안서 패턴 (Admin) | 13 | CR-013 |
 | B-3. 공고문 관리 (Admin) | 9 | CR-016, CR-039, CR-040, CR-159 |
 | J-2. 제안서 트리 (Admin) | 8 | CR-030, CR-159 |
-| MCP Tools | 33 | 5, CR-003, CR-013, CR-028, CR-031, CR-141, CR-169, CR-170, CR-171, CR-172, CR-173, CR-174 |
+| MCP Tools | 36 | 5, CR-003, CR-013, CR-028, CR-031, CR-141, CR-169, CR-170, CR-171, CR-172, CR-173, CR-174, CR-212 |
 | MCP SSE 엔드포인트 | 2 | CR-002 |
 | Aimbase 워크플로우 호출 | 2 | CR-002 |
 | CR-194. 제출 검사와 가격 표 | 10 | CR-194 |
 | CR-174. 전체 리뷰와 최종 파일 검사 | 5 | CR-174 |
 | K-2. 관리자 권한 (Admin) | 10 | CR-207 |
-| **합계** | **REST 176 + MCP 33 + SSE 2 + Aimbase 2** | |
+| **합계** | **REST 176 + MCP 36 + SSE 2 + Aimbase 2** | |
+
+> CR-212: MCP 도구 셋(get_judge_issues, save_judgments, save_arbitration)을 더해 36 이다. REST 는 받지 않음 경로가 바뀌고 수는 그대로다.
 
 > CR-207: 관리자 권한 열을 더해 REST 176 이다.
 
@@ -1371,3 +1376,43 @@ app.aimbase:
 - MCP 도구 save_proposal_structure 의 submissionFormat.pageLimitExcludes 가 TABLE_OF_CONTENTS(목차 쪽), DIVIDERS(간지)도 받는다. 쪽수 제한이 남을 때만 받고 근거 사실 이름만 본다(BIZ-152)
 - 최종 파일 검사: 센 쪽수에서 쪽수에서 빼는 것에 적힌 목차 쪽과 간지도 뺀다(BIZ-148). 응답 꼴은 그대로다
 
+## CR-212: 전체 리뷰 두 검토관과 네 심사위원
+
+### 전체 리뷰 (관리자) 변경
+
+| 메서드 | 경로 | 설명 |
+|--------|------|------|
+| POST | `/admin/bid-requests/{id}/review` | 시작 조건과 409 사유는 그대로다(BIZ-147). 시작하면 phase REVIEWING 과 REVIEWER_CLAUDE 실행 줄을 만들고 커밋 뒤 실행을 순서대로 부른다(BIZ-165). 응답은 GET 과 같다 |
+| GET | `/admin/bid-requests/{id}/review` | `review` 에 phase, legacy(CR-212 전 회차면 true), runs[](role, roundNo, seqNo, status, startedAt, finishedAt, failureCode, failureReason)를 더한다. failureReason 은 실패한 실행의 역할과 사유다. `summary` 는 판정할 지적 단위로 valid, critical(판정이 문제 아님이 아닌 것 가운데 치명), needsDecision, notValid, open(처리 전 가운데 판정이 문제 아님이 아닌 것), applied, declined, stale 이다. `findings[]` 대신 `issues[]`(issueId, rank, kind, verdict, verdictSource, foundBy, type, critical, status, stale, declineReason, decidedBy, decidedAt, arbiterReason, criteria[](no, passed, note), findings[](findingId, reviewer, type, critical, locations[] 는 지금과 같은 꼴, problem, fixDirection, basis, selected), judgments[](judge, roundNo, verdict, reason, quotes[], willChange, changed))를 준다. foundBy 는 BOTH, CLAUDE, GPT 다. 순서는 T3-1 proposal_review_issues 의 목록 순서다 |
+| POST | `/admin/bid-requests/{id}/review/apply` | 본문 `{"issueIds": [...]}` 하나 이상. 409 의 `rejected[{issueId, reason}]`, reason 은 지금과 같다. 지남은 들어 있는 리뷰 지적의 자리 전부로 본다. 다시 쓸 절은 판정관이 선택한 리뷰 지적의 자리 절이다(BIZ-146) |
+| POST | `/admin/bid-requests/{id}/review/issues/{issueId}/decline` | `.../review/findings/{findingId}/decline` 을 바꾼다. 본문과 응답은 지금과 같다 |
+
+### 제출 검사 응답 변경
+
+- `GET /admin/bid-requests/{id}/submission-check` 의 `review`(done, finishedAt, open, stale)는 판정할 지적 단위로 센다. open 은 처리 전 가운데 판정이 문제 맞음, 판단 필요인 것과 판정 없이 옮긴 예전 지적이다. 꼴은 그대로다(BID-COMP-004 CR-212)
+
+### 실행 순서 (서버 안)
+
+- 실행은 하나씩 부르고, 실행마다 proposal_review_runs 줄을 만든 뒤 워크플로우를 부르고 끝을 기다린다. 끝나면 그 실행의 저장 여부로 끝과 실패를 가르고 다음 실행을 정한다
+- 순서: REVIEWER_CLAUDE, REVIEWER_GPT, 대조(서버, phase MATCHING), JUDGE_C1, JUDGE_G1, JUDGE_C2, JUDGE_G2 의 1차 심사, 1차에서 넷의 판정이 같지 않은 지적이 있으면 같은 순서의 토론, 토론에서 바꾸겠다는 지적이 있으면 같은 순서의 다시 판정, 판정관이 맡을 지적이 있으면 ARBITER
+- 넷의 판정이 같다는 것은 넷이 모두 판정을 저장했고 판정 값이 모두 같은 것이다. 판정 없음이 하나라도 있으면 같지 않다
+- 판정관이 맡는 지적은 두 검토관 일치와 토론에서 아무도 바꾸겠다고 하지 않은 지적을 뺀 판정할 지적 전부다. 판정관이 판정하지 않은 지적은 판단 필요(verdict_source NOT_JUDGED)다
+- 실행 하나가 실패하면 회차가 실패하고 뒤 실행을 부르지 않는다. 서버가 뜰 때 RUNNING 인 회차와 실행 줄은 실패다
+
+### MCP 도구
+
+- `save_review_findings` 변경, `get_judge_issues`, `save_judgments`, `save_arbitration` 신규(MCP Tool 목록)
+- `get_review_context`, `get_review_section` 은 그대로이고 회차가 리뷰 중이면 단계와 상관없이 준다. 심사위원과 판정관도 쓴다
+
+### 워크플로우
+
+| 워크플로우 | 서버 설정 키(기본값) | 입력 | 연결 |
+|-----------|--------------------|------|------|
+| proposal-review (변경) | `proposal-review` | reviewId, bidRequestId, reviewer(CLAUDE) | cli-runner-bidding-tools-001 |
+| proposal-review-gpt (신규) | `proposal-review-gpt` | reviewId, bidRequestId, reviewer(GPT). 지시문은 proposal-review 와 같다 | Aimbase CR-210 의 Codex 연결 |
+| proposal-review-judge (신규) | `proposal-review-judge` | reviewId, judge(C1, C2), roundNo(1, 2, 3). 지시문은 차수마다 나뉜다 | cli-runner-bidding-tools-001 |
+| proposal-review-judge-gpt (신규) | `proposal-review-judge-gpt` | reviewId, judge(G1, G2), roundNo. 지시문은 proposal-review-judge 와 같다 | Codex 연결 |
+| proposal-review-arbiter (신규) | `proposal-review-arbiter` | reviewId | cli-runner-bidding-tools-001 |
+
+- 설정 키는 `app.aimbase.workflows.<키>` 다(지금 proposal-review 와 같은 방식)
+- BE 배포 뒤 Aimbase 연결을 다시 맺는다. 워크플로우 넷은 Aimbase 에 등록하고 proposal-review 는 고친다. GPT 쪽 둘은 Aimbase CR-210 이 끝나야 등록한다
