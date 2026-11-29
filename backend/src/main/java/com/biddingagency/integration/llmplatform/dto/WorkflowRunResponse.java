@@ -3,6 +3,7 @@ package com.biddingagency.integration.llmplatform.dto;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import com.biddingagency.integration.llmplatform.WorkflowErrorKind;
 
 import java.util.Map;
 
@@ -67,6 +68,11 @@ public class WorkflowRunResponse {
             return msg != null ? msg.toString() : error.toString();
         }
         return error.toString();
+    }
+
+    /** CR-212: 실패 종류(Aimbase CR-210 4절의 error.kind). 객체가 아니거나 모르는 값이면 null */
+    public WorkflowErrorKind errorKind() {
+        return error instanceof Map<?, ?> m ? WorkflowErrorKind.parse(m.get("kind")) : null;
     }
 
     @JsonProperty("startedAt")

@@ -16,25 +16,37 @@ import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.entity.SectionStatus;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
 import com.biddingagency.domain.proposal.service.ProposalService;
-import com.biddingagency.domain.proposal.service.SectionBodyCheck;
 import com.biddingagency.domain.review.ProposalReviewException;
 import com.biddingagency.domain.review.ProposalReviewException.ApplyBlocker;
 import com.biddingagency.domain.review.ProposalReviewException.StartBlocker;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.ApplyResult;
+import com.biddingagency.domain.review.dto.ProposalReviewDto.Criterion;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.Finding;
+import com.biddingagency.domain.review.dto.ProposalReviewDto.Issue;
+import com.biddingagency.domain.review.dto.ProposalReviewDto.Judgment;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.Location;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.Overview;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.Rejection;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.Review;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.RewriteSection;
+import com.biddingagency.domain.review.dto.ProposalReviewDto.Run;
 import com.biddingagency.domain.review.dto.ProposalReviewDto.Summary;
 import com.biddingagency.domain.review.entity.ProposalReview;
 import com.biddingagency.domain.review.entity.ProposalReviewFinding;
+import com.biddingagency.domain.review.entity.ProposalReviewIssue;
+import com.biddingagency.domain.review.entity.ProposalReviewJudgment;
+import com.biddingagency.domain.review.entity.ProposalReviewRun;
 import com.biddingagency.domain.review.entity.ReviewFindingStatus;
 import com.biddingagency.domain.review.entity.ReviewFindingType;
+import com.biddingagency.domain.review.entity.ReviewRunRole;
 import com.biddingagency.domain.review.entity.ReviewStatus;
+import com.biddingagency.domain.review.entity.ReviewVerdict;
+import com.biddingagency.domain.review.entity.ReviewerSide;
 import com.biddingagency.domain.review.repository.ProposalReviewFindingRepository;
+import com.biddingagency.domain.review.repository.ProposalReviewIssueRepository;
+import com.biddingagency.domain.review.repository.ProposalReviewJudgmentRepository;
 import com.biddingagency.domain.review.repository.ProposalReviewRepository;
+import com.biddingagency.domain.review.repository.ProposalReviewRunRepository;
 import com.biddingagency.domain.strategy.service.WinStrategyService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -54,27 +66,33 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
- * 전체 리뷰 (CR-174, BID-DOC-012, BIZ-144~147).
+ * 전체 리뷰 (CR-174, CR-212, BID-DOC-012, BIZ-144~147, BIZ-165).
  *
- * 관리자 검토인 입찰 건의 문서와 절을 워크플로우가 한 번에 읽고 리뷰 지적을 저장한다. 리뷰는 본문을 고치지 않는다.
- * 관리자가 지적을 반영하면 지적이 걸린 절을 고칠 것을 실어 다시 쓰고, 받지 않으면 이유를 남긴다.
- * Aimbase 호출과 기다림은 {@link AIWorkflowService} 가 맡는다.
+ * 관리자 검토인 입찰 건의 문서와 절을 두 검토관이 따로 읽고 리뷰 지적을 저장한다. 리뷰는 본문을 고치지 않는다.
+ * 서버가 두 검토관의 지적을 판정할 지적으로 묶고 심사위원과 판정관이 판정한다. 관리자는 판정할 지적마다
+ * 반영해 그 지적이 걸린 절을 고칠 것을 실어 다시 쓰거나, 받지 않고 이유를 남긴다.
+ * 실행 순서는 {@link ProposalReviewRunner} 가 맡는다.
  */
 @Slf4j
 @Service
 public class ProposalReviewService {
 
-    public static final String RESTART_REASON = "서버가 다시 시작되어 리뷰가 멈췄습니다";
-    public static final String NOT_SAVED_REASON = "리뷰가 지적을 저장하지 않았습니다";
     public static final String UNKNOWN_METHOD = "UNKNOWN";
-    static final String NOT_RUNNING = "리뷰 회차가 리뷰 중이 아닙니다. 저장하지 않았습니다";
+    static final String NOT_RUNNING = "그 검토관이 실행 중이 아닙니다. 저장하지 않았습니다";
+    static final String NO_REVIEWER = "reviewer 가 CLAUDE 나 GPT 가 아닙니다";
     static final int PROBLEM_MAX = 2000;
     static final int BASIS_MAX = 1000;
+    static final String BOTH = "BOTH";
 
     private final ProposalReviewRepository reviewRepository;
     private final ProposalReviewFindingRepository findingRepository;
+    private final ProposalReviewIssueRepository issueRepository;
+    private final ProposalReviewRunRepository runRepository;
+    private final ProposalReviewJudgmentRepository judgmentRepository;
+    private final ProposalReviewRunService runService;
     private final BidRequestRepository bidRequestRepository;
     private final BidDocumentService bidDocumentService;
     private final ProposalService proposalService;
@@ -83,11 +101,16 @@ public class ProposalReviewService {
     private final WinStrategyService winStrategyService;
     private final BidAnalysisService analysisService;
     private final AIWorkflowService aiWorkflowService;
+    private final ProposalReviewRunner runner;
     private final ObjectMapper hashMapper;
     private final Clock clock;
 
     public ProposalReviewService(ProposalReviewRepository reviewRepository,
                                  ProposalReviewFindingRepository findingRepository,
+                                 ProposalReviewIssueRepository issueRepository,
+                                 ProposalReviewRunRepository runRepository,
+                                 ProposalReviewJudgmentRepository judgmentRepository,
+                                 ProposalReviewRunService runService,
                                  BidRequestRepository bidRequestRepository,
                                  BidDocumentService bidDocumentService,
                                  ProposalService proposalService,
@@ -96,10 +119,15 @@ public class ProposalReviewService {
                                  WinStrategyService winStrategyService,
                                  BidAnalysisService analysisService,
                                  @Lazy AIWorkflowService aiWorkflowService,
+                                 @Lazy ProposalReviewRunner runner,
                                  ObjectMapper objectMapper,
                                  Clock clock) {
         this.reviewRepository = reviewRepository;
         this.findingRepository = findingRepository;
+        this.issueRepository = issueRepository;
+        this.runRepository = runRepository;
+        this.judgmentRepository = judgmentRepository;
+        this.runService = runService;
         this.bidRequestRepository = bidRequestRepository;
         this.bidDocumentService = bidDocumentService;
         this.proposalService = proposalService;
@@ -108,6 +136,7 @@ public class ProposalReviewService {
         this.winStrategyService = winStrategyService;
         this.analysisService = analysisService;
         this.aiWorkflowService = aiWorkflowService;
+        this.runner = runner;
         // 지문은 저장된 JSON 의 키 차례와 상관없이 같은 내용이면 같아야 한다
         this.hashMapper = objectMapper.copy().configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
         this.clock = clock;
@@ -122,7 +151,7 @@ public class ProposalReviewService {
         return overviewOf(bidRequest(bidRequestId));
     }
 
-    /** BIZ-147: 시작 조건이 맞으면 절마다 본문 지문을 남기고 커밋 뒤에 워크플로우를 부른다 */
+    /** BIZ-147: 시작 조건이 맞으면 절마다 본문 지문을 남기고 첫 실행 줄을 만든 뒤 커밋 뒤에 실행을 순서대로 부른다 */
     @Transactional
     public Overview start(UUID bidRequestId, UUID adminId) {
         BidRequest bidRequest = lockedBidRequest(bidRequestId);
@@ -149,28 +178,31 @@ public class ProposalReviewService {
                 .startedAt(now())
                 .build());
         UUID reviewId = review.getId();
-        afterCommit(() -> aiWorkflowService.runReviewAsync(bidRequestId, reviewId));
-        log.info("[CR-174] 전체 리뷰 시작: bidRequest={}, review={}, sections={}", bidRequestId, reviewId, hashes.size());
+        runService.openRun(reviewId, ReviewRunRole.REVIEWER_CLAUDE, 1);
+        afterCommit(() -> runner.runAsync(bidRequestId, reviewId));
+        log.info("[CR-212] 전체 리뷰 시작: bidRequest={}, review={}, sections={}", bidRequestId, reviewId, hashes.size());
         return overviewOf(bidRequest);
     }
 
     /**
-     * BIZ-146: 거부 사유가 하나라도 있으면 아무것도 바꾸지 않는다. 받으면 지적을 반영으로 바꾸고
-     * 걸린 절을 작성 중으로 둔 뒤 커밋 뒤에 문서 순서, 절 순서로 다시 쓴다.
-     * 절을 미리 작성 중으로 두어 다시 쓰기가 끝나기 전의 시작과 반영을 막는다.
+     * BIZ-146: 거부 사유가 하나라도 있으면 아무것도 바꾸지 않는다. 받으면 판정할 지적을 반영으로 바꾸고
+     * 고칠 것으로 쓸 리뷰 지적이 걸린 절을 작성 중으로 둔 뒤 커밋 뒤에 문서 순서, 절 순서로 다시 쓴다.
+     * 절을 미리 작성 중으로 두어 다시 쓰기가 완료되기 전의 시작과 반영을 막는다.
      */
     @Transactional
-    public ApplyResult apply(UUID bidRequestId, List<UUID> findingIds, UUID adminId) {
-        if (findingIds == null || findingIds.isEmpty()) {
+    public ApplyResult apply(UUID bidRequestId, List<UUID> issueIds, UUID adminId) {
+        if (issueIds == null || issueIds.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "반영할 지적을 하나 이상 선택하세요");
         }
         BidRequest bidRequest = lockedBidRequest(bidRequestId);
         ProposalReview review = current(bidRequestId);
         List<DocumentSections> tree = tree(bidRequest);
         Map<UUID, ProposalSection> sections = sectionsById(tree);
-        Map<UUID, ProposalReviewFinding> findings = new LinkedHashMap<>();
+        Map<UUID, ProposalReviewIssue> issues = new LinkedHashMap<>();
+        Map<UUID, List<ProposalReviewFinding>> members = Map.of();
         if (review != null) {
-            findingRepository.findByReviewIdOrderByOrderNoAsc(review.getId()).forEach(f -> findings.put(f.getId(), f));
+            issueRepository.findByReviewIdOrderByOrderNoAsc(review.getId()).forEach(i -> issues.put(i.getId(), i));
+            members = findingsByIssue(review.getId());
         }
 
         ApplyBlocker common = bidRequest.getState() != BidRequestState.REVIEW ? ApplyBlocker.NOT_IN_REVIEW
@@ -180,18 +212,24 @@ public class ProposalReviewService {
                 : !noticeReady(bidRequest) ? ApplyBlocker.NOTICE_NOT_READY : null;
         Map<UUID, String> currentHashes = common != null ? Map.of() : currentHashes(sections.values());
         List<Rejection> rejected = new ArrayList<>();
-        List<ProposalReviewFinding> chosen = new ArrayList<>();
-        for (UUID findingId : new LinkedHashSet<>(findingIds)) {
-            ProposalReviewFinding finding = findings.get(findingId);
+        List<ProposalReviewIssue> chosen = new ArrayList<>();
+        List<ProposalReviewFinding> fixes = new ArrayList<>();
+        Map<UUID, UUID> issueOf = new HashMap<>();
+        for (UUID issueId : new LinkedHashSet<>(issueIds)) {
+            ProposalReviewIssue issue = issues.get(issueId);
+            List<ProposalReviewFinding> inIssue = members.getOrDefault(issueId, List.of());
+            List<ProposalReviewFinding> fix = fixFindings(inIssue);
             ApplyBlocker reason = common != null ? common
-                    : finding == null || !finding.isOpen() ? ApplyBlocker.NOT_OPEN
-                    : stale(finding, review, currentHashes) ? ApplyBlocker.STALE
-                    : finding.sectionIds().stream().anyMatch(id -> sections.get(id).isLocked())
+                    : issue == null || !issue.isOpen() ? ApplyBlocker.NOT_OPEN
+                    : stale(issue, inIssue, review, currentHashes) ? ApplyBlocker.STALE
+                    : fix.stream().flatMap(f -> f.sectionIds().stream()).anyMatch(id -> sections.get(id).isLocked())
                     ? ApplyBlocker.SECTION_LOCKED : null;
             if (reason != null) {
-                rejected.add(new Rejection(findingId, reason.name()));
+                rejected.add(new Rejection(issueId, reason.name()));
             } else {
-                chosen.add(finding);
+                chosen.add(issue);
+                fixes.addAll(fix);
+                fix.forEach(f -> issueOf.put(f.getId(), issueId));
             }
         }
         if (!rejected.isEmpty()) {
@@ -199,12 +237,12 @@ public class ProposalReviewService {
         }
 
         LocalDateTime now = now();
-        chosen.forEach(f -> f.apply(adminId, now));
+        chosen.forEach(i -> i.apply(adminId, now));
         List<SectionRewrite> rewrites = new ArrayList<>();
         List<RewriteSection> targets = new ArrayList<>();
         for (DocumentSections doc : tree) {
             for (ProposalSection section : doc.sections()) {
-                List<Map<String, Object>> items = fixItems(section.getId(), chosen);
+                List<Map<String, Object>> items = fixItems(section.getId(), fixes, issueOf);
                 if (items.isEmpty()) {
                     continue;
                 }
@@ -218,14 +256,14 @@ public class ProposalReviewService {
             }
         }
         afterCommit(() -> aiWorkflowService.rewriteSectionsAsync(rewrites, adminId));
-        log.info("[CR-174] 리뷰 지적 반영: bidRequest={}, review={}, findings={}, sections={}",
-                bidRequestId, review.getId(), chosen.size(), rewrites.size());
+        log.info("[CR-212] 리뷰 지적 반영: bidRequest={}, review={}, issues={}, findings={}, sections={}",
+                bidRequestId, review.getId(), chosen.size(), fixes.size(), rewrites.size());
         return new ApplyResult(targets);
     }
 
-    /** BIZ-145: 받지 않음은 이유가 있어야 하고 처리 전 지적만 받는다 */
+    /** BIZ-145: 받지 않음은 이유가 있어야 하고 처리 전 판정할 지적만 받는다 */
     @Transactional
-    public Overview decline(UUID bidRequestId, UUID findingId, String reason, UUID adminId) {
+    public Overview decline(UUID bidRequestId, UUID issueId, String reason, UUID adminId) {
         if (reason == null || reason.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "받지 않는 이유를 적으세요");
         }
@@ -234,43 +272,15 @@ public class ProposalReviewService {
         }
         BidRequest bidRequest = lockedBidRequest(bidRequestId);
         ProposalReview review = current(bidRequestId);
-        ProposalReviewFinding finding = findingRepository.findById(findingId)
-                .filter(f -> review != null && review.getId().equals(f.getReviewId()))
+        ProposalReviewIssue issue = issueRepository.findById(issueId)
+                .filter(i -> review != null && review.getId().equals(i.getReviewId()))
                 .orElseThrow(ProposalReviewException::notOpen);
-        if (!finding.isOpen()) {
+        if (!issue.isOpen()) {
             throw ProposalReviewException.notOpen();
         }
-        finding.decline(reason.trim(), adminId, now());
-        log.info("[CR-174] 리뷰 지적 받지 않음: bidRequest={}, finding={}", bidRequestId, findingId);
+        issue.decline(reason.trim(), adminId, now());
+        log.info("[CR-212] 리뷰 지적 받지 않음: bidRequest={}, issue={}", bidRequestId, issueId);
         return overviewOf(bidRequest);
-    }
-
-    /** BIZ-147: 워크플로우가 끝났을 때 지적 저장이 한 번도 없었으면 실패다 */
-    @Transactional
-    public void finishRun(UUID reviewId) {
-        reviewRepository.findById(reviewId).filter(ProposalReview::isRunning).ifPresent(review -> {
-            if (review.getFindingsSavedAt() != null) {
-                review.markDone(now());
-                log.info("[CR-174] 전체 리뷰 끝: review={}, findings={}", reviewId, review.getFindingCount());
-            } else {
-                review.markFailed(NOT_SAVED_REASON, now());
-                log.warn("[CR-174] 전체 리뷰 실패, 지적 저장 없음: review={}", reviewId);
-            }
-        });
-    }
-
-    @Transactional
-    public void markFailed(UUID reviewId, String reason) {
-        reviewRepository.findById(reviewId).filter(ProposalReview::isRunning)
-                .ifPresent(review -> review.markFailed(reason, now()));
-    }
-
-    /** BIZ-147: 서버가 뜰 때 리뷰 중인 회차는 이어 갈 작업이 없으므로 실패로 둔다 */
-    @Transactional
-    public int failInterrupted() {
-        List<ProposalReview> running = reviewRepository.findByStatus(ReviewStatus.RUNNING);
-        running.forEach(r -> r.markFailed(RESTART_REASON, now()));
-        return running.size();
     }
 
     /** 리뷰 중인 회차. 아니면 도구가 오류로 거부한다 */
@@ -312,7 +322,7 @@ public class ProposalReviewService {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("blockId", block.getId().toString());
             row.put("blockType", block.getBlockType().name());
-            row.put("text", blockText(block));
+            row.put("text", ReviewPlaces.blockText(block));
             blocks.add(row);
         }
         List<Map<String, Object>> requirements = new ArrayList<>();
@@ -335,69 +345,75 @@ public class ProposalReviewService {
     }
 
     /**
-     * BIZ-145: 지적마다 저장 대조를 하고 통과한 것만 받은 차례로 쌓는다. 리뷰 중이 아니면 전부 거부한다.
-     * 빈 목록이거나 하나라도 저장하면 지적 저장을 한 것으로 남긴다. 전부 걸리면 고쳐 다시 저장해야 한다.
+     * BIZ-145: 그 검토관이 실행 중일 때만 받는다. 지적마다 저장 대조를 하고 통과한 것만 받은 차례로 쌓는다.
+     * 빈 목록이거나 하나라도 저장하면 그 실행이 저장한 것으로 남긴다. 전부 걸리면 고쳐 다시 저장해야 한다.
      *
      * @return saved(수), rejected[{index, reasons[]}]
      */
     @Transactional
-    public Map<String, Object> saveFindings(UUID reviewId, List<Map<String, Object>> findings) {
+    public Map<String, Object> saveFindings(UUID reviewId, ReviewerSide reviewer, List<Map<String, Object>> findings) {
         ProposalReview review = reviewRepository.findById(reviewId)
                 .orElseThrow(() -> new IllegalArgumentException("리뷰 회차가 없습니다: " + reviewId));
+        if (reviewer == null) {
+            return ReviewArgs.rejectAll(findings.size(), NO_REVIEWER);
+        }
+        ProposalReviewRun run = runRepository.findByReviewIdAndRoleAndRoundNo(reviewId, ReviewRunRole.of(reviewer), 1)
+                .filter(ProposalReviewRun::isRunning).orElse(null);
+        if (run == null || !review.isRunning()) {
+            return ReviewArgs.rejectAll(findings.size(), NOT_RUNNING);
+        }
+        Set<UUID> sectionIds = sectionsById(documents(review.getBidRequestId())).keySet();
+        ReviewPlaces places = new ReviewPlaces(proposalService, sectionIds);
         List<Map<String, Object>> rejected = new ArrayList<>();
         int saved = 0;
-        if (!review.isRunning()) {
-            for (int i = 0; i < findings.size(); i++) {
-                rejected.add(rejection(i, List.of(NOT_RUNNING)));
+        int orderNo = (int) findingRepository.countByReviewId(reviewId);
+        for (int i = 0; i < findings.size(); i++) {
+            Map<String, Object> raw = findings.get(i);
+            List<String> reasons = new ArrayList<>();
+            ReviewFindingType type = ReviewArgs.findingType(raw.get("type"));
+            if (type == null) {
+                reasons.add(ReviewArgs.TYPE_REASON);
             }
-        } else {
-            Map<UUID, ProposalSection> sections = sectionsById(documents(review.getBidRequestId()));
-            Map<UUID, Map<UUID, String>> blockTexts = new HashMap<>();
-            int orderNo = (int) findingRepository.countByReviewId(reviewId);
-            for (int i = 0; i < findings.size(); i++) {
-                Map<String, Object> raw = findings.get(i);
-                List<String> reasons = new ArrayList<>();
-                ReviewFindingType type = findingType(raw.get("type"));
-                if (type == null) {
-                    reasons.add("type 이 CONSISTENCY, COMPLIANCE, READABILITY, PROOF, EXPRESSION 가운데 하나가 아닙니다");
-                }
-                Boolean critical = bool(raw.get("critical"));
-                if (critical == null) {
-                    reasons.add("critical 이 true 나 false 가 아닙니다");
-                }
-                List<Map<String, Object>> locations = locations(raw.get("locations"), sections, blockTexts, reasons);
-                String problem = text(raw.get("problem"));
-                String fixDirection = text(raw.get("fixDirection"));
-                String basis = text(raw.get("basis"));
-                checkText("problem", problem, PROBLEM_MAX, true, reasons);
-                checkText("fixDirection", fixDirection, PROBLEM_MAX, true, reasons);
-                checkText("basis", basis, BASIS_MAX, false, reasons);
-                if (!reasons.isEmpty()) {
-                    rejected.add(rejection(i, reasons));
-                    continue;
-                }
-                findingRepository.save(ProposalReviewFinding.builder()
-                        .reviewId(reviewId)
-                        .orderNo(++orderNo)
-                        .findingType(type)
-                        .critical(critical)
-                        .locationsJson(locations)
-                        .problem(problem)
-                        .fixDirection(fixDirection)
-                        .basis(basis)
-                        .status(ReviewFindingStatus.OPEN)
-                        .build());
-                saved++;
+            Boolean critical = ReviewArgs.bool(raw.get("critical"));
+            if (critical == null) {
+                reasons.add(ReviewArgs.CRITICAL_REASON);
             }
-            if (findings.isEmpty() || saved > 0) {
-                review.recordFindings(saved, now());
+            List<Map<String, Object>> locations = List.of();
+            if (raw.get("locations") instanceof List<?> list && !list.isEmpty()) {
+                locations = places.check("locations", list, reasons);
+            } else {
+                reasons.add("locations 가 없습니다");
             }
+            String problem = ReviewArgs.text(raw.get("problem"));
+            String fixDirection = ReviewArgs.text(raw.get("fixDirection"));
+            String basis = ReviewArgs.text(raw.get("basis"));
+            ReviewArgs.checkText("problem", problem, PROBLEM_MAX, true, reasons);
+            ReviewArgs.checkText("fixDirection", fixDirection, PROBLEM_MAX, true, reasons);
+            ReviewArgs.checkText("basis", basis, BASIS_MAX, false, reasons);
+            if (!reasons.isEmpty()) {
+                rejected.add(ReviewArgs.rejection(i, reasons));
+                continue;
+            }
+            findingRepository.save(ProposalReviewFinding.builder()
+                    .reviewId(reviewId)
+                    .orderNo(++orderNo)
+                    .reviewer(reviewer)
+                    .findingType(type)
+                    .critical(critical)
+                    .locationsJson(locations)
+                    .problem(problem)
+                    .fixDirection(fixDirection)
+                    .basis(basis)
+                    .build());
+            saved++;
         }
-        log.info("[CR-174] 리뷰 지적 저장: review={}, saved={}, rejected={}", reviewId, saved, rejected.size());
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("saved", saved);
-        result.put("rejected", rejected);
-        return result;
+        if (findings.isEmpty() || saved > 0) {
+            LocalDateTime now = now();
+            review.recordFindings(saved, now);
+            run.recordSaved(now);
+        }
+        log.info("[CR-212] 리뷰 지적 저장: review={}, reviewer={}, saved={}, rejected={}", reviewId, reviewer, saved, rejected.size());
+        return ReviewArgs.result(saved, rejected);
     }
 
     /** BIZ-147: 블록 차례, 블록 꼴, 내용으로 만든 SHA-256 */
@@ -420,18 +436,75 @@ public class ProposalReviewService {
         }
     }
 
-    /** BIZ-145: 처리 전 지적의 자리 가운데 한 절이라도 시작 때 지문과 지금 지문이 다르면 지남이다 */
-    static boolean stale(ProposalReviewFinding finding, ProposalReview review, Map<UUID, String> currentHashes) {
-        if (!finding.isOpen()) {
+    /** BIZ-145: 처리 전 판정할 지적에 들어 있는 리뷰 지적의 자리 가운데 한 절이라도 시작 때 지문과 지금 지문이 다르면 지남이다 */
+    static boolean stale(ProposalReviewIssue issue, List<ProposalReviewFinding> members, ProposalReview review,
+                         Map<UUID, String> currentHashes) {
+        if (!issue.isOpen()) {
             return false;
         }
-        for (UUID sectionId : finding.sectionIds()) {
-            String then = review.sectionHash(sectionId);
-            if (then == null || !then.equals(currentHashes.get(sectionId))) {
-                return true;
+        for (ProposalReviewFinding finding : members) {
+            for (UUID sectionId : finding.sectionIds()) {
+                String then = review.sectionHash(sectionId);
+                if (then == null || !then.equals(currentHashes.get(sectionId))) {
+                    return true;
+                }
             }
         }
         return false;
+    }
+
+    /** BIZ-146: 판정관이 선택한 리뷰 지적이 고칠 것이다. 선택이 없으면(두 검토관 일치, 예전 회차) 들어 있는 지적 전부다 */
+    static List<ProposalReviewFinding> fixFindings(List<ProposalReviewFinding> members) {
+        List<ProposalReviewFinding> selected = members.stream().filter(ProposalReviewFinding::isSelected).toList();
+        return selected.isEmpty() ? members : selected;
+    }
+
+    /**
+     * 목록 순서 (T3-1 proposal_review_issues). 치명인 문제 맞음, 판단 필요, 문제 맞음, 판정 전, 문제 아님 순이고
+     * 같은 칸 안은 order_no 순이다. 예전 회차는 치명 먼저, order_no 순이다
+     */
+    static Comparator<ProposalReviewIssue> listOrder(boolean legacy, Map<UUID, List<ProposalReviewFinding>> members) {
+        if (legacy) {
+            return Comparator.comparing((ProposalReviewIssue i) -> !critical(i, members.getOrDefault(i.getId(), List.of())))
+                    .thenComparingInt(ProposalReviewIssue::getOrderNo);
+        }
+        return Comparator.comparingInt((ProposalReviewIssue i) -> bucket(i, members.getOrDefault(i.getId(), List.of())))
+                .thenComparingInt(ProposalReviewIssue::getOrderNo);
+    }
+
+    private static int bucket(ProposalReviewIssue issue, List<ProposalReviewFinding> members) {
+        ReviewVerdict verdict = issue.getVerdict();
+        if (verdict == null) {
+            return 3;
+        }
+        return switch (verdict) {
+            case VALID -> critical(issue, members) ? 0 : 2;
+            case NEEDS_DECISION -> 1;
+            case NOT_VALID -> 4;
+        };
+    }
+
+    /** 판정한 값이 있으면 그것이고 판정 전이면 들어 있는 지적 가운데 하나라도 치명이면 치명이다 */
+    static boolean critical(ProposalReviewIssue issue, List<ProposalReviewFinding> members) {
+        if (issue.getCritical() != null) {
+            return issue.getCritical();
+        }
+        return members.stream().anyMatch(ProposalReviewFinding::isCritical);
+    }
+
+    static ReviewFindingType type(ProposalReviewIssue issue, List<ProposalReviewFinding> members) {
+        if (issue.getFindingType() != null) {
+            return issue.getFindingType();
+        }
+        return members.isEmpty() ? null : members.get(0).getFindingType();
+    }
+
+    static String foundBy(List<ProposalReviewFinding> members) {
+        Set<ReviewerSide> sides = members.stream().map(ProposalReviewFinding::getReviewer).collect(Collectors.toSet());
+        if (sides.size() > 1) {
+            return BOTH;
+        }
+        return sides.isEmpty() ? null : sides.iterator().next().name();
     }
 
     private Map<UUID, String> currentHashes(Collection<ProposalSection> sections) {
@@ -442,10 +515,12 @@ public class ProposalReviewService {
         return hashes;
     }
 
-    /** 처리 전이 아닌 지적이나 지금 회차가 없는 건은 지문을 다시 셀 일이 없다 */
-    private Map<UUID, String> currentHashesFor(List<ProposalReviewFinding> findings, Map<UUID, ProposalSection> sections) {
+    /** 처리 전이 아닌 지적은 지문을 다시 셀 일이 없다 */
+    private Map<UUID, String> currentHashesFor(List<ProposalReviewIssue> issues, Map<UUID, List<ProposalReviewFinding>> members,
+                                               Map<UUID, ProposalSection> sections) {
         Set<UUID> ids = new HashSet<>();
-        findings.stream().filter(ProposalReviewFinding::isOpen).forEach(f -> ids.addAll(f.sectionIds()));
+        issues.stream().filter(ProposalReviewIssue::isOpen)
+                .forEach(i -> members.getOrDefault(i.getId(), List.of()).forEach(f -> ids.addAll(f.sectionIds())));
         ids.retainAll(sections.keySet());
         return currentHashes(ids.stream().map(sections::get).toList());
     }
@@ -456,8 +531,7 @@ public class ProposalReviewService {
         List<DocumentSections> tree = tree(bidRequest);
         StartBlocker blocker = startBlocker(bidRequest, tree, review);
         if (review == null) {
-            return new Overview(null, blocker == null, blocker == null ? null : blocker.name(),
-                    new Summary(0, 0, 0, 0, 0), List.of());
+            return new Overview(null, blocker == null, blocker == null ? null : blocker.name(), Summary.EMPTY, List.of());
         }
         Map<UUID, ProposalSection> sections = sectionsById(tree);
         Map<UUID, BidDocument> sectionDocument = new HashMap<>();
@@ -468,43 +542,80 @@ public class ProposalReviewService {
                 sectionOrder.put(s.getId(), sectionOrder.size());
             }
         }
-        List<ProposalReviewFinding> findings = new ArrayList<>(findingRepository.findByReviewIdOrderByOrderNoAsc(review.getId()));
-        findings.sort(Comparator.comparing((ProposalReviewFinding f) -> !f.isCritical())
-                .thenComparing(ProposalReviewFinding::getOrderNo));
-        Map<UUID, String> currentHashes = currentHashesFor(findings, sections);
+        Map<UUID, List<ProposalReviewFinding>> members = findingsByIssue(review.getId());
+        List<ProposalReviewIssue> issues = new ArrayList<>(issueRepository.findByReviewIdOrderByOrderNoAsc(review.getId()));
+        issues.sort(listOrder(review.isLegacy(), members));
+        Map<UUID, List<ProposalReviewJudgment>> judgments = issues.isEmpty() ? Map.of()
+                : judgmentRepository.findByIssueIdIn(issues.stream().map(ProposalReviewIssue::getId).toList()).stream()
+                .collect(Collectors.groupingBy(ProposalReviewJudgment::getIssueId));
+        Map<UUID, String> currentHashes = currentHashesFor(issues, members, sections);
 
-        List<Finding> views = new ArrayList<>();
-        long critical = 0, open = 0, applied = 0, declined = 0, staleCount = 0;
-        for (ProposalReviewFinding f : findings) {
-            boolean stale = stale(f, review, currentHashes);
-            critical += f.isCritical() ? 1 : 0;
-            open += f.getStatus() == ReviewFindingStatus.OPEN ? 1 : 0;
-            applied += f.getStatus() == ReviewFindingStatus.APPLIED ? 1 : 0;
-            declined += f.getStatus() == ReviewFindingStatus.DECLINED ? 1 : 0;
-            staleCount += stale ? 1 : 0;
-            List<Location> locations = new ArrayList<>();
-            for (Map<String, Object> loc : f.getLocationsJson()) {
-                UUID sectionId = UUID.fromString(String.valueOf(loc.get("sectionId")));
-                ProposalSection section = sections.get(sectionId);
-                BidDocument document = sectionDocument.get(sectionId);
-                locations.add(new Location(document == null ? null : document.getDocumentType().name(),
-                        document == null ? null : document.getId(), sectionId,
-                        section == null ? null : section.getSubfactorLabel(),
-                        section == null ? null : section.getTitle(), sectionOrder.get(sectionId),
-                        UUID.fromString(String.valueOf(loc.get("blockId"))), String.valueOf(loc.get("quote"))));
+        List<Issue> views = new ArrayList<>();
+        long valid = 0, critical = 0, needsDecision = 0, notValid = 0, open = 0, applied = 0, declined = 0, staleCount = 0;
+        for (ProposalReviewIssue issue : issues) {
+            List<ProposalReviewFinding> inIssue = members.getOrDefault(issue.getId(), List.of());
+            ReviewVerdict verdict = issue.getVerdict();
+            boolean counted = verdict != ReviewVerdict.NOT_VALID;
+            boolean isCritical = critical(issue, inIssue);
+            boolean stale = stale(issue, inIssue, review, currentHashes);
+            valid += verdict == ReviewVerdict.VALID ? 1 : 0;
+            needsDecision += verdict == ReviewVerdict.NEEDS_DECISION ? 1 : 0;
+            notValid += verdict == ReviewVerdict.NOT_VALID ? 1 : 0;
+            critical += counted && isCritical ? 1 : 0;
+            open += counted && issue.isOpen() ? 1 : 0;
+            applied += issue.getStatus() == ReviewFindingStatus.APPLIED ? 1 : 0;
+            declined += issue.getStatus() == ReviewFindingStatus.DECLINED ? 1 : 0;
+            staleCount += counted && stale ? 1 : 0;
+
+            List<Finding> findingViews = new ArrayList<>();
+            for (ProposalReviewFinding f : inIssue) {
+                findingViews.add(new Finding(f.getId(), f.getReviewer(), f.getFindingType(), f.isCritical(),
+                        locations(f, sections, sectionDocument, sectionOrder), f.getProblem(), f.getFixDirection(),
+                        f.getBasis(), f.isSelected()));
             }
-            views.add(new Finding(f.getId(), views.size() + 1, f.getFindingType(), f.isCritical(), locations,
-                    f.getProblem(), f.getFixDirection(), f.getBasis(), f.getStatus(), stale, f.getDeclineReason(),
-                    analysisService.person(f.getDecidedBy()), f.getDecidedAt()));
+            List<Judgment> judgmentViews = judgments.getOrDefault(issue.getId(), List.of()).stream()
+                    .sorted(Comparator.comparingInt(ProposalReviewJudgment::getRoundNo)
+                            .thenComparingInt(j -> ReviewRunRole.JUDGES.indexOf(ReviewRunRole.of(j.getJudge()))))
+                    .map(j -> new Judgment(j.getJudge(), j.getRoundNo(), j.getVerdict(), j.getReason(),
+                            j.getQuotesJson() == null ? List.of() : j.getQuotesJson(), j.getWillChange(), j.getChanged()))
+                    .toList();
+            List<Criterion> criteria = issue.getCriteriaJson() == null ? List.of() : issue.getCriteriaJson().stream()
+                    .map(c -> new Criterion(ReviewArgs.integer(c.get("no")), ReviewArgs.bool(c.get("passed")),
+                            ReviewArgs.text(c.get("note"))))
+                    .toList();
+            views.add(new Issue(issue.getId(), views.size() + 1, issue.getKind(), verdict, issue.getVerdictSource(),
+                    foundBy(inIssue), type(issue, inIssue), isCritical, issue.getStatus(), stale, issue.getDeclineReason(),
+                    analysisService.person(issue.getDecidedBy()), issue.getDecidedAt(), issue.getArbiterReason(),
+                    criteria, findingViews, judgmentViews));
         }
-        Review head = new Review(review.getId(), review.getStatus(), review.getEvaluationMethod(),
-                analysisService.person(review.getStartedBy()), review.getStartedAt(), review.getFinishedAt(),
-                review.getFailureReason(), review.getFindingCount());
+        List<Run> runs = runRepository.findByReviewIdOrderBySeqNoAsc(review.getId()).stream()
+                .map(r -> new Run(r.getRole(), r.getRoundNo(), r.getSeqNo(), r.getStatus(), r.getStartedAt(),
+                        r.getFinishedAt(), r.getFailureCode(), r.getFailureReason()))
+                .toList();
+        Review head = new Review(review.getId(), review.getStatus(), review.getPhase(), review.isLegacy(),
+                review.getEvaluationMethod(), analysisService.person(review.getStartedBy()), review.getStartedAt(),
+                review.getFinishedAt(), review.getFailureReason(), review.getFindingCount(), runs);
         return new Overview(head, blocker == null, blocker == null ? null : blocker.name(),
-                new Summary(critical, open, applied, declined, staleCount), views);
+                new Summary(valid, critical, needsDecision, notValid, open, applied, declined, staleCount), views);
     }
 
-    /** 제출 검사 알림 줄 (BID-COMP-004): 끝난 회차가 있는지, 처리 전 수, 지남 수 */
+    private static List<Location> locations(ProposalReviewFinding f, Map<UUID, ProposalSection> sections,
+                                            Map<UUID, BidDocument> sectionDocument, Map<UUID, Integer> sectionOrder) {
+        List<Location> locations = new ArrayList<>();
+        for (Map<String, Object> loc : f.getLocationsJson()) {
+            UUID sectionId = UUID.fromString(String.valueOf(loc.get("sectionId")));
+            ProposalSection section = sections.get(sectionId);
+            BidDocument document = sectionDocument.get(sectionId);
+            locations.add(new Location(document == null ? null : document.getDocumentType().name(),
+                    document == null ? null : document.getId(), sectionId,
+                    section == null ? null : section.getSubfactorLabel(),
+                    section == null ? null : section.getTitle(), sectionOrder.get(sectionId),
+                    UUID.fromString(String.valueOf(loc.get("blockId"))), String.valueOf(loc.get("quote"))));
+        }
+        return locations;
+    }
+
+    /** 제출 검사 알림 줄 (BID-COMP-004): 완료된 회차가 있는지, 처리 전 수, 지남 수. 판정할 지적 단위다 */
     @Transactional(readOnly = true)
     public Map<String, Object> submissionNotice(UUID bidRequestId) {
         Overview overview = overview(bidRequestId);
@@ -538,7 +649,7 @@ public class ProposalReviewService {
         return null;
     }
 
-    /** BIZ-162: 입찰 건이 쓸 분석이 끝난 공고문이 있는지. 공개 여부는 보지 않는다 */
+    /** BIZ-162: 입찰 건이 쓸 분석이 완료된 공고문이 있는지. 공개 여부는 보지 않는다 */
     private boolean noticeReady(BidRequest bidRequest) {
         return documentCompositionService.noticeReady(bidRequest.getOpportunity().getId());
     }
@@ -563,11 +674,22 @@ public class ProposalReviewService {
         return byId;
     }
 
-    /** 반영할 지적 가운데 그 절에 걸린 것. 인용은 그 절의 자리만 싣는다 */
-    private static List<Map<String, Object>> fixItems(UUID sectionId, List<ProposalReviewFinding> chosen) {
+    /** 판정할 지적마다 들어 있는 리뷰 지적. order_no 순이다 */
+    private Map<UUID, List<ProposalReviewFinding>> findingsByIssue(UUID reviewId) {
+        Map<UUID, List<ProposalReviewFinding>> byIssue = new LinkedHashMap<>();
+        for (ProposalReviewFinding f : findingRepository.findByReviewIdOrderByOrderNoAsc(reviewId)) {
+            if (f.getIssueId() != null) {
+                byIssue.computeIfAbsent(f.getIssueId(), k -> new ArrayList<>()).add(f);
+            }
+        }
+        return byIssue;
+    }
+
+    /** 고칠 것 가운데 그 절에 걸린 것. 인용은 그 절의 자리만 싣는다 */
+    private static List<Map<String, Object>> fixItems(UUID sectionId, List<ProposalReviewFinding> fixes, Map<UUID, UUID> issueOf) {
         List<Map<String, Object>> items = new ArrayList<>();
         String id = sectionId.toString();
-        for (ProposalReviewFinding f : chosen) {
+        for (ProposalReviewFinding f : fixes) {
             List<String> quotes = f.getLocationsJson().stream()
                     .filter(l -> id.equals(String.valueOf(l.get("sectionId"))))
                     .map(l -> String.valueOf(l.get("quote")))
@@ -576,6 +698,7 @@ public class ProposalReviewService {
                 continue;
             }
             Map<String, Object> item = new LinkedHashMap<>();
+            item.put("issueId", issueOf.get(f.getId()).toString());
             item.put("findingId", f.getId().toString());
             item.put("type", f.getFindingType().name());
             item.put("quotes", quotes);
@@ -591,119 +714,6 @@ public class ProposalReviewService {
         Map<String, Object> design = winStrategyService.approvedForDesign(bidRequestId);
         Object method = design == null ? null : design.get("method");
         return method == null ? UNKNOWN_METHOD : method.toString();
-    }
-
-    private List<Map<String, Object>> locations(Object raw, Map<UUID, ProposalSection> sections,
-                                                Map<UUID, Map<UUID, String>> blockTexts, List<String> reasons) {
-        if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            reasons.add("locations 가 없습니다");
-            return List.of();
-        }
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (int i = 0; i < list.size(); i++) {
-            Map<String, Object> loc = list.get(i) instanceof Map<?, ?> m ? castMap(m) : Map.of();
-            String at = "locations[" + i + "] ";
-            UUID sectionId = parseUuid(loc.get("sectionId"));
-            UUID blockId = parseUuid(loc.get("blockId"));
-            String quote = text(loc.get("quote"));
-            if (sectionId == null || !sections.containsKey(sectionId)) {
-                reasons.add(at + "sectionId 가 이 입찰 건의 절이 아닙니다");
-                continue;
-            }
-            Map<UUID, String> texts = blockTexts.computeIfAbsent(sectionId, id -> {
-                Map<UUID, String> byBlock = new HashMap<>();
-                proposalService.getBlocks(id).forEach(b -> byBlock.put(b.getId(), blockText(b)));
-                return byBlock;
-            });
-            if (blockId == null || !texts.containsKey(blockId)) {
-                reasons.add(at + "blockId 가 그 절의 블록이 아닙니다");
-                continue;
-            }
-            if (quote == null) {
-                reasons.add(at + "quote 가 비었습니다");
-                continue;
-            }
-            if (!normalize(texts.get(blockId)).contains(normalize(quote))) {
-                reasons.add(at + "quote 가 그 블록 글에 그대로 없습니다");
-                continue;
-            }
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("sectionId", sectionId.toString());
-            row.put("blockId", blockId.toString());
-            row.put("quote", quote);
-            out.add(row);
-        }
-        return out;
-    }
-
-    static String blockText(ProposalBlock block) {
-        return String.join("\n", SectionBodyCheck.lines(block.getContentJson()));
-    }
-
-    static String normalize(String s) {
-        return s.replaceAll("[\\s\\u00A0]+", " ").trim();
-    }
-
-    private static void checkText(String field, String value, int max, boolean required, List<String> reasons) {
-        if (value == null) {
-            if (required) {
-                reasons.add(field + " 가 비었습니다");
-            }
-        } else if (value.length() > max) {
-            reasons.add(field + " 가 " + max + "자를 넘습니다");
-        }
-    }
-
-    private static ReviewFindingType findingType(Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        try {
-            return ReviewFindingType.valueOf(raw.toString().trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
-    }
-
-    private static Boolean bool(Object raw) {
-        if (raw instanceof Boolean b) {
-            return b;
-        }
-        if (raw != null && ("true".equalsIgnoreCase(raw.toString()) || "false".equalsIgnoreCase(raw.toString()))) {
-            return Boolean.parseBoolean(raw.toString());
-        }
-        return null;
-    }
-
-    private static String text(Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        String s = raw.toString().trim();
-        return s.isEmpty() ? null : s;
-    }
-
-    private static UUID parseUuid(Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        try {
-            return UUID.fromString(raw.toString().trim());
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> castMap(Map<?, ?> m) {
-        return (Map<String, Object>) m;
-    }
-
-    private static Map<String, Object> rejection(int index, List<String> reasons) {
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("index", index);
-        r.put("reasons", reasons);
-        return r;
     }
 
     private ProposalReview current(UUID bidRequestId) {

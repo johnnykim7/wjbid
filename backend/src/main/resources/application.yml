@@ -206,6 +206,11 @@ app:
       bid-analysis: ${AIMBASE_WF_BID_ANALYSIS:bid-analysis}  # CR-170
       win-strategy: ${AIMBASE_WF_WIN_STRATEGY:win-strategy}  # CR-171
       proposal-review: ${AIMBASE_WF_PROPOSAL_REVIEW:proposal-review}  # CR-174
+      # CR-212: GPT 검토관, 심사위원(Claude, GPT), 판정관
+      proposal-review-gpt: ${AIMBASE_WF_PROPOSAL_REVIEW_GPT:proposal-review-gpt}
+      proposal-review-judge: ${AIMBASE_WF_PROPOSAL_REVIEW_JUDGE:proposal-review-judge}
+      proposal-review-judge-gpt: ${AIMBASE_WF_PROPOSAL_REVIEW_JUDGE_GPT:proposal-review-judge-gpt}
+      proposal-review-arbiter: ${AIMBASE_WF_PROPOSAL_REVIEW_ARBITER:proposal-review-arbiter}
       # CR-022 (재구현): 공고 본문 영→한 번역
       opportunity-description-translation: ${AIMBASE_WF_OPP_DESC_TRANSLATION:translate-opportunity-description}
       # CR-022 (재구현): 공고 제목 영→한 번역

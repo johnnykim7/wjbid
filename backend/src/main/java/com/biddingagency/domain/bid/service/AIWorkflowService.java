@@ -9,7 +9,6 @@ import com.biddingagency.domain.bid.entity.ClientDocument;
 import com.biddingagency.domain.bid.repository.BidRequestRepository;
 import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
 import com.biddingagency.domain.planning.service.ProposalPlanningService;
-import com.biddingagency.domain.review.service.ProposalReviewService;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.service.BidDocumentService;
@@ -90,9 +89,6 @@ public class AIWorkflowService {
 
     // CR-173: 정부 양식 채움 검사
     private final FormFillService formFillService;
-
-    // CR-174: 전체 리뷰
-    private final ProposalReviewService proposalReviewService;
 
     // ─────────────────────────────────────────────────────────────────────────
     // 고객 서류 읽기 (CR-169, ANALYZING 진입과 다시 읽기)
@@ -406,25 +402,6 @@ public class AIWorkflowService {
         } catch (Exception e) {
             log.error("[CR-174] 절 다시 쓰기 뒤 다시 묶기 실패: documentId={}", documentId, e);
         }
-    }
-
-    /**
-     * CR-174 BIZ-147: 전체 리뷰 실행. 회차는 요청 트랜잭션에서 이미 리뷰 중이고 그 트랜잭션이 저장된 뒤 불린다.
-     * 워크플로우가 끝나면 지적 저장이 있었는지로 끝과 실패를 가른다.
-     */
-    @Async("llmTaskExecutor")
-    public void runReviewAsync(UUID bidRequestId, UUID reviewId) {
-        Map<String, Object> input = Map.of(
-                "bidRequestId", bidRequestId.toString(),
-                "reviewId", reviewId.toString());
-        try {
-            llmPlatformClient.runProposalReview(input);
-        } catch (Exception e) {
-            log.error("[CR-174] 전체 리뷰 워크플로우 실패: bidRequestId={}, review={}", bidRequestId, reviewId, e);
-            proposalReviewService.markFailed(reviewId, "리뷰 워크플로우 오류: " + e.getMessage());
-            return;
-        }
-        proposalReviewService.finishRun(reviewId);
     }
 
     /**

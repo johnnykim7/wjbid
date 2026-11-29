@@ -65,6 +65,19 @@ public class LLMPlatformClient {
     @Value("${app.aimbase.workflows.proposal-review:proposal-review}")
     private String proposalReviewWorkflowId;
 
+    // CR-212: GPT 검토관, 심사위원(Claude, GPT), 판정관. 결과는 MCP save_review_findings, save_judgments, save_arbitration 로 저장한다.
+    @Value("${app.aimbase.workflows.proposal-review-gpt:proposal-review-gpt}")
+    private String proposalReviewGptWorkflowId;
+
+    @Value("${app.aimbase.workflows.proposal-review-judge:proposal-review-judge}")
+    private String proposalReviewJudgeWorkflowId;
+
+    @Value("${app.aimbase.workflows.proposal-review-judge-gpt:proposal-review-judge-gpt}")
+    private String proposalReviewJudgeGptWorkflowId;
+
+    @Value("${app.aimbase.workflows.proposal-review-arbiter:proposal-review-arbiter}")
+    private String proposalReviewArbiterWorkflowId;
+
     // CR-031: 충실성 검증 (Haiku)
     @Value("${app.aimbase.workflows.proposal-verify-fidelity:proposal-verify-fidelity}")
     private String proposalVerifyFidelityWorkflowId;
@@ -312,12 +325,37 @@ public class LLMPlatformClient {
     }
 
     /**
-     * CR-174 전체 리뷰: proposal-review 워크플로우 실행.
-     * 입력: reviewId, bidRequestId. 리뷰는 본문을 고치지 않고 MCP save_review_findings 로 리뷰 지적만 저장한다.
+     * CR-174 전체 리뷰, CR-212 Claude 검토관: proposal-review 워크플로우 실행.
+     * 입력: reviewId, bidRequestId, reviewer. 리뷰는 본문을 고치지 않고 MCP save_review_findings 로 리뷰 지적만 저장한다.
+     * onRunStarted 로 runId 를 실행 줄에 남긴다.
      */
-    public WorkflowRunResponse runProposalReview(Map<String, Object> input) {
-        log.info("Aimbase: 전체 리뷰 시작 bidRequestId={}, reviewId={}", input.get("bidRequestId"), input.get("reviewId"));
-        return runWorkflowAndWait(proposalReviewWorkflowId, input);
+    public WorkflowRunResponse runProposalReview(Map<String, Object> input, java.util.function.Consumer<String> onRunStarted) {
+        log.info("Aimbase: 전체 리뷰 Claude 검토관 시작 reviewId={}", input.get("reviewId"));
+        return runWorkflowAndWait(proposalReviewWorkflowId, input, onRunStarted);
+    }
+
+    /** CR-212 GPT 검토관: 입력과 지시문은 proposal-review 와 같고 연결만 Codex 다 */
+    public WorkflowRunResponse runProposalReviewGpt(Map<String, Object> input, java.util.function.Consumer<String> onRunStarted) {
+        log.info("Aimbase: 전체 리뷰 GPT 검토관 시작 reviewId={}", input.get("reviewId"));
+        return runWorkflowAndWait(proposalReviewGptWorkflowId, input, onRunStarted);
+    }
+
+    /** CR-212 심사위원 C1, C2: 입력 reviewId, judge, roundNo. MCP save_judgments 로 판정을 저장한다 */
+    public WorkflowRunResponse runProposalReviewJudge(Map<String, Object> input, java.util.function.Consumer<String> onRunStarted) {
+        log.info("Aimbase: 전체 리뷰 심사 시작 reviewId={}, judge={}, roundNo={}", input.get("reviewId"), input.get("judge"), input.get("roundNo"));
+        return runWorkflowAndWait(proposalReviewJudgeWorkflowId, input, onRunStarted);
+    }
+
+    /** CR-212 심사위원 G1, G2: 입력과 지시문은 proposal-review-judge 와 같고 연결만 Codex 다 */
+    public WorkflowRunResponse runProposalReviewJudgeGpt(Map<String, Object> input, java.util.function.Consumer<String> onRunStarted) {
+        log.info("Aimbase: 전체 리뷰 심사 시작 reviewId={}, judge={}, roundNo={}", input.get("reviewId"), input.get("judge"), input.get("roundNo"));
+        return runWorkflowAndWait(proposalReviewJudgeGptWorkflowId, input, onRunStarted);
+    }
+
+    /** CR-212 판정관: 입력 reviewId. MCP save_arbitration 으로 판정을 저장한다 */
+    public WorkflowRunResponse runProposalReviewArbiter(Map<String, Object> input, java.util.function.Consumer<String> onRunStarted) {
+        log.info("Aimbase: 전체 리뷰 판정관 시작 reviewId={}", input.get("reviewId"));
+        return runWorkflowAndWait(proposalReviewArbiterWorkflowId, input, onRunStarted);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -589,7 +627,8 @@ public class LLMPlatformClient {
             }
 
             if (pollResponse.isFailed()) {
-                throw new LLMPlatformException("워크플로우 실행 실패: runId=" + runId + ", error=" + pollResponse.getErrorAsString());
+                throw new LLMPlatformException("워크플로우 실행 실패: runId=" + runId + ", error=" + pollResponse.getErrorAsString(),
+                        pollResponse.errorKind());
             }
 
             // run 이 취소(cancelled)되면 completed/failed 가 아니므로 종료 조건에 명시적으로 포함한다.
@@ -601,7 +640,8 @@ public class LLMPlatformClient {
             }
         }
 
-        throw new LLMPlatformException("워크플로우 타임아웃: runId=" + runId + " (" + maxPollingAttempts + "회 폴링 초과)");
+        throw new LLMPlatformException("워크플로우 타임아웃: runId=" + runId + " (" + maxPollingAttempts + "회 폴링 초과)",
+                WorkflowErrorKind.TIMEOUT);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

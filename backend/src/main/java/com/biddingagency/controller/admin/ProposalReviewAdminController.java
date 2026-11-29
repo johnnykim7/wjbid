@@ -30,7 +30,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admin/bid-requests/{id}")
 @RequiredArgsConstructor
-@Tag(name = "Admin - Proposal Review", description = "CR-174 전체 리뷰와 최종 파일 검사")
+@Tag(name = "Admin - Proposal Review", description = "CR-174, CR-212 전체 리뷰와 최종 파일 검사")
 @PreAuthorize("hasRole('ADMIN')")
 @AdminMenuAccess(AdminMenu.BID_REQUESTS)
 public class ProposalReviewAdminController {
@@ -39,7 +39,7 @@ public class ProposalReviewAdminController {
     private final FinalFileCheckService finalFileCheckService;
 
     @GetMapping("/review")
-    @Operation(summary = "전체 리뷰 조회", description = "지금 회차, 시작 가능 여부와 사유, 요약, 지적 목록(치명이 먼저)")
+    @Operation(summary = "전체 리뷰 조회", description = "지금 회차와 실행 줄, 시작 가능 여부와 사유, 요약, 판정할 지적 목록(BIZ-165 순서)")
     public ResponseEntity<Overview> overview(@PathVariable UUID id) {
         return ResponseEntity.ok(reviewService.overview(id));
     }
@@ -52,20 +52,20 @@ public class ProposalReviewAdminController {
     }
 
     @PostMapping("/review/apply")
-    @Operation(summary = "리뷰 지적 반영", description = "거부 조건(BIZ-146)에 하나라도 걸리면 409 와 rejected. 받으면 202 와 다시 쓸 절 목록")
+    @Operation(summary = "리뷰 지적 반영", description = "판정할 지적 단위. 거부 조건(BIZ-146)에 하나라도 걸리면 409 와 rejected. 받으면 202 와 다시 쓸 절 목록")
     public ResponseEntity<ApplyResult> apply(@PathVariable UUID id,
                                              @RequestBody(required = false) ApplyRequest request,
                                              @AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(reviewService.apply(id,
-                request == null ? null : request.findingIds(), userDetails.getMember().getId()));
+                request == null ? null : request.issueIds(), userDetails.getMember().getId()));
     }
 
-    @PostMapping("/review/findings/{findingId}/decline")
-    @Operation(summary = "리뷰 지적 받지 않음", description = "이유가 없으면 400, 처리 전 지적이 아니면 409")
-    public ResponseEntity<Overview> decline(@PathVariable UUID id, @PathVariable UUID findingId,
+    @PostMapping("/review/issues/{issueId}/decline")
+    @Operation(summary = "리뷰 지적 받지 않음", description = "판정할 지적 단위. 이유가 없으면 400, 처리 전 지적이 아니면 409")
+    public ResponseEntity<Overview> decline(@PathVariable UUID id, @PathVariable UUID issueId,
                                             @RequestBody(required = false) DeclineRequest request,
                                             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(reviewService.decline(id, findingId, request == null ? null : request.reason(),
+        return ResponseEntity.ok(reviewService.decline(id, issueId, request == null ? null : request.reason(),
                 userDetails.getMember().getId()));
     }
 

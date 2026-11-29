@@ -154,6 +154,10 @@ public class McpDispatcher {
             case "get_review_context"          -> proposalReviewMcpTool.getReviewContext(args);
             case "get_review_section"          -> proposalReviewMcpTool.getReviewSection(args);
             case "save_review_findings"        -> proposalReviewMcpTool.saveReviewFindings(args);
+            // CR-212 심사위원과 판정관
+            case "get_judge_issues"            -> proposalReviewMcpTool.getJudgeIssues(args);
+            case "save_judgments"              -> proposalReviewMcpTool.saveJudgments(args);
+            case "save_arbitration"            -> proposalReviewMcpTool.saveArbitration(args);
             default -> throw new IllegalArgumentException("알 수 없는 도구: " + toolName);
         };
     }

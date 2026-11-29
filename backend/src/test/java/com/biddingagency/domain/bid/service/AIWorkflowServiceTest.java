@@ -78,7 +78,6 @@ class AIWorkflowServiceTest {
     @Mock private com.biddingagency.domain.bid.repository.BidRequestRepository bidRequestRepository;
     @Mock private com.biddingagency.domain.planning.service.ProposalPlanningService planningService;
     @Mock private com.biddingagency.domain.proposal.service.FormFillService formFillService;
-    @Mock private com.biddingagency.domain.review.service.ProposalReviewService proposalReviewService;
 
     @InjectMocks
     private AIWorkflowService aiWorkflowService;
@@ -563,7 +562,7 @@ class AIWorkflowServiceTest {
         verify(llmPlatformClient, org.mockito.Mockito.times(2)).runWriteSection(any());
     }
 
-    // TC-DOC-512, 536 ~ 543: 리뷰 실행, 고칠 것, 다시 묶기 (CR-174, BIZ-146, BIZ-147)
+    // TC-DOC-536 ~ 543: 고칠 것, 다시 묶기 (CR-174, BIZ-146)
 
     private void givenVerdicts(UUID sectionId, com.biddingagency.domain.proposal.entity.Verdict... verdicts) {
         org.mockito.stubbing.OngoingStubbing<Optional<com.biddingagency.domain.proposal.entity.VerificationLog>> stub =
@@ -587,18 +586,6 @@ class AIWorkflowServiceTest {
         return Map.of("source", "REVIEW", "reviewId", UUID.randomUUID().toString(),
                 "items", List.of(Map.of("type", "PROOF", "quotes", List.of("We deliver"),
                         "problem", "근거가 없습니다", "fixDirection", "붙임을 가리킵니다")));
-    }
-
-    @Test
-    @DisplayName("TC-DOC-512 리뷰_워크플로우실패_실패")
-    void 리뷰_워크플로우실패_실패() {
-        UUID reviewId = UUID.randomUUID();
-        given(llmPlatformClient.runProposalReview(any())).willThrow(new RuntimeException("timeout"));
-
-        aiWorkflowService.runReviewAsync(UUID.randomUUID(), reviewId);
-
-        verify(proposalReviewService).markFailed(eq(reviewId), startsWith("리뷰 워크플로우 오류"));
-        verify(proposalReviewService, never()).finishRun(any());
     }
 
     @Test

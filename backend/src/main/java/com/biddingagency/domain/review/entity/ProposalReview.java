@@ -59,12 +59,26 @@ public class ProposalReview extends BaseEntity {
     @Builder.Default
     private int findingCount = 0;
 
+    /** CR-212 전 회차는 NULL 이다 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "phase", length = 20)
+    private ReviewPhase phase;
+
     public boolean isRunning() {
         return status == ReviewStatus.RUNNING;
     }
 
     public boolean isDone() {
         return status == ReviewStatus.DONE;
+    }
+
+    /** CR-212 전 회차. 판정, 찾은 쪽, 진행 단계가 없다 */
+    public boolean isLegacy() {
+        return phase == null;
+    }
+
+    public void enter(ReviewPhase phase) {
+        this.phase = phase;
     }
 
     public void recordFindings(int saved, LocalDateTime now) {
