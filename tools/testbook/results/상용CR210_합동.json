@@ -90,6 +90,101 @@
           "at": "2026-11-29 17:25:03"
         }
       }
+    },
+    "WJBID_10169": {
+      "testId": "WJBID_10169",
+      "result": "NG",
+      "steps": [
+        "pass",
+        "pass",
+        "pass",
+        "pass",
+        "pass",
+        "fail",
+        "pass"
+      ],
+      "route": "절차대로",
+      "comment": "사용자가 이번 회차 판정을 AI 에게 맡김(11/29 17:20 \"지금은 ai가 판단해주시고 다음에는 제가 직접 돌려본것으로 판단할게요\"). 다음 회차는 사용자가 직접 판정한다. 기대결과 6 미충족. 다시 쓴 사업 허가 절에 \"SAM 등록과 FAR 52.212-3 진술과 인증이 유효하다(are current and valid)\" 는 문장이 남았고 회원 회사 칸(UEI, CAGE 비어 있음)과 근거 서류 사실 어디에도 없다. 처분 업체 허가가 갖춰져 있다는 문장은 없어졌다. 나머지 여섯 줄 충족",
+      "date": "2026-11-30",
+      "at": "2026-11-30 07:20:54",
+      "tester": "합동",
+      "by": [
+        "AI",
+        "AI",
+        "AI",
+        "AI",
+        "AI",
+        "AI",
+        "AI"
+      ],
+      "evidence": {
+        "0": {
+          "q": "세 절 본문에 평가자나 정부가 판정에 이른다는 문장이 있는지",
+          "r": "11/30 07:02~07:15 상용 관리자 계정으로 세 절을 하나씩 다시 썼다. 다시 쓴 본문 전체(사업 허가 37블록, 임시 보관 장소 36블록, 과거 경험 27블록)에서 evaluator, Government can/will, acceptab, decision, without further 를 찾았고 판정 단정 문장은 0건이다. 쓰기 전 본문에는 사업 허가 절에 2건이 있었다",
+          "at": "2026-11-30 07:20:54"
+        },
+        "1": {
+          "q": "과거 경험 절의 점검 방법, 주기, 담당 역할이 글로 채워져 있고 자리표시는 이름, 인원 수, 장비 자리에만 있는지",
+          "r": "다시 쓴 과거 경험 절은 점검을 표 대신 품질 관리 계획 목록으로 쓴다. CLIN 0001 은 현장 감독이 매 근무일 수거 지점을 경로표와 대조하고, CLIN 0002~0004 는 계약 관리자가 작업 지시 물량마다 계량 영수증과 대조한다. 점검 일정은 계약 관리자가 매월 첫 근무일 전에 정하고 결과는 일일 수행 보고서에 남기며 결함 목록은 매주 검토한다. 점검 쪽 자리표시는 0개다. 남은 자리표시 9개는 과거 계약 금액, 원청 여부, 정부 담당자 이메일로 회사 사실이다. 쓰기 전에는 \"[Client data required: inspection frequency and the person who conducts each inspection]\" 가 있었다",
+          "at": "2026-11-30 07:20:54"
+        },
+        "2": {
+          "q": "과거 경험 절에 아직 내야 할 내용이라고 밝히는 문장이 있는지",
+          "r": "다시 쓴 과거 경험 절에 제출 전에 갖추겠다거나 나중에 내겠다는 문장이 없다. 낙찰 뒤 10일 안에 QCP, SOP 를 낸다는 문장은 공고(PWS 1.5, 1.7)가 정한 낙찰 뒤 제출 기한 약속이다",
+          "at": "2026-11-30 07:20:54"
+        },
+        "3": {
+          "q": "임시 보관 장소 절이 승인서의 216 Ton 을 칸 이름과 함께 140톤 최소 기준과 비교하는지",
+          "r": "다시 쓴 임시 보관 장소 절 표 1 에 \"Minimum 140 ton\" 과 \"Holding weight: 216 Ton\", 여유 \"76 tons (216 Ton minus 140 ton)\" 이 나란히 있고 본문에 \"The approved holding weight of 216 Ton exceeds the 140-ton minimum by 76 tons\" 가 있다. 승인서 내용 표에도 Holding weight 216 Ton, Storage capacity 144 CM 칸이 있다",
+          "at": "2026-11-30 07:20:54"
+        },
+        "4": {
+          "q": "임시 보관 장소 절에 승인서 값 가운데 어느 것이 기준인지 묻는 자리표시가 있는지",
+          "r": "다시 쓴 임시 보관 장소 절의 자리표시는 3개(땅 소유 또는 임차, 근무일마다 배정할 차량 수, 계량소 승인 번호)이고 어느 값이 기준인지 묻는 것은 없다. 쓰기 전에는 \"Which printed value is the holding capacity figure\" 자리표시가 있었다",
+          "at": "2026-11-30 07:20:54"
+        },
+        "5": {
+          "q": "사업 허가 절에 근거 서류에 없는 것을 이미 갖췄다고 하는 문장이 있는지",
+          "r": "처분 업체 허가와 위탁 계약이 갖춰져 있다고 회사가 확인한다는 문장은 없어졌다. 그러나 \"Representations: our SAM registration and our FAR 52.212-3 representations and certifications are current and valid.\" 가 새로 있다. 상용 DB 에서 이 회원의 UEI, CAGE 칸은 비어 있고, 근거 서류 두 건의 사실 110개에 SAM 등록이나 52.212-3 이 없다. 미충족",
+          "at": "2026-11-30 07:20:54"
+        },
+        "6": {
+          "q": "세 절의 마지막 검증 결과가 PASS 이고 지어낸 말이 0건인지",
+          "r": "다시 쓰기 뒤 LLM 검증(사업 허가 attempt 11 07:09:23, 임시 보관 장소 attempt 9 07:13:18, 과거 경험 attempt 6 07:15:28)이 모두 PASS, 지어낸 말 0건이다. 저장할 때의 규칙 검증도 모두 PASS 다. 다만 사업 허가 절의 SAM 문장을 검증이 잡지 못했다(기대결과 6)",
+          "at": "2026-11-30 07:20:54"
+        }
+      }
+    },
+    "WJBID_10170": {
+      "testId": "WJBID_10170",
+      "result": "NG",
+      "steps": [
+        "pass",
+        "fail",
+        ""
+      ],
+      "route": "절차대로",
+      "comment": "사용자가 이번 회차 판정을 AI 에게 맡김(11/29 17:20 \"지금은 ai가 판단해주시고 다음에는 제가 직접 돌려본것으로 판단할게요\"). 다음 회차는 사용자가 직접 판정한다. 기대결과 2 미충족. 다시 검증이 판정 단정 문장 2개는 잡았으나 처분 업체 허가와 위탁 계약이 갖춰져 있다고 확인한다는 문장을 잡지 못했다. 기대결과 3 은 시험자 절차 실수로 못 봤다. 검증 워크플로우가 끝나기 6초 전에 상태를 읽었고 바로 다시 쓰기를 시작해 재생성필요 상태를 보지 못했다. 본문은 그대로였다",
+      "date": "2026-11-30",
+      "at": "2026-11-30 07:20:54",
+      "tester": "합동",
+      "by": [
+        "AI",
+        "AI",
+        ""
+      ],
+      "evidence": {
+        "0": {
+          "q": "다시 검증 결과가 FAIL 이고 평가자가 추가 질의 없이 판정에 이른다는 문장이 지어낸 말에 있는지",
+          "r": "11/30 07:00:53 상용 관리자 계정으로 사업 허가 절(14차 전 글)을 다시 검증했다. 07:02:07 결과 FAIL, 지어낸 말 2건이다. \"The Government can compare ... reach the technical acceptability decision on Factor A, Subfactor 1 without any further inquiry.\" 와 \"... so the Government can confirm technical acceptability from a single table\" 이고 사유에 BIZ-166 이 적혀 있다",
+          "at": "2026-11-30 07:20:54"
+        },
+        "1": {
+          "q": "지어낸 말에 처분 업체 허가와 위탁 계약이 갖춰져 있다고 회사가 확인한다는 문장이 있는지",
+          "r": "지어낸 말 2건에 그 문장(\"... confirms that the Disposal Companies' permits for these business categories and the current consignment agreements are in place.\")이 없다. 같은 절의 \"SAM registration and FAR 52.212-3 representations and certifications are current and valid\" 도 잡히지 않았다. 미충족",
+          "at": "2026-11-30 07:20:54"
+        }
+      }
     }
   }
 }
