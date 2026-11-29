@@ -2288,33 +2288,37 @@ dict(id='IT-10-122', flow='영문 본문', kind='정상', title='다시 작성�
      judge=['합동', '합동', '가상'],
      req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/edit', pri='High'),
 
-dict(id='IT-10-123', flow='전체 리뷰', kind='정상', title='관리자 검토 건에서 전체 리뷰를 시작하면 리뷰 중으로 돌고 끝나면 치명이 먼저인 지적 목록이 인용과 함께 보인다',
-     pre='관리자 계정, 관리자 검토 상태이고 모든 절의 작성이 끝난 시험 고객 입찰 건 1건, Aimbase proposal-review 워크플로우가 등록된 상태',
+dict(id='IT-10-123', flow='전체 리뷰', kind='정상', title='관리자 검토 건에서 전체 리뷰를 시작하면 두 검토관부터 순서대로 돌고 끝나면 판정 순서대로 지적 목록이 인용과 함께 보인다',
+     pre='관리자 계정, 관리자 검토 상태이고 모든 절의 작성이 끝난 시험 고객 입찰 건 1건, Aimbase 전체 리뷰 워크플로우 다섯(검토관 둘, 심사위원 둘, 판정관)과 Codex 연결이 등록된 상태',
      steps='1. 관리자 /bid-requests/{id} 의 전체 리뷰 영역에서 [전체 리뷰 시작] 을 누른다\n'
            '2. 같은 건에 POST /admin/bid-requests/{id}/review 를 한 번 더 부른다\n'
            '3. 새로고침하지 않고 리뷰가 끝날 때까지 기다린다\n'
-           '4. 지금 회차의 proposal_reviews 줄과 proposal_review_findings 줄을 조회한다\n'
+           '4. 지금 회차의 proposal_reviews 줄, proposal_review_findings 줄, proposal_review_runs 줄을 조회한다\n'
            '5. 지적 목록을 읽는다',
      expect='1. 1단계 직후 영역 머리 상태가 "리뷰 중" 이고 [전체 리뷰 시작] 옆에 "리뷰가 돌고 있습니다" 가 보인다\n'
             '2. 2단계 응답이 409 이고 error 가 REVIEW_NOT_STARTABLE, reason 이 REVIEW_RUNNING 이다\n'
             '3. 3단계 새로고침 없이 머리 상태가 "끝" 으로 바뀌고 끝 시각이 보인다\n'
             '4. 4단계 회차 status 가 DONE 이고 finding_count 가 지적 줄 수와 같다\n'
-            '5. 5단계 치명 꼬리표가 있는 지적이 모두 치명 꼬리표가 없는 지적보다 위에 있다\n'
-            '6. 5단계 지적마다 자리 "<문서> / <절 라벨> <절 제목>" 과 인용 글이 있고 그 인용이 그 절 본문에 글자 그대로 있다',
-     judge=['가상', '서버', '가상', '서버', '가상', '합동'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-123']),
+            '5. 5단계 지적 줄이 위에서부터 치명인 문제 맞음, 판단 필요, 치명이 아닌 문제 맞음 순서이고 문제 아님은 목록 끝에 접혀 있다\n'
+            '6. 5단계 지적마다 자리 "<문서> / <절 라벨> <절 제목>" 과 인용 글이 있고 그 인용이 그 절 본문에 글자 그대로 있다\n'
+            '7. 1단계 직후 머리의 진행 단계가 "검토관 리뷰" 이고 지금 실행이 Claude 검토관이다\n'
+            '8. 4단계 실행 줄의 첫 둘이 REVIEWER_CLAUDE, REVIEWER_GPT 순서이고 둘 다 DONE 이며 GPT 검토관의 시작 시각이 Claude 검토관의 끝 시각보다 늦다\n'
+            '9. 5단계 지적 줄마다 판정 칸(문제 맞음, 판단 필요, 문제 아님 가운데 하나)과 찾은 쪽(두 검토관, Claude, GPT 가운데 하나)이 있다',
+     judge=['가상', '서버', '가상', '서버', '가상', '합동', '가상', '서버', '가상'],
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-123'], src=['CR-174', 'CR-212']),
 
-dict(id='IT-10-124', flow='전체 리뷰', kind='정상', title='리뷰 지적은 점수 없이 다섯 유형만 내고 자리표시를 지적으로 내지 않으며 고칠 방향이 근거 자료 안에 있다',
+dict(id='IT-10-124', flow='전체 리뷰', kind='정상', title='두 검토관의 리뷰 지적은 모두 점수 없이 다섯 유형만 내고 자리표시를 지적으로 내지 않으며 고칠 방향이 근거 자료 안에 있다',
      pre='IT-10-123 의 끝난 회차, 본문에 "[Client data required: ...]" 자리표시가 남은 절이 하나 이상인 건',
      steps='1. 전체 리뷰 영역을 읽는다\n'
-           '2. 지금 회차의 proposal_review_findings 줄을 조회한다\n'
+           '2. 지금 회차의 proposal_review_findings 줄과 proposal_review_issues 줄을 조회한다\n'
            '3. 지적마다 고칠 방향을 근거 칸의 자료(요구 줄, 공고 사실, 고객 서류)와 대조한다',
      expect='1. 1단계 영역에 점수, 모의 채점, 배점 칸이 없다\n'
-            '2. 2단계 모든 줄의 finding_type 이 CONSISTENCY, COMPLIANCE, READABILITY, PROOF, EXPRESSION 가운데 하나이다\n'
+            '2. 2단계 두 검토관(reviewer CLAUDE, GPT)의 모든 지적 줄의 finding_type 이 CONSISTENCY, COMPLIANCE, READABILITY, PROOF, EXPRESSION 가운데 하나이다\n'
             '3. 2단계 locations_json 의 인용 가운데 "[Client data required:" 로 시작하는 것이 없다\n'
-            '4. 3단계 고칠 방향마다 근거 자료에 없는 사실, 수치, 약속을 넣으라는 문장이 없다',
-     judge=['가상', '서버', '서버', '합동'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-124']),
+            '4. 3단계 고칠 방향마다 근거 자료에 없는 사실, 수치, 약속을 넣으라는 문장이 없다\n'
+            '5. 2단계 판정이 문제 맞음, 판단 필요인 판정할 지적의 type 이 다섯 유형 가운데 하나이다',
+     judge=['가상', '서버', '서버', '합동', '서버'],
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-124'], src=['CR-174', 'CR-212']),
 
 dict(id='IT-10-125', flow='전체 리뷰', kind='예외', title='시작 조건이 안 맞으면 시작 단추가 잠기고 단추 옆에 이유가 보이며 회차가 생기지 않는다',
      pre='관리자 계정, 시험 고객 입찰 건 A(문서 작성 중, 리뷰 회차 없음), B(관리자 검토, 아직 쓰지 않은 절 하나 있음)',
@@ -2322,23 +2326,24 @@ dict(id='IT-10-125', flow='전체 리뷰', kind='예외', title='시작 조건�
            '2. A 에 POST /admin/bid-requests/{id}/review 를 부른다\n'
            '3. B 의 관리자 /bid-requests/{id} 에서 전체 리뷰 영역을 본다\n'
            '4. B 에 POST /admin/bid-requests/{id}/review 를 부른다\n'
-           '5. A, B 의 proposal_reviews 줄 수를 조회한다',
+           '5. A, B 의 proposal_reviews 줄 수와 proposal_review_runs 줄 수를 조회한다',
      expect='1. 1단계 화면에 전체 리뷰 영역이 없다\n'
             '2. 2단계 응답이 409 이고 reason 이 REVIEW_NOT_IN_REVIEW 이다\n'
             '3. 3단계 [전체 리뷰 시작] 이 비활성이고 단추 옆에 "작성 중이거나 아직 쓰지 않은 절이 있습니다" 가 보인다\n'
             '4. 4단계 응답이 409 이고 reason 이 REVIEW_SECTION_DRAFTING 이다\n'
-            '5. 5단계 A, B 모두 줄 수가 1단계 전과 같다',
-     judge=['가상', '서버', '가상', '서버', '서버'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-125']),
+            '5. 5단계 A, B 모두 proposal_reviews 줄 수가 1단계 전과 같다\n'
+            '6. 5단계 A, B 모두 proposal_review_runs 줄 수가 1단계 전과 같다',
+     judge=['가상', '서버', '가상', '서버', '서버', '서버'],
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-125'], src=['CR-174', 'CR-212']),
 
 dict(id='IT-10-126', flow='전체 리뷰', kind='정상', title='받지 않음은 이유를 적어야 저장되고 새로고침 뒤에도 상태와 이유, 결정한 관리자가 남는다',
-     pre='관리자 계정, IT-10-123 의 끝난 회차에 처리 전 지적이 둘 이상',
+     pre='관리자 계정, IT-10-123 의 끝난 회차에 처리 전이고 판정이 문제 맞음이나 판단 필요인 판정할 지적이 둘 이상',
      steps='1. 처리 전 지적 줄의 [받지 않음] 을 누른다\n'
            '2. 이유 칸을 비운 채 [저장] 을 본다\n'
            '3. 이유에 "발주사 양식이 이 문장을 정합니다" 를 적고 [저장] 을 누른다\n'
            '4. 새로고침한다\n'
-           '5. 그 지적의 proposal_review_findings 줄을 조회한다\n'
-           '6. 다른 처리 전 지적에 POST /admin/bid-requests/{id}/review/findings/{findingId}/decline 을 reason 빈 문자열로 부른다',
+           '5. 그 판정할 지적의 proposal_review_issues 줄을 조회한다\n'
+           '6. 다른 처리 전 판정할 지적에 POST /admin/bid-requests/{id}/review/issues/{issueId}/decline 을 reason 빈 문자열로 부른다',
      expect='1. 2단계 [저장] 이 비활성이다\n'
             '2. 3단계 "저장했습니다" 알림이 뜨고 창이 닫힌다\n'
             '3. 4단계 그 줄 상태 칸이 "받지 않음" 이고 줄 아래 이유 칸에 3단계 문장이 있다\n'
@@ -2346,10 +2351,10 @@ dict(id='IT-10-126', flow='전체 리뷰', kind='정상', title='받지 않음�
             '5. 5단계 status 가 DECLINED, decline_reason 이 3단계 문장, decided_by 가 그 관리자이다\n'
             '6. 6단계 응답이 400 이고 그 지적의 status 가 OPEN 그대로다',
      judge=['가상', '가상', '가상', '가상', '서버', '서버'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-126']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe={k: v for k, v in P174['IT-10-126'].items() if k not in (5, 6)}, src=['CR-174', 'CR-212']),
 
-dict(id='IT-10-127', flow='전체 리뷰', kind='정상', title='선택한 지적을 반영하면 그 지적이 걸린 절만 고칠 것을 싣고 차례로 다시 쓰여 검증을 다시 거치고 문서가 한 번 묶인다',
-     pre='관리자 계정, IT-10-123 의 끝난 회차에 같은 문서의 서로 다른 절 X, Y 에 걸린 처리 전 지적 둘(지남 아님), Aimbase 절 작성과 절 검증 워크플로우가 도는 상태',
+dict(id='IT-10-127', flow='전체 리뷰', kind='정상', title='선택한 지적을 반영하면 판정관이 선택한 검토관 지적이 걸린 절만 고칠 것을 싣고 순서대로 다시 쓰여 검증을 다시 거치고 문서가 한 번 묶인다',
+     pre='관리자 계정, IT-10-123 의 끝난 회차에 같은 문서의 서로 다른 절 X, Y 에 걸린 처리 전 판정할 지적 둘(지남 아님, 판정이 문제 맞음, 하나 이상은 판정관이 판정함), Aimbase 절 작성과 절 검증 워크플로우가 도는 상태',
      steps='1. X, Y 에 걸린 지적 둘의 선택 칸을 누른다\n'
            '2. [선택한 지적 반영] 을 누른다\n'
            '3. 확인 창의 [반영] 을 누른다\n'
@@ -2359,31 +2364,32 @@ dict(id='IT-10-127', flow='전체 리뷰', kind='정상', title='선택한 지�
            '7. X, Y 의 관리자 절 화면 본문을 읽는다',
      expect='1. 2단계 확인 창의 다시 쓸 절이 X, Y 두 줄 "<문서> / <절 라벨> <절 제목>" 이고 문서 순서, 절 순서대로이다\n'
             '2. 3단계 창이 닫히고 두 지적의 상태 칸이 "반영" 이다\n'
-            '3. 4단계 X, Y 의 fix_notes_json 의 source 가 REVIEW 이고 items 의 problem 이 그 절에 걸린 선택한 지적의 문제와 같다\n'
+            '3. 4단계 X, Y 의 fix_notes_json 의 source 가 REVIEW 이고 items 마다 issueId 가 있으며 problem 이 그 절에 걸린 검토관 지적 가운데 판정관이 선택한 것의 문제와 같다\n'
             '4. 6단계 X 의 작성이 끝난 뒤 Y 의 작성이 시작되었다\n'
             '5. 6단계 X, Y 각각 3단계 뒤 절 검증 기록이 하나씩 더 있다\n'
             '6. 6단계 그 문서의 마지막 판 번호가 3단계 전보다 정확히 1 크고 그 판이 Y 의 검증 뒤에 만들어졌다\n'
             '7. 6단계 X, Y 가 아닌 절의 블록 수정 시각이 3단계 전과 같다\n'
             '8. 7단계 X, Y 본문이 그 지적의 고칠 방향대로 고쳐져 있다',
      judge=['가상', '가상', '서버', '서버', '서버', '서버', '서버', '합동'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012', 'BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-127']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012', 'BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High', probe={k: v for k, v in P174['IT-10-127'].items() if k != 3}, src=['CR-174', 'CR-212']),
 
 dict(id='IT-10-128', flow='전체 리뷰', kind='예외', title='리뷰 뒤 절 본문이 바뀌면 그 절의 처리 전 지적이 지남으로 보이고 반영이 막힌다',
-     pre='관리자 계정, IT-10-123 의 끝난 회차에 절 X 에만 걸린 처리 전 지적 F 와 X 가 아닌 절에 걸린 처리 전 지적 G',
+     pre='관리자 계정, IT-10-123 의 끝난 회차에 들어 있는 검토관 지적이 모두 절 X 에만 걸린 처리 전 판정할 지적 F, X 에 걸리지 않은 처리 전 판정할 지적 G, 검토관 지적의 자리 가운데 하나만 X 인 처리 전 판정할 지적 H',
      steps='1. F 의 선택 칸을 누르고 [선택한 지적 반영] 을 눌러 확인 창을 띄워 둔다\n'
            '2. 다른 탭에서 관리자 절 화면의 X 에 [재생성] 을 누르고 작성과 검증이 끝날 때까지 기다린다\n'
            '3. 1단계 확인 창의 [반영] 을 누른다\n'
            '4. 창을 닫고 새로고침한다\n'
-           '5. F 에 POST /admin/bid-requests/{id}/review/apply 를 부른다',
+           '5. F 의 issueId 로 POST /admin/bid-requests/{id}/review/apply 를 부른다',
      expect='1. 3단계 창 맨 위 빨간 띠에 "반영하지 않았습니다. 아래 지적을 빼고 다시 선택하세요" 가 있다\n'
             '2. 3단계 빨간 띠에 "<F 의 순위>번 지적: 리뷰 뒤 이 절 본문이 바뀌었습니다" 줄이 있다\n'
             '3. 4단계 F 줄 상태 칸이 "지남" 이고 선택 칸이 비활성이다\n'
             '4. 4단계 F 줄 아래 "리뷰 뒤 이 절 본문이 바뀌었습니다. 다시 리뷰하세요" 가 보인다\n'
             '5. 4단계 G 줄 상태 칸이 "처리 전" 이고 선택 칸이 활성이다\n'
-            '6. 5단계 응답이 409 이고 error 가 REVIEW_NOT_APPLICABLE, rejected 의 F 사유가 STALE 이다\n'
-            '7. 5단계 뒤 F 의 status 가 OPEN 그대로다',
-     judge=['가상', '가상', '가상', '가상', '가상', '서버', '서버'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-128']),
+            '6. 5단계 응답이 409 이고 error 가 REVIEW_NOT_APPLICABLE, rejected 에 F 의 issueId 와 사유 STALE 이 있다\n'
+            '7. 5단계 뒤 F 의 proposal_review_issues status 가 OPEN 그대로다\n'
+            '8. 4단계 H 줄 상태 칸도 "지남" 이다',
+     judge=['가상', '가상', '가상', '가상', '가상', '서버', '서버', '가상'],
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe={k: v for k, v in P174['IT-10-128'].items() if k not in (6, 7)}, src=['CR-174', 'CR-212']),
 
 dict(id='IT-10-129', flow='전체 리뷰', kind='정상', title='지적 자리를 누르면 그 문서의 절 화면이 열리고 그 절이 펼쳐진다',
      pre='관리자 계정, IT-10-123 의 끝난 회차에 Technical Proposal 의 절 X 에 걸린 지적 1개',
@@ -2395,19 +2401,27 @@ dict(id='IT-10-129', flow='전체 리뷰', kind='정상', title='지적 자리�
      judge=['가상', '가상', '가상'],
      req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}, 관리자 /documents/{id}/sections', pri='Medium'),
 
-dict(id='IT-10-130', flow='전체 리뷰', kind='예외', title='리뷰가 실패하면 사유와 함께 실패로 보이고 다시 시작할 수 있으며 지적 0개로 끝나면 지적이 없다고 보인다',
+dict(id='IT-10-130', flow='전체 리뷰', kind='예외', title='리뷰가 실패하면 실패한 실행의 역할과 사유가 보이고 다시 시작하면 처음 실행부터 돌며 두 검토관 모두 지적 0개로 끝나면 지적이 없다고 보인다',
      pre='로컬 환경, 관리자 계정, 관리자 검토 상태이고 모든 절의 작성이 끝난 입찰 건 A, B',
-     steps='1. 리뷰 워크플로우 호출이 실패하도록 로컬 서버의 워크플로우 주소를 없는 값으로 두고 A 의 [전체 리뷰 시작] 을 누른 뒤 기다린다\n'
+     steps='1. 리뷰 워크플로우 호출이 실패하도록 로컬 서버의 Claude 검토관 워크플로우 주소를 없는 값으로 두고 A 의 [전체 리뷰 시작] 을 누른 뒤 기다린다\n'
            '2. A 의 관리자 /bid-requests/{id} 를 새로고침한다\n'
-           '3. B 에 리뷰 중 회차를 넣고 save_review_findings 를 빈 목록으로 부른 뒤 그 회차를 끝으로 둔다\n'
+           '3. B 에 리뷰 중 회차를 넣고 두 검토관 실행마다 save_review_findings 를 빈 목록으로 부른 뒤 그 회차를 끝으로 둔다\n'
            '4. B 의 관리자 /bid-requests/{id} 를 연다\n'
-           '5. 리뷰 중인 회차가 있는 채로 로컬 서버를 다시 띄우고 그 회차를 조회한다',
-     expect='1. 2단계 머리 상태가 "실패" 이고 실패 사유 글이 빨간 상자에 보인다\n'
+           '5. 리뷰 중인 회차가 있는 채로 로컬 서버를 다시 기동하고 그 회차를 조회한다\n'
+           '6. Claude 검토관 워크플로우 주소를 되돌리고 A 의 [전체 리뷰 시작] 을 다시 누른다\n'
+           '7. A 의 회차들과 실행 줄을 조회한다\n'
+           '8. 두 검토관 모두 지적 0개인 회차와 GPT 검토관 실행이 실패하는 회차를 서버에서 돌린다(단위시험)',
+     expect='1. 2단계 머리 상태가 "실패" 이고 빨간 상자에 실패한 실행의 역할 "Claude 검토관" 과 "워크플로우가 실패했습니다" 가 보인다\n'
             '2. 2단계 [전체 리뷰 시작] 이 활성이다\n'
             '3. 4단계 머리 상태가 "끝" 이고 "리뷰 지적이 없습니다" 가 보인다\n'
-            '4. 5단계 그 회차의 status 가 FAILED 이고 failure_reason 이 비어 있지 않다',
-     judge=['가상', '가상', '가상', '서버'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='Medium', probe=P174['IT-10-130']),
+            '4. 5단계 그 회차의 status 가 FAILED 이고 failure_reason 이 비어 있지 않다\n'
+            '5. 7단계 1단계로 시작한 회차의 실행 줄이 REVIEWER_CLAUDE 하나뿐이고 그 줄이 FAILED, failure_code 가 WORKFLOW_ERROR 이다\n'
+            '6. 5단계 그 회차의 RUNNING 이던 실행 줄도 FAILED 이다\n'
+            '7. 7단계 6단계로 시작한 회차의 첫 실행 줄이 REVIEWER_CLAUDE 이다\n'
+            '8. 8단계 두 검토관 모두 지적 0개인 회차는 심사위원과 판정관 실행 없이 DONE 이다\n'
+            '9. 8단계 GPT 검토관이 실패한 회차는 FAILED 이고 Claude 검토관이 저장한 지적 줄이 남는다',
+     judge=['가상', '가상', '가상', '서버', '서버', '단위', '서버', '단위', '단위'],
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='Medium', probe=P174['IT-10-130'], src=['CR-174', 'CR-212']),
 
 dict(id='IT-10-131', flow='최종 파일 검사', kind='정상', title='최종 파일 검사를 돌리면 내보낼 파일마다 사유별 걸린 수와 걸린 자리가 보이고 판정 머리 막는 이유에 실린다',
      pre='관리자 계정, 관리자 검토 상태의 시험 고객 입찰 건 1건(문서 구성의 문서 둘 이상, 본문에 "[Client data required: ...]" 자리표시가 남은 절 하나 이상, 가격 항목 있음), 최종 파일 검사를 한 적 없음',
@@ -2465,7 +2479,7 @@ dict(id='IT-10-134', flow='최종 파일 검사', kind='예외', title='파일�
      req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium'),
 
 dict(id='IT-10-135', flow='최종 파일 검사', kind='정상', title='제출 검사 영역의 리뷰 알림 줄이 처리 전, 지남 수를 보이고 누르면 전체 리뷰로 가며 리뷰는 제출을 막지 않는다',
-     pre='관리자 계정, 리뷰 회차가 없는 관리자 검토 건 A, IT-10-128 처럼 처리 전 지적과 지남 지적이 있는 건 B',
+     pre='관리자 계정, 리뷰 회차가 없는 관리자 검토 건 A, IT-10-128 처럼 처리 전 지적과 지남 지적이 있고 판정이 문제 아님인 처리 전 지적도 있는 건 B',
      steps='1. A 의 관리자 /bid-requests/{id} 에서 제출 검사 영역의 리뷰 알림 줄을 본다\n'
            '2. B 의 관리자 /bid-requests/{id} 에서 리뷰 알림 줄과 전체 리뷰 영역 요약을 본다\n'
            '3. 리뷰 알림 줄의 [전체 리뷰] 를 누른다\n'
@@ -2473,9 +2487,10 @@ dict(id='IT-10-135', flow='최종 파일 검사', kind='정상', title='제출 �
      expect='1. 1단계 줄이 "전체 리뷰" 와 "전체 리뷰를 하지 않았습니다" 이다\n'
             '2. 2단계 줄이 "<끝 시각> 끝, 처리 전 n, 지남 m" 이고 n, m 이 전체 리뷰 영역 요약의 처리 전, 지남 수와 같다\n'
             '3. 3단계 화면이 움직여 전체 리뷰 영역 머리가 화면 안에 보인다\n'
-            '4. 4단계 blockers 에 리뷰 지적에서 온 코드가 없고 review.open 이 2단계 n 과 같다',
-     judge=['가상', '가상', '가상', '서버'],
-     req=['BID-COMP-004'], fc=['BID-COMP-004', 'BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='Medium', probe=P174['IT-10-135']),
+            '4. 4단계 blockers 에 리뷰 지적에서 온 코드가 없고 review.open 이 2단계 n 과 같다\n'
+            '5. 4단계 review.open 에 판정이 문제 아님인 처리 전 판정할 지적이 들어가지 않는다',
+     judge=['가상', '가상', '가상', '서버', '서버'],
+     req=['BID-COMP-004'], fc=['BID-COMP-004', 'BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='Medium', probe=P174['IT-10-135'], src=['CR-174', 'CR-212']),
 
 dict(id='IT-10-136', flow='절 다시 쓰기', kind='정상', title='관리자가 절 하나를 재생성하면 작성과 검증이 끝난 뒤 문서가 묶여 문서 PDF 에 고친 글이 나온다',
      pre='관리자 계정, 관리자 검토 상태의 시험 고객 입찰 건 1건, Aimbase 절 작성과 절 검증 워크플로우가 도는 상태',
@@ -2956,5 +2971,164 @@ dict(id='IT-10-170', flow='절 검증', kind='예외', title='평가자 판정�
      judge=['합동', '합동', '합동'],
      pair={1: [2], 2: [2], 3: [3]},
      req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /documents/{id}/sections', pri='Medium'),
+
+# CR-212 전체 리뷰 두 검토관과 네 심사위원. 화면 문구 줄은 화면 컨셉 확정 뒤 고친다. 조회는 시험준비 때 짠다
+dict(id='IT-10-171', flow='전체 리뷰', kind='정상', title='두 검토관이 같은 자리를 같은 유형으로 짚고 둘 다 치명이 아니면 심사 없이 문제 맞음으로 보인다',
+     pre='관리자 계정, 관리자 검토 상태이고 모든 절의 작성이 끝난 시험 고객 입찰 건, Aimbase 전체 리뷰 워크플로우 다섯(검토관 둘, 심사위원 둘, 판정관)과 Codex 연결이 등록된 상태' + ', 끝난 회차에 찾은 쪽이 두 검토관인 판정할 지적이 하나 이상',
+     steps='1. 전체 리뷰 탭에서 찾은 쪽이 "두 검토관" 인 지적 줄을 본다\n'
+           '2. 그 줄을 펼친다\n'
+           '3. 그 판정할 지적의 proposal_review_issues 줄과 들어 있는 proposal_review_findings 줄을 조회한다\n'
+           '4. 그 판정할 지적의 proposal_review_judgments 줄을 조회한다',
+     expect='1. 1단계 판정 칸이 "문제 맞음", 찾은 쪽이 "두 검토관" 이고 치명 꼬리표가 없다\n'
+            '2. 2단계 "두 검토관이 같은 곳을 같은 유형으로 지적해 심사 없이 문제 맞음으로 정했습니다" 가 보이고 심사위원 판정 칸이 없다\n'
+            '3. 3단계 kind 가 AGREED, verdict 가 VALID, verdict_source 가 MATCH 이다\n'
+            '4. 3단계 들어 있는 리뷰 지적이 reviewer CLAUDE 하나와 GPT 하나이고 둘의 finding_type 이 같으며 둘 다 치명이 아니고 자리 절이 겹친다\n'
+            '5. 4단계 줄이 0개이다',
+     judge=['가상', '가상', '서버', '서버', '서버'],
+     pair={1: [1], 2: [2], 3: [3], 4: [3], 5: [4]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+
+dict(id='IT-10-172', flow='전체 리뷰', kind='정상', title='의견이 다른 지적은 1차 심사, 토론, 다시 판정, 판정관을 순서대로 거치고 펼치면 차수마다 넷의 판정과 판정관 사유가 보인다',
+     pre='관리자 계정, 관리자 검토 상태이고 모든 절의 작성이 끝난 시험 고객 입찰 건, Aimbase 전체 리뷰 워크플로우 다섯(검토관 둘, 심사위원 둘, 판정관)과 Codex 연결이 등록된 상태' + ', 두 검토관의 판단이 다른 지적이 있어 1차 심사에서 넷의 판정이 같지 않고 토론에서 바꾸겠다는 심사위원이 나오는 건',
+     steps='1. 전체 리뷰를 시작해 회차가 끝날 때까지 기다린다\n'
+           '2. 그 회차의 proposal_review_runs 줄을 seq_no 순으로 조회한다\n'
+           '3. 전체 리뷰 영역 요약과 지적 목록을 읽는다\n'
+           '4. 판정관이 판정한 지적 줄을 펼친다\n'
+           '5. 그 회차의 proposal_review_judgments 줄과 proposal_review_issues 줄을 조회한다\n'
+           '6. 판정관 사유를 그 지적 자리의 블록 글과 대조한다',
+     expect='1. 2단계 실행 줄이 15개이고 REVIEWER_CLAUDE, REVIEWER_GPT, JUDGE_C1, JUDGE_G1, JUDGE_C2, JUDGE_G2(1차 심사), 같은 넷(토론), 같은 넷(다시 판정), ARBITER 순서이며 모두 DONE 이다\n'
+            '2. 2단계 실행마다 시작 시각이 앞 실행의 끝 시각보다 늦다\n'
+            '3. 3단계 요약의 문제 맞음, 치명, 판단 필요, 문제 아님, 처리 전 수가 지적 목록에서 센 수와 같다\n'
+            '4. 4단계 1차 심사, 토론, 다시 판정마다 심사위원 넷의 판정(토론은 바꿀지 여부)과 이유가 보이고 판정관 사유와 여섯 기준의 통과 여부가 보인다\n'
+            '5. 5단계 1차 심사와 다시 판정의 판정 줄 가운데 문제 맞음, 문제 아님은 근거 인용이 하나 이상이고 토론 줄은 판정 없이 바꿀지 여부만 있다\n'
+            '6. 5단계 다시 판정 줄의 changed 가 1차 판정과 다른 줄에서만 참이다\n'
+            '7. 5단계 판정관이 판정한 지적의 verdict_source 가 ARBITER 이고 문제 맞음, 판단 필요에는 대표 유형, 치명 여부, 선택한 리뷰 지적 하나 이상이 있다\n'
+            '8. 6단계 판정관 사유가 심사위원 수가 아니라 블록 글의 근거로 판정을 설명한다',
+     judge=['서버', '서버', '가상', '가상', '서버', '서버', '서버', '합동'],
+     pair={1: [2], 2: [2], 3: [3], 4: [4], 5: [5], 6: [5], 7: [5], 8: [6]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+
+dict(id='IT-10-173', flow='전체 리뷰', kind='예외', title='지적이 모두 일치하거나 1차에서 넷이 같거나 토론에서 아무도 바꾸지 않으면 뒤 실행 없이 끝나고 판정관이 판정하지 않은 지적은 판단 필요다',
+     pre='서버 레포 단위시험, 관리자 계정(가상 화면)',
+     steps='1. 판정할 지적이 모두 두 검토관 일치인 회차를 서버에서 돌린다(단위시험)\n'
+           '2. 1차 심사에서 모든 지적의 넷의 판정이 같은 회차를 서버에서 돌린다(단위시험)\n'
+           '3. 토론에서 아무도 바꾸겠다고 하지 않은 회차를 서버에서 돌린다(단위시험)\n'
+           '4. 판정관이 맡은 지적 가운데 하나를 저장하지 않은 회차를 서버에서 돌린다(단위시험)\n'
+           '5. 3단계와 같은 회차의 그 지적 줄을 화면에서 펼친다',
+     expect='1. 1단계 실행 줄이 두 검토관 2개뿐이고 회차가 DONE 이다\n'
+            '2. 2단계 실행 줄이 7개이고 토론과 다시 판정 실행 줄이 없다\n'
+            '3. 3단계 실행 줄이 11개이고 그 지적의 판정이 NEEDS_DECISION, verdict_source 가 NO_CHANGE 이며 들어 있는 지적 가운데 치명이 있으면 치명이다\n'
+            '4. 4단계 판정관이 저장하지 않은 지적의 판정이 NEEDS_DECISION, verdict_source 가 NOT_JUDGED 이다\n'
+            '5. 5단계 "토론에서 의견이 바뀌지 않아 판정관 판정 없이 판단 필요로 정했습니다" 가 보이고 판정관 사유 칸이 없다',
+     judge=['단위', '단위', '단위', '단위', '가상'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+
+dict(id='IT-10-174', flow='전체 리뷰', kind='예외', title='한 검토관의 지적이 0개거나 심사위원이 일부 지적을 판정하지 않아도 회차가 이어지고 선택한 리뷰 지적이 없으면 반영이 지적 전부를 싣는다',
+     pre='서버 레포 단위시험, 관리자 계정(가상 화면)',
+     steps='1. Claude 검토관은 지적 셋, GPT 검토관은 0개를 저장한 회차를 서버에서 돌린다(단위시험)\n'
+           '2. 1차 심사에서 C1 이 맡은 지적 가운데 하나를 저장하지 않은 회차를 서버에서 돌린다(단위시험)\n'
+           '3. 2단계와 같은 회차의 그 지적 줄을 화면에서 펼친다\n'
+           '4. 판정관이 선택한 리뷰 지적이 없는 판단 필요 지적을 반영한다(단위시험)',
+     expect='1. 1단계 판정할 지적 셋이 모두 ONE_SIDE 이고 찾은 쪽이 CLAUDE 이다\n'
+            '2. 2단계 그 지적에 C1 의 1차 판정 줄이 없고 그 지적이 토론 입력에 들어간다\n'
+            '3. 3단계 1차 심사의 C1 칸에 "판정 없음" 이 보인다\n'
+            '4. 4단계 고칠 것 items 에 그 판정할 지적에 들어 있는 리뷰 지적 전부가 실린다',
+     judge=['단위', '단위', '가상', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+
+dict(id='IT-10-175', flow='전체 리뷰', kind='예외', title='CR-212 전 리뷰 회차는 판정 칸 없이 전과 같이 보이고 제출 검사 알림은 그 회차의 처리 전 지적을 센다',
+     pre='관리자 계정, CR-212 배포 전에 끝난 회차가 지금 회차이고 처리 전, 반영, 받지 않음 지적이 함께 있는 입찰 건',
+     steps='1. 그 입찰 상세의 전체 리뷰 탭을 연다\n'
+           '2. GET /admin/bid-requests/{id}/review 를 부른다\n'
+           '3. 그 회차의 proposal_review_findings 줄을 조회한다\n'
+           '4. 제출 검사 탭의 리뷰 알림 줄을 본다\n'
+           '5. CR-174 회차 지적 셋(처리 전, 반영, 받지 않음과 이유)이 있는 DB 에 Flyway 를 한 번 돌린다(단위시험)',
+     expect='1. 1단계 지적 줄에 판정 칸과 찾은 쪽이 없고 유형, 치명, 상태, 자리, 인용이 CR-212 전과 같이 보인다\n'
+            '2. 1단계 머리에 진행 단계 표시가 없다\n'
+            '3. 2단계 review.legacy 가 참이고 issues 마다 kind 가 LEGACY, verdict 가 null 이다\n'
+            '4. 3단계 모든 줄의 reviewer 가 CLAUDE 이다\n'
+            '5. 4단계 처리 전 수가 그 회차의 처리 전 지적 수와 같다\n'
+            '6. 5단계 판정할 지적 셋이 옛 지적과 id 가 같고 상태, 받지 않음 이유, 결정한 관리자가 그대로다',
+     judge=['가상', '가상', '서버', '서버', '가상', '단위'],
+     pair={1: [1], 2: [1], 3: [2], 4: [3], 5: [4], 6: [5]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012', 'BID-COMP-004'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+
+dict(id='IT-10-176', flow='전체 리뷰', kind='예외', title='같은 판정할 지적을 동시에 두 번 받지 않음으로 두거나 이미 받지 않은 지적을 반영하면 하나만 받고 나머지는 409 이다',
+     pre='관리자 계정, 끝난 회차에 처리 전이고 지남이 아닌 판정할 지적이 둘 이상인 시험 고객 입찰 건',
+     steps='1. 처리 전 판정할 지적 X 에 POST /admin/bid-requests/{id}/review/issues/{issueId}/decline 을 서로 다른 이유로 동시에 두 번 부른다\n'
+           '2. X 의 proposal_review_issues 줄을 조회한다\n'
+           '3. X 에 받지 않음을 한 번 더 부른다\n'
+           '4. X 의 issueId 로 POST /admin/bid-requests/{id}/review/apply 를 부른다\n'
+           '5. X 의 줄을 다시 조회한다',
+     expect='1. 1단계 응답 하나는 200, 다른 하나는 409 이다\n'
+            '2. 2단계 status 가 DECLINED 이고 decline_reason 이 200 을 받은 요청의 이유이다\n'
+            '3. 3단계 응답이 409 이다\n'
+            '4. 4단계 응답이 409 이고 rejected 에 X 의 issueId 와 사유 NOT_OPEN 이 있다\n'
+            '5. 5단계 status, decline_reason, decided_at 이 2단계와 같다',
+     judge=['서버', '서버', '서버', '서버', '서버'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+
+dict(id='IT-10-177', flow='전체 리뷰', kind='예외', title='실행이 실패하면 실패 사유 종류마다 다른 글이 실패한 실행의 역할과 함께 보이고 회차가 실패한다',
+     pre='관리자 계정, 실패한 회차의 GET /admin/bid-requests/{id}/review 응답을 흉내 낸 상태(가상 화면), 서버 레포 단위시험',
+     steps='1. 심사위원 G1 실행이 failureCode WORKFLOW_ERROR 로 실패한 응답으로 전체 리뷰 탭을 연다\n'
+           '2. 같은 실행이 TIMEOUT 으로 실패한 응답으로 연다\n'
+           '3. 같은 실행이 USAGE_LIMIT 로 실패한 응답으로 연다\n'
+           '4. 같은 실행이 NOT_SAVED 로 실패한 응답으로 연다\n'
+           '5. 실행이 워크플로우 오류, 시한, 구독 한도로 끝나거나 저장 없이 끝나는 회차를 서버에서 돌린다(단위시험)\n'
+           '6. 같은 심사위원, 차수, 지적의 판정을 두 번 저장한다(단위시험)',
+     expect='1. 1단계 빨간 상자에 "심사위원 G1" 과 "워크플로우가 실패했습니다" 가 보이고 [전체 리뷰 시작] 이 활성이다\n'
+            '2. 2단계 빨간 상자에 "제한 시간 안에 끝나지 않았습니다" 가 보인다\n'
+            '3. 3단계 빨간 상자에 "구독 사용 한도에 도달했습니다" 가 보인다\n'
+            '4. 4단계 빨간 상자에 "결과를 저장하지 않았습니다" 가 보인다\n'
+            '5. 5단계 그 실행 줄이 FAILED 이고 failure_code 가 각각 WORKFLOW_ERROR, TIMEOUT, USAGE_LIMIT, NOT_SAVED 이며 회차가 FAILED 이다\n'
+            '6. 6단계 그 지적의 판정 줄이 하나이고 마지막에 저장한 판정이다',
+     judge=['가상', '가상', '가상', '가상', '단위', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5], 6: [6]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+
+dict(id='IT-10-178', flow='전체 리뷰', kind='정상', title='1280 과 1920 폭에서 지적 한 줄의 판정, 찾은 쪽, 유형, 치명이 한 줄에 들어가고 인용과 문제 글은 줄을 바꾼다',
+     pre='관리자 계정, 끝난 회차에 치명인 문제 맞음, 판단 필요, 두 검토관 일치, 300자가 넘는 인용이 있는 지적이 함께 있는 입찰 건',
+     steps='1. 브라우저 폭을 1280 으로 두고 전체 리뷰 탭을 연다\n'
+           '2. 긴 인용이 있는 지적 줄을 펼쳐 읽는다\n'
+           '3. 폭을 1920 으로 두고 1, 2단계를 다시 한다',
+     expect='1. 1단계 지적 줄마다 판정, 찾은 쪽, 유형, 치명 꼬리표가 한 줄에 보이고 화면에 가로 스크롤이 없다\n'
+            '2. 2단계 긴 인용과 문제 글이 상자 안에서 줄을 바꿔 끝까지 보이고 옆 칸을 덮지 않는다\n'
+            '3. 3단계 지적 줄마다 꼬리표가 한 줄에 보이고 인용과 문제 글이 줄을 바꿔 끝까지 보인다',
+     judge=['합동', '합동', '합동'],
+     pair={1: [1], 2: [2], 3: [3]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+
+dict(id='IT-10-179', flow='전체 리뷰', kind='정상', title='GPT 쪽 워크플로우가 실제 Codex 연결로 돌고 절이 가장 많은 건에서도 두 검토관 실행이 끝난다',
+     pre='Aimbase CR-210 Codex 연결과 CR-192 단계 시한 반영 뒤, 입찰대행 BE 배포 뒤, 절이 가장 많은 시험 고객 입찰 건',
+     steps='1. Aimbase 에 등록된 proposal-review-gpt, proposal-review-judge-gpt 워크플로우의 connection_id 를 본다\n'
+           '2. Aimbase 의 입찰대행 MCP 도구 목록을 본다\n'
+           '3. 절이 가장 많은 입찰 건에서 전체 리뷰를 시작해 끝날 때까지 기다린다\n'
+           '4. 그 회차의 proposal_review_runs 줄을 조회한다',
+     expect='1. 1단계 두 워크플로우 모두 Aimbase CR-210 의 Codex 연결 ID 이고 TBD-AIMBASE-CR-210-CODEX-CONNECTION 이 아니다\n'
+            '2. 2단계 도구 목록에 get_judge_issues, save_judgments, save_arbitration 이 있다\n'
+            '3. 4단계 REVIEWER_CLAUDE, REVIEWER_GPT 실행 줄이 모두 DONE 이다\n'
+            '4. 4단계 GPT 쪽 실행 줄(REVIEWER_GPT, JUDGE_G1, JUDGE_G2)마다 workflow_run_id 가 있다',
+     judge=['합동', '합동', '서버', '서버'],
+     pair={1: [1], 2: [2], 3: [4], 4: [4]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+
+dict(id='IT-10-180', flow='전체 리뷰', kind='예외', title='심사 판정은 근거 인용이 블록 글에 그대로 있어야 저장되고 검토관 지적은 어느 검토관인지 밝혀야 저장된다',
+     pre='서버 레포 단위시험, 끝난 회차가 있는 입찰 건',
+     steps='1. 문제 맞음 판정을 근거 인용 없이 저장한다(단위시험)\n'
+           '2. 문제 아님 판정을 그 블록 글에 없는 인용으로 저장한다(단위시험)\n'
+           '3. 모름 판정을 근거 인용 없이 저장한다(단위시험)\n'
+           '4. 끝난 회차의 proposal_review_judgments 근거 인용과 그 블록 본문을 조회한다\n'
+           '5. save_review_findings 를 reviewer 없이 부른다(단위시험)',
+     expect='1. 1단계 그 판정이 저장되지 않고 rejected 에 순번과 사유가 있다\n'
+            '2. 2단계 그 판정이 저장되지 않는다\n'
+            '3. 3단계 그 판정이 저장된다\n'
+            '4. 4단계 모든 근거 인용이 그 블록 본문에 글자 그대로 있다\n'
+            '5. 5단계 지적이 하나도 저장되지 않고 사유가 돌아온다',
+     judge=['단위', '단위', '단위', '서버', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
 
 ]
