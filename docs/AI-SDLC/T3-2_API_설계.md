@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.64 | 최종 수정: 2026-11-29 | 관련 CR: CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.65 | 최종 수정: 2026-11-29 | 관련 CR: CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1375,6 +1375,10 @@ app.aimbase:
 - 문서 PDF 와 Word 내보내기: 위 두 줄. 응답 꼴과 오류는 그대로다
 - MCP 도구 save_proposal_structure 의 submissionFormat.pageLimitExcludes 가 TABLE_OF_CONTENTS(목차 쪽), DIVIDERS(간지)도 받는다. 쪽수 제한이 남을 때만 받고 근거 사실 이름만 본다(BIZ-152)
 - 최종 파일 검사: 센 쪽수에서 쪽수에서 빼는 것에 적힌 목차 쪽과 간지도 뺀다(BIZ-148). 응답 꼴은 그대로다
+
+### 평가자 판정, 수행 방법 약속, 수치 기준 (14차, 2026-11-29)
+
+- 워크플로우 proposal-write-section 과 proposal-verify-fidelity 지시문만 바뀐다(BIZ-166, BIZ-089). 입력, 응답 꼴, 단계, 연결, MCP 도구는 그대로다
 
 ## CR-212: 전체 리뷰 두 검토관과 네 심사위원
 
