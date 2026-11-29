@@ -385,8 +385,9 @@ function FindingBody({ finding, titled }: { finding: ReviewFinding; titled: bool
         </div>
       )}
       <ul className="space-y-1">
-        {finding.locations.map((loc) => (
-          <li key={`${loc.sectionId}-${loc.blockId}`} className="space-y-0.5">
+        {/* 한 블록에서 인용을 둘 이상 뽑은 지적이 있어 자리만으로는 줄이 갈리지 않는다 */}
+        {finding.locations.map((loc, k) => (
+          <li key={`${loc.sectionId}-${loc.blockId}-${k}`} className="space-y-0.5">
             <LocationLink loc={loc} />
             <p className="whitespace-pre-wrap rounded bg-muted px-2 py-1 text-xs">{loc.quote}</p>
           </li>
@@ -492,9 +493,13 @@ function JudgeDetail({ issue }: { issue: ReviewIssue }) {
             {issue.criteria.map((c) => (
               <li key={c.no}>
                 {ARBITER_CRITERIA[c.no - 1] ?? c.no}{' '}
-                <span className={c.passed ? 'font-medium text-success' : 'font-medium text-destructive'}>
-                  {c.passed ? '충족' : '미충족'}
-                </span>
+                {c.passed === null ? (
+                  <span className="text-muted-foreground">판정 없음</span>
+                ) : (
+                  <span className={c.passed ? 'font-medium text-success' : 'font-medium text-destructive'}>
+                    {c.passed ? '충족' : '미충족'}
+                  </span>
+                )}
                 {c.note && <span className="text-muted-foreground"> ({c.note})</span>}
               </li>
             ))}
