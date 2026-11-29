@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { foldLines, pageOf, type LineRow, type LineStatus } from './submissionCheck'
-import { foldFindings, type FindingStatus, type ReviewFinding } from './proposalReview'
+import { foldIssues, foldNotValid, type FindingStatus, type ReviewIssue, type Verdict } from './proposalReview'
 
 const line = (reqId: string, status: LineStatus): LineRow => ({
   reqId,
@@ -75,40 +75,66 @@ describe('TC-FOLD-004 20줄씩 쪽을 나눈다', () => {
   })
 })
 
-const finding = (findingId: string, status: FindingStatus): ReviewFinding => ({
-  findingId,
+const issue = (issueId: string, status: FindingStatus, verdict: Verdict | null = 'VALID'): ReviewIssue => ({
+  issueId,
   rank: 0,
+  kind: 'ONE_SIDE',
+  verdict,
+  verdictSource: 'ARBITER',
+  foundBy: 'CLAUDE',
   type: 'CONSISTENCY',
   critical: false,
-  locations: [],
-  problem: '',
-  fixDirection: '',
-  basis: null,
   status,
   stale: false,
   declineReason: null,
   decidedBy: null,
   decidedAt: null,
+  arbiterReason: null,
+  criteria: [],
+  findings: [],
+  judgments: [],
 })
 
 describe('TC-FOLD-005 전체 리뷰는 처리한 지적을 접는다', () => {
   const five = [
-    finding('F1', 'OPEN'),
-    finding('F2', 'APPLIED'),
-    finding('F3', 'OPEN'),
-    finding('F4', 'DECLINED'),
-    finding('F5', 'APPLIED'),
+    issue('F1', 'OPEN'),
+    issue('F2', 'APPLIED'),
+    issue('F3', 'OPEN'),
+    issue('F4', 'DECLINED'),
+    issue('F5', 'APPLIED'),
   ]
-  const fids = (rows: ReviewFinding[]) => rows.map((f) => f.findingId)
+  const ids = (rows: ReviewIssue[]) => rows.map((i) => i.issueId)
 
   it('펼치지 않으면 처리 전 지적만, 반영 2 와 받지 않음 1 을 센다', () => {
-    const { rows, applied, declined } = foldFindings(five, false)
-    expect(fids(rows)).toEqual(['F1', 'F3'])
+    const { rows, applied, declined } = foldIssues(five, false)
+    expect(ids(rows)).toEqual(['F1', 'F3'])
     expect(applied).toBe(2)
     expect(declined).toBe(1)
   })
 
   it('펼치면 다섯 건 모두 원래 순서대로', () => {
-    expect(fids(foldFindings(five, true).rows)).toEqual(['F1', 'F2', 'F3', 'F4', 'F5'])
+    expect(ids(foldIssues(five, true).rows)).toEqual(['F1', 'F2', 'F3', 'F4', 'F5'])
+  })
+})
+
+describe('TC-FOLD-006 전체 리뷰는 문제 아님을 목록 끝에 접는다', () => {
+  const four = [
+    issue('I1', 'OPEN', 'VALID'),
+    issue('I2', 'OPEN', 'NOT_VALID'),
+    issue('I3', 'OPEN', 'NEEDS_DECISION'),
+    issue('I4', 'OPEN', 'NOT_VALID'),
+  ]
+  const ids = (rows: ReviewIssue[]) => rows.map((i) => i.issueId)
+
+  it('펼치지 않으면 문제 맞음과 판단 필요만 보이고 문제 아님 2 건을 센다', () => {
+    const { main, notValid, notValidCount } = foldNotValid(four, false)
+    expect(ids(main)).toEqual(['I1', 'I3'])
+    expect(notValid).toEqual([])
+    expect(notValidCount).toBe(2)
+  })
+
+  it('펼치면 문제 아님 2 건이 끝에 붙어 넷 모두 보인다', () => {
+    const { main, notValid } = foldNotValid(four, true)
+    expect([...ids(main), ...ids(notValid)]).toEqual(['I1', 'I3', 'I2', 'I4'])
   })
 })

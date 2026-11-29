@@ -398,7 +398,7 @@ function ReviewNoticeLine({ review, onGoReview }: { review: SubmissionCheck['rev
       </Button>
       {review?.done ? (
         <span>
-          {formatDateTime(review.finishedAt)} 끝, 처리 전 {review.open}, 지남 {review.stale}
+          {formatDateTime(review.finishedAt)} 완료, 처리 전 {review.open}, 지남 {review.stale}
         </span>
       ) : (
         <span className="text-muted-foreground">전체 리뷰를 하지 않았습니다</span>

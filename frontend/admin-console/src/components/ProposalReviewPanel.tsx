@@ -17,15 +17,16 @@ import {
   DialogTitle,
   FieldError,
   Label,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
   Textarea,
   toast,
 } from '@therecommerce-develop/ds-ui'
-import {
-  applyReviewFindings,
-  declineReviewFinding,
-  getProposalReview,
-  startProposalReview,
-} from '../api/client'
+import { applyReviewIssues, declineReviewIssue, getProposalReview, startProposalReview } from '../api/client'
 import { docTypeLabel } from '../utils/documentType'
 import { ToneBadge } from './StateBadge'
 import { Loading } from './LoadState'
@@ -33,23 +34,49 @@ import { formatDateTime } from './bidAnalysis'
 import { METHOD_LABEL, type EvaluationMethod } from './winStrategy'
 import { reviewResult, useAreaReport, type AreaReport } from './bidSteps'
 import {
+  ARBITER_CRITERIA,
   FINDING_STATUS,
   FINDING_TYPE,
+  FOUND_BY,
+  JUDGES,
+  JUDGE_VERDICT,
   PROPOSAL_REVIEW_ANCHOR,
+  REVIEWER_LABEL,
   REVIEW_STATUS,
+  ROUND_LABELS,
+  RUN_STATUS,
+  STAGE_NAMES,
+  STAGE_TONE,
+  VERDICT,
   applyRejectionLabel,
-  foldFindings,
+  currentRun,
+  foldIssues,
+  foldNotValid,
+  formatServerTime,
+  judgeView,
+  judgmentOf,
+  reviewFailureText,
   rewriteTargets,
+  runDuration,
+  runFailureText,
+  runLabel,
   selectable,
+  stageOfRun,
+  stageStatuses,
   startBlockerLabel,
   type ApplyRejection,
   type FindingLocation,
+  type Judgment,
   type ReviewFinding,
+  type ReviewIssue,
   type ReviewOverview,
+  type ReviewRound,
 } from './proposalReview'
 
 const POLL_INTERVAL_MS = 10_000
 const REVIEW_STATE = 'REVIEW'
+const DEBATE_ROUND = 2
+const REJUDGE_ROUND = 3
 
 function errorMessage(error: unknown, fallback: string): string {
   const response = (error as { response?: { data?: { message?: string } } }).response
@@ -74,29 +101,29 @@ function LocationLink({ loc }: { loc: FindingLocation }) {
 
 function ApplyDialog({
   bidRequestId,
-  findings,
+  issues,
   onClose,
   onApplied,
 }: {
   bidRequestId: string
-  findings: ReviewFinding[]
+  issues: ReviewIssue[]
   onClose: () => void
   onApplied: () => void
 }) {
   const [rejected, setRejected] = useState<ApplyRejection[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const targets = useMemo(() => rewriteTargets(findings), [findings])
-  const rankOf = (findingId: string) => findings.find((f) => f.findingId === findingId)?.rank
+  const targets = useMemo(() => rewriteTargets(issues), [issues])
+  const rankOf = (issueId: string) => issues.find((i) => i.issueId === issueId)?.rank
 
   const apply = async () => {
     setSaving(true)
     setError(null)
     setRejected(null)
     try {
-      await applyReviewFindings(
+      await applyReviewIssues(
         bidRequestId,
-        findings.map((f) => f.findingId),
+        issues.map((i) => i.issueId),
       )
       onApplied()
     } catch (e) {
@@ -123,8 +150,8 @@ function ApplyDialog({
                 <p>반영하지 않았습니다. 아래 지적을 빼고 다시 선택하세요</p>
                 <ul className="mt-1 list-disc pl-5">
                   {rejected.map((r) => (
-                    <li key={r.findingId}>
-                      {rankOf(r.findingId) ?? '-'}번 지적: {applyRejectionLabel(r.reason)}
+                    <li key={r.issueId}>
+                      {rankOf(r.issueId) ?? '-'}번 지적: {applyRejectionLabel(r.reason)}
                     </li>
                   ))}
                 </ul>
@@ -137,7 +164,7 @@ function ApplyDialog({
             </Alert>
           )}
           <p className="text-sm">
-            지적 {findings.length}개를 반영해 아래 절 {targets.length}개를 차례로 다시 씁니다. 다시 쓴 절은 사실 검증을
+            지적 {issues.length}개를 반영해 아래 절 {targets.length}개를 순서대로 다시 씁니다. 다시 쓴 절은 사실 검증을
             다시 거칩니다.
           </p>
           <ul className="divide-y divide-border rounded border border-border text-sm">
@@ -163,12 +190,12 @@ function ApplyDialog({
 
 function DeclineDialog({
   bidRequestId,
-  finding,
+  issue,
   onClose,
   onSaved,
 }: {
   bidRequestId: string
-  finding: ReviewFinding
+  issue: ReviewIssue
   onClose: () => void
   onSaved: (overview: ReviewOverview) => void
 }) {
@@ -180,7 +207,7 @@ function DeclineDialog({
     setSaving(true)
     setError(null)
     try {
-      const res = await declineReviewFinding(bidRequestId, finding.findingId, reason.trim())
+      const res = await declineReviewIssue(bidRequestId, issue.issueId, reason.trim())
       onSaved(res.data)
     } catch (e) {
       setError(errorMessage(e, '받지 않음을 저장하지 못했습니다'))
@@ -192,7 +219,7 @@ function DeclineDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>{finding.rank}번 지적 받지 않음</DialogTitle>
+          <DialogTitle>{issue.rank}번 지적 받지 않음</DialogTitle>
         </DialogHeader>
         <DialogBody className="space-y-4">
           {error && (
@@ -200,7 +227,7 @@ function DeclineDialog({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <p className="whitespace-pre-wrap text-sm">{finding.problem}</p>
+          <p className="whitespace-pre-wrap text-sm">{issue.findings[0]?.problem}</p>
           <div className="space-y-1">
             <Label htmlFor="decline-reason">이유</Label>
             <Textarea id="decline-reason" value={reason} rows={3} onChange={(e) => setReason(e.target.value)} />
@@ -220,43 +247,143 @@ function DeclineDialog({
   )
 }
 
-function FindingRow({
-  finding,
-  checked,
-  onCheck,
-  onDecline,
-}: {
-  finding: ReviewFinding
-  checked: boolean
-  onCheck: (checked: boolean) => void
-  onDecline: () => void
-}) {
-  const status = FINDING_STATUS[finding.status]
-  const open = finding.status === 'OPEN'
-  const id = `finding-${finding.findingId}`
+function Progress({ review, showRuns, onToggleRuns }: { review: ReviewRound; showRuns: boolean; onToggleRuns: () => void }) {
+  const stages = stageStatuses(review)
+  const running = currentRun(review)
+  const [now, setNow] = useState(() => Date.now())
+  // 실행 중인 실행의 경과 시간은 목록을 다시 부르는 주기에 맞춰 갱신한다
+  useEffect(() => {
+    if (!running) return
+    const timer = window.setInterval(() => setNow(Date.now()), POLL_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [running])
   return (
-    <li className="space-y-2 px-3 py-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        {open && (
-          <Checkbox
-            id={id}
-            checked={checked}
-            disabled={!selectable(finding)}
-            onCheckedChange={(v) => onCheck(v === true)}
-            aria-label={`${finding.rank}번 지적 선택`}
-          />
+    <section className="space-y-2">
+      <ol className="flex flex-wrap items-center gap-1.5">
+        {STAGE_NAMES.map((name, i) => (
+          <li key={name} className="flex items-center gap-1.5">
+            {i > 0 && <span aria-hidden className="h-px w-3.5 bg-border" />}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border py-0.5 pl-1 pr-1.5 text-sm">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[11px] font-bold">
+                {i + 1}
+              </span>
+              {name}
+              <ToneBadge tone={STAGE_TONE[stages[i]]} size="xs">
+                {stages[i]}
+              </ToneBadge>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        {running && (
+          <span>
+            {runLabel(running)} 실행 중, {formatServerTime(running.startedAt)} 시작
+          </span>
         )}
-        <span className="font-medium">{finding.rank}</span>
-        <span>{FINDING_TYPE[finding.type] ?? finding.type}</span>
-        {finding.critical && <ToneBadge tone="destructive">치명</ToneBadge>}
-        <span className="ml-auto flex items-center gap-1">
-          {open && finding.stale ? (
-            <ToneBadge tone="gray">지남</ToneBadge>
-          ) : (
-            <ToneBadge tone={status.tone}>{status.label}</ToneBadge>
-          )}
-        </span>
+        {review.runs.length > 0 && (
+          <Button size="sm" variant="outline" onClick={onToggleRuns}>
+            {showRuns ? '실행 기록 접기' : `실행 기록 ${review.runs.length}개 보기`}
+          </Button>
+        )}
       </div>
+      {showRuns && (
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>순서</TableHead>
+                <TableHead>단계</TableHead>
+                <TableHead>실행</TableHead>
+                <TableHead>상태</TableHead>
+                <TableHead>시작</TableHead>
+                <TableHead>걸린 시간</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {review.runs.map((r) => (
+                <TableRow key={r.seqNo}>
+                  <TableCell>{r.seqNo}</TableCell>
+                  <TableCell>{STAGE_NAMES[stageOfRun(r)]}</TableCell>
+                  <TableCell>{runLabel(r)}</TableCell>
+                  <TableCell>
+                    <span className="flex flex-wrap items-center gap-1">
+                      <ToneBadge tone={RUN_STATUS[r.status].tone}>{RUN_STATUS[r.status].label}</ToneBadge>
+                      {r.status === 'FAILED' && <span className="text-xs text-destructive">{runFailureText(r)}</span>}
+                    </span>
+                  </TableCell>
+                  <TableCell>{formatServerTime(r.startedAt)}</TableCell>
+                  <TableCell>{runDuration(r, now)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Summary({ overview }: { overview: ReviewOverview }) {
+  const { summary, issues, review } = overview
+  const tail = (
+    <>
+      <li>
+        처리 전 <span className="font-medium">{summary.open}</span>
+      </li>
+      <li>
+        반영 <span className="font-medium">{summary.applied}</span>
+      </li>
+      <li>
+        받지 않음 <span className="font-medium">{summary.declined}</span>
+      </li>
+      <li>
+        지남 <span className="font-medium">{summary.stale}</span>
+      </li>
+    </>
+  )
+  if (review?.legacy) {
+    return (
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <li>
+          치명 <span className="font-medium">{summary.critical}</span>
+        </li>
+        {tail}
+      </ul>
+    )
+  }
+  const criticalOf = (verdict: 'VALID' | 'NEEDS_DECISION') =>
+    issues.filter((i) => i.verdict === verdict && i.critical).length
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <li>
+        문제 맞음 <span className="font-medium">{summary.valid}</span>{' '}
+        <span className="text-muted-foreground">(치명 {criticalOf('VALID')})</span>
+      </li>
+      <li>
+        판단 필요 <span className="font-medium">{summary.needsDecision}</span>{' '}
+        <span className="text-muted-foreground">(치명 {criticalOf('NEEDS_DECISION')})</span>
+      </li>
+      <li>
+        문제 아님 <span className="font-medium">{summary.notValid}</span>
+      </li>
+      <li aria-hidden className="h-3.5 w-px bg-border" />
+      {tail}
+    </ul>
+  )
+}
+
+function FindingBody({ finding, titled }: { finding: ReviewFinding; titled: boolean }) {
+  return (
+    <div className={titled ? 'space-y-1 border-l-2 border-border pl-3' : 'space-y-1'}>
+      {titled && (
+        <div className="flex flex-wrap items-center gap-2 font-medium text-muted-foreground">
+          <span>{REVIEWER_LABEL[finding.reviewer]} 지적</span>
+          <span className="font-normal">{FINDING_TYPE[finding.type] ?? finding.type}</span>
+          {finding.critical && <ToneBadge tone="destructive">치명</ToneBadge>}
+          {finding.selected && <ToneBadge tone="info">고칠 것으로 선택됨</ToneBadge>}
+        </div>
+      )}
       <ul className="space-y-1">
         {finding.locations.map((loc) => (
           <li key={`${loc.sectionId}-${loc.blockId}`} className="space-y-0.5">
@@ -276,23 +403,195 @@ function FindingRow({
             <dd className="whitespace-pre-wrap">{finding.basis}</dd>
           </>
         )}
-        {finding.status === 'DECLINED' && (
-          <>
-            <dt className="text-muted-foreground">이유</dt>
-            <dd className="whitespace-pre-wrap">{finding.declineReason}</dd>
-          </>
-        )}
       </dl>
-      {open && finding.stale && (
-        <p className="text-xs text-muted-foreground">리뷰 뒤 이 절 본문이 바뀌었습니다. 다시 리뷰하세요</p>
-      )}
-      {open && (
-        <div>
-          <Button variant="outline" size="sm" onClick={onDecline}>
-            받지 않음
-          </Button>
+    </div>
+  )
+}
+
+function JudgmentCell({ judgment, roundNo }: { judgment: Judgment | undefined; roundNo: number }) {
+  if (!judgment) return <span className="text-muted-foreground">판정 없음</span>
+  if (roundNo === DEBATE_ROUND) {
+    return (
+      <div className="space-y-1">
+        <ToneBadge tone={judgment.willChange ? 'info' : 'gray'}>{judgment.willChange ? '판정 바꿈' : '판정 유지'}</ToneBadge>
+        {judgment.reason && <p className="whitespace-pre-wrap">{judgment.reason}</p>}
+      </div>
+    )
+  }
+  const verdict = judgment.verdict ? JUDGE_VERDICT[judgment.verdict] : null
+  return (
+    <div className="space-y-1">
+      <span className="flex flex-wrap items-center gap-1">
+        {verdict ? <ToneBadge tone={verdict.tone}>{verdict.label}</ToneBadge> : <span className="text-muted-foreground">판정 없음</span>}
+        {roundNo === REJUDGE_ROUND && judgment.changed && <ToneBadge tone="info">변경</ToneBadge>}
+      </span>
+      {judgment.reason && <p className="whitespace-pre-wrap">{judgment.reason}</p>}
+      {judgment.quotes
+        .filter((q) => q.quote)
+        .map((q, k) => (
+          <p key={k} className="text-xs text-muted-foreground">
+            근거 인용 "{q.quote}"
+          </p>
+        ))}
+    </div>
+  )
+}
+
+function JudgeDetail({ issue }: { issue: ReviewIssue }) {
+  const view = judgeView(issue)
+  const arbiter = issue.verdictSource === 'ARBITER' && issue.verdict ? VERDICT[issue.verdict] : null
+  return (
+    <div className="space-y-2 rounded border border-border bg-muted/30 p-3">
+      {view.rounds.length > 0 && (
+        <div className="overflow-x-auto">
+          <Table className="table-fixed">
+            <colgroup>
+              <col className="w-32" />
+              {view.rounds.map((r) => (
+                <col key={r} />
+              ))}
+            </colgroup>
+            <TableHeader>
+              <TableRow>
+                <TableHead>심사위원</TableHead>
+                {view.rounds.map((r) => (
+                  <TableHead key={r}>{ROUND_LABELS[r - 1]}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {JUDGES.map(({ judge, name, model }) => (
+                <TableRow key={judge}>
+                  <TableCell className="align-top">
+                    {name}
+                    <div className="text-xs text-muted-foreground">{model}</div>
+                  </TableCell>
+                  {view.rounds.map((r) => (
+                    <TableCell key={r} className="align-top">
+                      <JudgmentCell judgment={judgmentOf(issue, judge, r)} roundNo={r} />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
       )}
+      {view.notes.map((n) => (
+        <p key={n} className="rounded bg-muted px-3 py-2">
+          {n}
+        </p>
+      ))}
+      {arbiter && (
+        <div className="space-y-1">
+          <p className="flex items-center gap-2 font-medium">
+            판정관 판정 <ToneBadge tone={arbiter.tone}>{arbiter.label}</ToneBadge>
+          </p>
+          {issue.arbiterReason && <p className="whitespace-pre-wrap">{issue.arbiterReason}</p>}
+          <ol className="list-decimal space-y-0.5 pl-5">
+            {issue.criteria.map((c) => (
+              <li key={c.no}>
+                {ARBITER_CRITERIA[c.no - 1] ?? c.no}{' '}
+                <span className={c.passed ? 'font-medium text-success' : 'font-medium text-destructive'}>
+                  {c.passed ? '충족' : '미충족'}
+                </span>
+                {c.note && <span className="text-muted-foreground"> ({c.note})</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function IssueRow({
+  issue,
+  legacy,
+  checked,
+  opened,
+  onCheck,
+  onToggleDetail,
+  onDecline,
+}: {
+  issue: ReviewIssue
+  legacy: boolean
+  checked: boolean
+  opened: boolean
+  onCheck: (checked: boolean) => void
+  onToggleDetail: () => void
+  onDecline: () => void
+}) {
+  const status = FINDING_STATUS[issue.status]
+  const open = issue.status === 'OPEN'
+  const verdict = !legacy && issue.verdict ? VERDICT[issue.verdict] : null
+  const titled = issue.findings.length > 1
+  return (
+    <li className="space-y-2 px-3 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        {open && (
+          <Checkbox
+            id={`issue-${issue.issueId}`}
+            checked={checked}
+            disabled={!selectable(issue)}
+            onCheckedChange={(v) => onCheck(v === true)}
+            aria-label={`${issue.rank}번 지적 선택`}
+          />
+        )}
+        <span className="font-medium">{issue.rank}</span>
+        {verdict && <ToneBadge tone={verdict.tone}>{verdict.label}</ToneBadge>}
+        <span>{FINDING_TYPE[issue.type] ?? issue.type}</span>
+        {issue.critical && <ToneBadge tone="destructive">치명</ToneBadge>}
+        {!legacy && issue.foundBy && (
+          <span className="text-muted-foreground">
+            찾은 쪽 <span className="font-medium text-foreground">{FOUND_BY[issue.foundBy]}</span>
+          </span>
+        )}
+        <span className="ml-auto flex items-center gap-1">
+          {legacy ? (
+            open && issue.stale ? (
+              <ToneBadge tone="gray">지남</ToneBadge>
+            ) : (
+              <ToneBadge tone={status.tone}>{status.label}</ToneBadge>
+            )
+          ) : (
+            <>
+              {issue.stale && <ToneBadge tone="gray">지남</ToneBadge>}
+              <ToneBadge tone={status.tone}>{status.label}</ToneBadge>
+            </>
+          )}
+        </span>
+      </div>
+      {verdict && issue.verdict === 'NEEDS_DECISION' && (
+        <p className="text-warning">문제인지 관리자 확인이 필요합니다</p>
+      )}
+      {issue.findings.map((f) => (
+        <FindingBody key={f.findingId} finding={f} titled={titled} />
+      ))}
+      {issue.status === 'DECLINED' && (
+        <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1">
+          <dt className="text-muted-foreground">이유</dt>
+          <dd className="whitespace-pre-wrap">{issue.declineReason}</dd>
+        </dl>
+      )}
+      {open && issue.stale && (
+        <p className="text-xs text-muted-foreground">리뷰 뒤 이 절 본문이 바뀌었습니다. 다시 리뷰하세요</p>
+      )}
+      {(!legacy || open) && (
+        <div className="flex flex-wrap gap-2">
+          {!legacy && (
+            <Button variant="outline" size="sm" onClick={onToggleDetail}>
+              {opened ? '심사 내용 접기' : '심사 내용 보기'}
+            </Button>
+          )}
+          {open && (
+            <Button variant="outline" size="sm" onClick={onDecline}>
+              받지 않음
+            </Button>
+          )}
+        </div>
+      )}
+      {!legacy && opened && <JudgeDetail issue={issue} />}
     </li>
   )
 }
@@ -342,10 +641,14 @@ export default function ProposalReviewPanel({
   const [loadError, setLoadError] = useState(false)
   // CR-211 탭 안 줄이기: 처리한 지적은 처음에 접는다
   const [showHandled, setShowHandled] = useState(false)
+  // CR-212: 문제 아님은 목록 끝에 접는다
+  const [showNotValid, setShowNotValid] = useState(false)
+  const [showRuns, setShowRuns] = useState(false)
+  const [openedDetails, setOpenedDetails] = useState<Set<string>>(new Set())
   const [starting, setStarting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [applying, setApplying] = useState(false)
-  const [declining, setDeclining] = useState<ReviewFinding | null>(null)
+  const [declining, setDeclining] = useState<ReviewIssue | null>(null)
 
   const load = useCallback(
     (quiet = false) => {
@@ -371,18 +674,18 @@ export default function ProposalReviewPanel({
     return () => window.clearInterval(timer)
   }, [running, load])
 
-  // 다시 부른 목록에서 더 고를 수 없는 지적은 선택에서 뺀다
+  // 다시 부른 목록에서 더 선택할 수 없는 지적은 선택에서 뺀다
   useEffect(() => {
     if (!overview) return
     setSelected((prev) => {
-      const allowed = new Set(overview.findings.filter(selectable).map((f) => f.findingId))
+      const allowed = new Set(overview.issues.filter(selectable).map((i) => i.issueId))
       const next = new Set([...prev].filter((id) => allowed.has(id)))
       return next.size === prev.size ? prev : next
     })
   }, [overview])
 
-  const selectedFindings = useMemo(
-    () => (overview?.findings ?? []).filter((f) => selected.has(f.findingId)),
+  const selectedIssues = useMemo(
+    () => (overview?.issues ?? []).filter((i) => selected.has(i.issueId)),
     [overview, selected],
   )
 
@@ -404,6 +707,7 @@ export default function ProposalReviewPanel({
       const res = await startProposalReview(bidRequestId)
       setOverview(res.data)
       setSelected(new Set())
+      setOpenedDetails(new Set())
     } catch (e) {
       const data = (e as { response?: { data?: { reason?: string; message?: string } } }).response?.data
       toast.error(startBlockerLabel(data?.reason) ?? errorMessage(e, '전체 리뷰를 시작하지 못했습니다'))
@@ -413,19 +717,21 @@ export default function ProposalReviewPanel({
     }
   }
 
-  const toggle = (findingId: string, checked: boolean) => {
-    setSelected((prev) => {
+  const toggleIn = (setter: typeof setSelected) => (id: string, on: boolean) => {
+    setter((prev) => {
       const next = new Set(prev)
-      if (checked) next.add(findingId)
-      else next.delete(findingId)
+      if (on) next.add(id)
+      else next.delete(id)
       return next
     })
   }
+  const toggleSelected = toggleIn(setSelected)
+  const toggleDetail = toggleIn(setOpenedDetails)
 
   const applied = () => {
     setApplying(false)
     setSelected(new Set())
-    toast.success('반영했습니다. 절을 차례로 다시 씁니다')
+    toast.success('반영했습니다. 절을 순서대로 다시 씁니다')
     load(true)
     onChanged()
   }
@@ -437,6 +743,61 @@ export default function ProposalReviewPanel({
     onChanged()
   }
 
+  const rowsOf = (issues: ReviewIssue[], legacy: boolean) => (
+    <ul className="divide-y divide-border rounded border border-border">
+      {issues.map((i) => (
+        <IssueRow
+          key={i.issueId}
+          issue={i}
+          legacy={legacy}
+          checked={selected.has(i.issueId)}
+          opened={openedDetails.has(i.issueId)}
+          onCheck={(on) => toggleSelected(i.issueId, on)}
+          onToggleDetail={() => toggleDetail(i.issueId, !openedDetails.has(i.issueId))}
+          onDecline={() => setDeclining(i)}
+        />
+      ))}
+    </ul>
+  )
+
+  const list = (o: ReviewOverview) => {
+    const legacy = o.review?.legacy ?? false
+    const { main, notValid, notValidCount } = foldNotValid(o.issues, showNotValid)
+    const folded = foldIssues(main, showHandled)
+    const handled = folded.applied + folded.declined
+    if (o.issues.length === 0) return <p className="text-sm text-muted-foreground">리뷰 지적이 없습니다</p>
+    return (
+      <>
+        {handled > 0 && (
+          <FindingFoldNotice
+            shown={folded.rows.length}
+            total={main.length}
+            applied={folded.applied}
+            declined={folded.declined}
+            showHandled={showHandled}
+            onToggle={() => setShowHandled((v) => !v)}
+          />
+        )}
+        {folded.rows.length > 0 && rowsOf(folded.rows, legacy)}
+        {notValidCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Button size="sm" variant="outline" onClick={() => setShowNotValid((v) => !v)}>
+              {showNotValid ? '문제 아님 접기' : `문제 아님 ${notValidCount}건 펼치기`}
+            </Button>
+            <span>심사에서 문제가 아니라고 판정한 지적입니다</span>
+          </div>
+        )}
+        {notValid.length > 0 && rowsOf(notValid, legacy)}
+        <div className="flex items-center justify-end gap-3 text-sm">
+          <span>선택한 지적 {selected.size}</span>
+          <Button size="sm" disabled={selected.size === 0} onClick={() => setApplying(true)}>
+            선택한 지적 반영
+          </Button>
+        </div>
+      </>
+    )
+  }
+
   const body = () => {
     if (loadError) {
       return (
@@ -446,11 +807,10 @@ export default function ProposalReviewPanel({
       )
     }
     if (!overview) return <Loading className="h-24" />
-    const { review, summary, findings } = overview
-    const folded = foldFindings(findings, showHandled)
-    const handled = folded.applied + folded.declined
+    const { review } = overview
     const blocker = overview.startable ? null : startBlockerLabel(overview.notStartableReason)
     const method = review?.evaluationMethod
+    const failure = review ? reviewFailureText(review) : null
     return (
       <div className="space-y-4">
         <section className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -460,7 +820,7 @@ export default function ProposalReviewPanel({
               <span>
                 시작 {review.startedBy?.name ?? '-'} {formatDateTime(review.startedAt)}
               </span>
-              {review.finishedAt && <span>끝 {formatDateTime(review.finishedAt)}</span>}
+              {review.finishedAt && <span>종료 {formatDateTime(review.finishedAt)}</span>}
               {method && <span>평가 방식 {METHOD_LABEL[method as EvaluationMethod] ?? method}</span>}
             </>
           ) : (
@@ -473,64 +833,21 @@ export default function ProposalReviewPanel({
             </Button>
           </span>
         </section>
-        {review?.status === 'FAILED' && review.failureReason && (
+        {failure && (
           <Alert variant="destructive">
-            <AlertDescription>{review.failureReason}</AlertDescription>
+            <AlertDescription>{failure}</AlertDescription>
           </Alert>
         )}
-
+        {review && !review.legacy && (
+          <Progress review={review} showRuns={showRuns} onToggleRuns={() => setShowRuns((v) => !v)} />
+        )}
+        {review?.status === 'RUNNING' && !review.legacy && (
+          <p className="text-sm text-muted-foreground">리뷰가 완료되면 판정한 지적이 보입니다</p>
+        )}
         {review?.status === 'DONE' && (
           <>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              <li>
-                치명 <span className="font-medium">{summary.critical}</span>
-              </li>
-              <li>
-                처리 전 <span className="font-medium">{summary.open}</span>
-              </li>
-              <li>
-                반영 <span className="font-medium">{summary.applied}</span>
-              </li>
-              <li>
-                받지 않음 <span className="font-medium">{summary.declined}</span>
-              </li>
-              <li>
-                지남 <span className="font-medium">{summary.stale}</span>
-              </li>
-            </ul>
-            {findings.length === 0 ? (
-              <p className="text-sm text-muted-foreground">리뷰 지적이 없습니다</p>
-            ) : (
-              <>
-                {handled > 0 && (
-                  <FindingFoldNotice
-                    shown={folded.rows.length}
-                    total={findings.length}
-                    applied={folded.applied}
-                    declined={folded.declined}
-                    showHandled={showHandled}
-                    onToggle={() => setShowHandled((v) => !v)}
-                  />
-                )}
-                <ul hidden={folded.rows.length === 0} className="divide-y divide-border rounded border border-border">
-                  {folded.rows.map((f) => (
-                    <FindingRow
-                      key={f.findingId}
-                      finding={f}
-                      checked={selected.has(f.findingId)}
-                      onCheck={(checked) => toggle(f.findingId, checked)}
-                      onDecline={() => setDeclining(f)}
-                    />
-                  ))}
-                </ul>
-                <div className="flex items-center justify-end gap-3 text-sm">
-                  <span>선택한 지적 {selected.size}</span>
-                  <Button size="sm" disabled={selected.size === 0} onClick={() => setApplying(true)}>
-                    선택한 지적 반영
-                  </Button>
-                </div>
-              </>
-            )}
+            <Summary overview={overview} />
+            {list(overview)}
           </>
         )}
       </div>
@@ -544,10 +861,10 @@ export default function ProposalReviewPanel({
       </CardHeader>
       <CardContent>
         {body()}
-        {applying && selectedFindings.length > 0 && (
+        {applying && selectedIssues.length > 0 && (
           <ApplyDialog
             bidRequestId={bidRequestId}
-            findings={selectedFindings}
+            issues={selectedIssues}
             onClose={() => setApplying(false)}
             onApplied={applied}
           />
@@ -555,7 +872,7 @@ export default function ProposalReviewPanel({
         {declining && (
           <DeclineDialog
             bidRequestId={bidRequestId}
-            finding={declining}
+            issue={declining}
             onClose={() => setDeclining(null)}
             onSaved={declined}
           />

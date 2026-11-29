@@ -280,11 +280,12 @@ export const getProposalReview = (bidRequestId: string) =>
 export const startProposalReview = (bidRequestId: string) =>
   api.post(`/admin/bid-requests/${bidRequestId}/review`)
 
-export const applyReviewFindings = (bidRequestId: string, findingIds: string[]) =>
-  api.post(`/admin/bid-requests/${bidRequestId}/review/apply`, { findingIds })
+// CR-212 반영과 받지 않음은 판정할 지적 단위다
+export const applyReviewIssues = (bidRequestId: string, issueIds: string[]) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/review/apply`, { issueIds })
 
-export const declineReviewFinding = (bidRequestId: string, findingId: string, reason: string) =>
-  api.post(`/admin/bid-requests/${bidRequestId}/review/findings/${findingId}/decline`, { reason })
+export const declineReviewIssue = (bidRequestId: string, issueId: string, reason: string) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/review/issues/${issueId}/decline`, { reason })
 
 export const runFinalFileCheck = (bidRequestId: string) =>
   api.post(`/admin/bid-requests/${bidRequestId}/final-check`)
