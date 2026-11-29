@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.52 | 최종 수정: 2026-11-29 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.53 | 최종 수정: 2026-11-30 | 관련 CR: CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -383,6 +383,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 - **(CR-210 10차)** 작업 흐름 proposal-write-section 지시문의 BIZ-163 항목에 자리표시를 둘 자리를 더한다. 서버 소스는 바뀌지 않는다
 - **(CR-210 11차)** DocumentExportSource 가 문서 종류(평가받는 문서)와 문서 서식으로 표지, 목차 쪽, 간지를 둘지 정한다. DocumentPdfService 는 표지와 목차 자리 쪽을 먼저 잇고 본문을 그리며 장 제목과 절 제목이 그려진 쪽을 모은 뒤 목차 쪽을 다시 그려 그 자리에 바꿔 넣는다. DocumentDocxService 는 같은 목차 줄과 쪽 번호를 PDF 쪽에서 받아 목차 필드로 넣고 표지와 간지를 바닥글 없는 구역 첫 쪽으로 둔다. FormatOptions.PageLimitExclude 에 TABLE_OF_CONTENTS, DIVIDERS 를 더하고 작업 흐름 proposal-design 지시문과 save_proposal_structure 설명에 적는다
 - **(CR-210 14차)** 작업 흐름 proposal-write-section 지시문에 BIZ-166 과 BIZ-089 의 수행 방법 약속, 수치 기준 맞댐을 더하고, proposal-verify-fidelity 지시문에 BIZ-166 과 이미 갖췄다는 말의 대조, 같은 단위 수치 맞댐을 더한다. 서버 소스는 바뀌지 않는다
+- **(CR-210 15차)** 작업 흐름 proposal-write-section 지시문에 회사의 지금 상태 줄(BIZ-089)과 스스로 점검 3-6 을 더하고 14차의 갖췄다는 말 문장은 그 줄로 옮긴다. proposal-verify-fidelity 지시문에 3-2 회사 상태 단정 문장 대조 단계를 더하고 판정이 그 결과도 센다. 서버 소스는 바뀌지 않는다
 
 **핵심 검증:** 템플릿 등록 → **사전 분석 캐시 확인** → Aimbase Workflow 실행 (3파이프라인 입력) → 문서 생성 → DB 저장 → 관리자 이메일
 
