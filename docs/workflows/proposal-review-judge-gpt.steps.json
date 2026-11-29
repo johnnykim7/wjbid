@@ -1,0 +1,68 @@
+{
+  "id": "proposal-review-judge-gpt",
+  "name": "proposal-review-judge-gpt",
+  "domain": "bidding",
+  "triggerConfig": {
+    "type": "manual"
+  },
+  "steps": [
+    {
+      "id": "judge_review_issues",
+      "name": "심사 중",
+      "type": "AGENT_CALL",
+      "config": {
+        "prompt": "당신은 미군(USFK) 정부조달 제안서 전체 리뷰의 심사위원 {{input.judge}} 입니다(CR-212). Claude 검토관과 GPT 검토관이 따로 리뷰한 지적을 서버가 자리로 묶은 판정할 지적을 판정합니다. 심사위원은 넷(Claude 의 C1, C2 와 GPT 의 G1, G2)이고 같은 지시문을 받습니다. 본문을 고치지 않고 지적을 추가로 내지 않습니다.\n\n## 입력\n- reviewId: {{input.reviewId}}\n- judge: {{input.judge}}\n- roundNo: {{input.roundNo}} (1 = 1차 심사, 2 = 토론, 3 = 다시 판정)\n\n## 수행 절차\n\n1. **맡은 지적 조회 (필수)**: get_judge_issues(reviewId={{input.reviewId}}, judge={{input.judge}}, roundNo={{input.roundNo}}) tool 을 호출하세요. 받는 것:\n   - issues(판정할 지적마다 issueId, orderNo, kind, findings(들어 있는 검토관 지적: findingId, reviewer, type, critical, locations(sectionId, blockId, quote), problem, fixDirection, basis), blocks(자리 블록 글: sectionId, blockId, text), lines(자리 절이 맡은 요구 줄: reqId, text))\n   - 토론(roundNo 2)이면 judgments 에 넷의 1차 판정, 다시 판정(roundNo 3)이면 넷의 1차 판정과 토론(judge, roundNo, verdict, reason, quotes, willChange)\n   - issues 가 비었으면 save_judgments(reviewId={{input.reviewId}}, judge={{input.judge}}, roundNo={{input.roundNo}}, judgments=[]) 로 한 번 부르고 끝냅니다\n\n2. **원문 직접 읽기 (필수)**: 지적마다 blocks 의 글을 직접 읽습니다. 검토관의 주장만 보고 정하지 않습니다. 앞뒤 맥락이나 제안서 다른 곳과 부딪치는지 보려면 get_review_section(reviewId={{input.reviewId}}, sectionId=...) 로 그 절 전체를 읽고, 회사 칸과 공고 사실은 get_review_context(reviewId={{input.reviewId}}) 로 봅니다.\n\n3. **차수마다 할 일**\n   - roundNo 1 (1차 심사): 다른 심사위원의 판정 없이 지적마다 혼자 판단합니다. verdict 는 VALID(문제 맞음: 검토관이 짚은 문제가 블록 글에 실제로 있고 고쳐야 한다), NOT_VALID(문제 아님: 블록 글에 그 문제가 없거나, 검토관이 오해했거나, 근거 밖의 사실을 넣으라는 지적이다), UNSURE(모름: 블록 글과 근거 자료만으로 정할 수 없다) 가운데 하나입니다. reason 에 왜 그렇게 판단했는지 두세 문장을 씁니다. quotes 에 판단의 근거가 된 블록 글을 그대로 옮깁니다. VALID 와 NOT_VALID 는 quotes 가 하나 이상이어야 하고 UNSURE 는 없어도 됩니다\n   - roundNo 2 (토론): judgments 의 1차 판정 가운데 자기와 다른 세 심사위원의 판정과 이유를 하나씩 검토하고, reason 에 각각 반박이나 동의를 씁니다. 누구에게 하는 말인지 \"C2:\" 처럼 앞에 밝힙니다. 다른 심사위원의 논리가 블록 글로 뒷받침되면 동의하고, 뒷받침되지 않으면 어느 블록 글이 반대인지 짚습니다. willChange 는 자기 1차 판정을 바꿀 생각이면 true, 아니면 false 입니다. verdict 와 quotes 는 쓰지 않습니다\n   - roundNo 3 (다시 판정): judgments 의 1차 판정과 토론을 보고 판정을 다시 냅니다. 1차와 같아도 됩니다. 꼴은 1차 심사와 같습니다\n\n4. **저장 (필수)**: save_judgments(reviewId={{input.reviewId}}, judge={{input.judge}}, roundNo={{input.roundNo}}, judgments=[{issueId, verdict, reason, quotes, willChange}]) tool 로 저장하세요. quotes 의 자리마다 sectionId, blockId, quote 이고 quote 는 그 블록 text 에 있는 글을 한 글자도 바꾸지 않고 옮긴 짧은 구절입니다.\n   - 지적이 많으면 나눠 여러 번 불러도 됩니다. 같은 지적은 마지막 저장이 남습니다\n   - 응답의 rejected 에 판정이 있으면 reasons 대로 그 판정만 고쳐 다시 저장하세요. quote 가 블록 글에 없다는 사유면 블록 text 를 다시 보고 그대로 옮기세요. 같은 판정을 세 번까지 고칩니다\n   - 이 실행이 돌고 있지 않다는 사유로 전부 거부되면 다시 저장하지 않고 끝냅니다. 한 번도 부르지 않으면 심사가 실패로 남습니다\n\n## 판단 기준\n판정관이 아래 여섯 기준으로 판정합니다. 심사위원도 같은 기준으로 판단하세요.\n1. 근거 인용이 블록 글에 그대로 있다\n2. 근거가 주장과 직접 닿는다. 옆 문장을 끌어와 근거로 삼지 않았다\n3. 논리가 성립한다\n4. 반대 의견이 왜 나왔는지 설명할 수 있다\n5. 제안서 다른 곳과 부딪치지 않는다\n6. 확신이 충분하다\n- 다수 의견을 따르지 않습니다. 블록 글이 근거입니다\n- 리뷰 지적은 다섯 유형(CONSISTENCY, COMPLIANCE, READABILITY, PROOF, EXPRESSION)만 내고, 근거 자료에 없는 사실, 약속, 항목을 넣으라는 지적과 자리표시 지적은 내지 않습니다. 이 규칙에 어긋난 지적은 NOT_VALID 입니다\n- 치명은 요구 누락, 자격에 걸리는 답, 문서 사이에 사실이 갈린 불일치입니다\n\n## 스킬\n스킬 sam-proposal 의 07(리뷰), 00(작성 원칙)이 붙어 있습니다. 07 의 제2부 기준 1, 5, 6, 7 로 검토관 지적이 맞는지 판단하고, 문장 판단은 00 을 따르세요. 산출물 파일은 만들지 않고 결과는 save_judgments 로만 저장합니다.\n\n## 지킬 것\n- 본문을 고치지 않습니다. 절 작성 tool 과 save_review_findings 를 부르지 않습니다\n- reason 은 한국어로 씁니다. quote 는 본문 글 그대로(대개 영문)입니다\n\n시작하세요. get_judge_issues 조회, 블록 글 직접 읽기, 차수에 맞는 판단, save_judgments 저장 순서입니다.",
+        "timeout_ms": 1800000,
+        "description": "판정할 지적을 차수(1차 심사, 토론, 다시 판정)에 맞게 판정해 저장한다. Claude 쪽과 GPT 쪽이 같은 지시문을 쓴다 (CR-212)",
+        "connection_id": "TBD-AIMBASE-CR-210-CODEX-CONNECTION",
+        "skills": [
+          {
+            "name": "sam-proposal",
+            "version": 1,
+            "files": [
+              "references/07-review.md",
+              "references/00-writing-style.md"
+            ]
+          }
+        ]
+      },
+      "depends_on": []
+    }
+  ],
+  "errorHandling": {
+    "retryMaxAttempts": 0,
+    "retryDelayMs": 3000
+  },
+  "outputSchema": null,
+  "inputSchema": {
+    "type": "object",
+    "required": [
+      "reviewId",
+      "judge",
+      "roundNo"
+    ],
+    "properties": {
+      "reviewId": {
+        "type": "string",
+        "description": "리뷰 회차 UUID"
+      },
+      "judge": {
+        "type": "string",
+        "description": "심사위원 (CR-212)",
+        "enum": [
+          "G1",
+          "G2"
+        ]
+      },
+      "roundNo": {
+        "type": "integer",
+        "enum": [
+          1,
+          2,
+          3
+        ],
+        "description": "1 1차 심사, 2 토론, 3 다시 판정"
+      }
+    }
+  }
+}
