@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.67 | 최종 수정: 2026-11-30 | 관련 CR: CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.68 | 최종 수정: 2026-12-01 | 관련 CR: CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1387,6 +1387,10 @@ app.aimbase:
 ### 고객 확인도 회사 상태의 근거 (16차, 2026-11-30)
 
 - 두 지시문의 회사 상태 줄과 3-2 가 facts 다음으로 conditionConfirmations(get_section_context, get_section_verify_input 이 이미 내려 주는 고객 확인)를 근거로 본다(BIZ-089, BIZ-109). 입력, 응답 꼴, 단계, 연결, MCP 도구는 그대로다
+
+### 서류 수치는 적힌 단위 그대로 (17차, 2026-12-01)
+
+- 워크플로우 proposal-write-section 지시문의 수치 기준 줄 다음에 서류 수치를 적힌 숫자와 단위 그대로 쓰는 줄을, 스스로 점검에 3-7 을 더한다(BIZ-089). proposal-verify-fidelity 지시문, 입력, 응답 꼴, 단계, 연결, MCP 도구는 그대로다
 
 ## CR-212: 전체 리뷰 두 검토관과 네 심사위원
 
