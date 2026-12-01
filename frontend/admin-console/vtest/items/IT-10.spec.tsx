@@ -1909,7 +1909,7 @@ test('IT-10-125 시작 조건이 안 맞으면 시작 단추가 잠기고 단추
     noMaterial(ID, 3, '아직 쓰지 않은 절이 있는 관리자 검토 시딩 건이 없다(seed 10-18)')
     return
   }
-  await openScreen(`/bid-requests/${b}`)
+  await openReview(b)
   const start = startButton()
   const near = text(start?.parentElement)
   judge(ID, 3, !!start?.disabled && near.includes('작성 중이거나 아직 쓰지 않은 절이 있습니다') ? 'pass' : 'fail',
