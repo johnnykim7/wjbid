@@ -230,7 +230,7 @@ class ProposalReviewRunnerTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-651 실행순서_모두두검토관일치")
+    @DisplayName("IT-10-173 1 TC-DOC-651 실행순서_모두두검토관일치")
     void 실행순서_모두두검토관일치() {
         ProposalBlock b = block("We deliver within 30 days of award.");
         claude = List.of(finding("PROOF", false, section, b, "We deliver"));
@@ -243,7 +243,7 @@ class ProposalReviewRunnerTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-652 실행순서_1차모두같음")
+    @DisplayName("IT-10-173 2 TC-DOC-652 실행순서_1차모두같음")
     void 실행순서_1차모두같음() {
         List<Map<String, Object>> c = new ArrayList<>();
         List<Map<String, Object>> g = new ArrayList<>();
@@ -260,7 +260,7 @@ class ProposalReviewRunnerTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-653 실행순서_토론아무도안바꿈")
+    @DisplayName("IT-10-173 3 TC-DOC-653 실행순서_토론아무도안바꿈")
     void 실행순서_토론아무도안바꿈() {
         List<Map<String, Object>> c = new ArrayList<>();
         List<Map<String, Object>> g = new ArrayList<>();
@@ -328,7 +328,7 @@ class ProposalReviewRunnerTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-655 1차판정없음_같지않음")
+    @DisplayName("IT-10-174 2 TC-DOC-655 1차판정없음_같지않음")
     void 일차판정없음_같지않음() {
         List<Map<String, Object>> c = new ArrayList<>();
         List<Map<String, Object>> g = new ArrayList<>();
@@ -346,7 +346,7 @@ class ProposalReviewRunnerTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-656 실행실패_워크플로우오류_회차실패")
+    @DisplayName("IT-10-130 9 IT-10-177 5 TC-DOC-656 실행실패_워크플로우오류_회차실패")
     void 실행실패_워크플로우오류_회차실패() {
         List<Map<String, Object>> c = new ArrayList<>();
         List<Map<String, Object>> g = new ArrayList<>();
@@ -368,7 +368,7 @@ class ProposalReviewRunnerTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-657 실행실패_저장안함")
+    @DisplayName("IT-10-177 5 TC-DOC-657 실행실패_저장안함")
     void 실행실패_저장안함() {
         List<Map<String, Object>> c = new ArrayList<>();
         List<Map<String, Object>> g = new ArrayList<>();
@@ -387,7 +387,7 @@ class ProposalReviewRunnerTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-658 실행실패_구독한도")
+    @DisplayName("IT-10-177 5 TC-DOC-658 실행실패_구독한도")
     void 실행실패_구독한도() {
         failures.put("REVIEWER_CLAUDE/1", new LLMPlatformException("사용 한도에 걸렸습니다", WorkflowErrorKind.USAGE_LIMIT));
 
@@ -399,7 +399,7 @@ class ProposalReviewRunnerTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-659 서버기동_실행중줄_실패")
+    @DisplayName("IT-10-130 6 TC-DOC-659 서버기동_실행중줄_실패")
     void 서버기동_실행중줄_실패() {
         ProposalReview review = f.started();
 
@@ -413,7 +413,7 @@ class ProposalReviewRunnerTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-691 실행실패_시한_회차실패")
+    @DisplayName("IT-10-177 5 TC-DOC-691 실행실패_시한_회차실패")
     void 실행실패_시한_회차실패() {
         List<Map<String, Object>> c = new ArrayList<>();
         List<Map<String, Object>> g = new ArrayList<>();

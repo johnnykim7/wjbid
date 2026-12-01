@@ -67,7 +67,7 @@ class ProposalReviewMcpToolTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-660 지적저장_reviewer없음_거부")
+    @DisplayName("IT-10-180 5 TC-DOC-660 지적저장_reviewer없음_거부")
     void 지적저장_reviewer없음_거부() throws Exception {
         Map<String, Object> result = save(null, two());
 

@@ -7,6 +7,7 @@ import { judge, noMaterial, reportTo } from '../report'
 import { fake } from '../fake'
 import { API, apiGet, buttonNamed, click, loginAs, openScreen, screen, screenText, sectionOf, settled, text, transitionTo, user, within } from '../harness'
 import { docTypeLabel } from '../../src/utils/documentType'
+import { tabTitle } from '../../src/components/bidSteps'
 import { seedId } from '../seed'
 import { traffic } from '../setup'
 
@@ -1163,22 +1164,78 @@ interface FindingLoc {
   sectionId: string
   sectionLabel: string | null
   sectionTitle: string | null
+  sectionOrder: number | null
+  blockId: string
   quote: string
 }
-interface Finding {
+interface RevFinding {
   findingId: string
-  rank: number
+  reviewer: 'CLAUDE' | 'GPT'
+  type: string
   critical: boolean
   locations: FindingLoc[]
+  problem: string
+  fixDirection: string
+  basis: string | null
+  selected: boolean
+}
+interface Judgment {
+  judge: 'C1' | 'G1' | 'C2' | 'G2'
+  roundNo: number
+  verdict: 'VALID' | 'NOT_VALID' | 'UNSURE' | null
+  reason: string | null
+  quotes: { sectionId?: string; blockId?: string; quote?: string }[]
+  willChange: boolean | null
+  changed: boolean | null
+}
+/** 판정할 지적. 같은 곳을 짚은 두 검토관의 리뷰 지적이 하나로 묶인다(CR-212). 예전 회차는 verdict 가 없다 */
+interface Issue {
+  issueId: string
+  rank: number
+  kind: 'AGREED' | 'AGREED_CRITICAL' | 'ONE_SIDE' | 'DIFFERENT' | 'LEGACY'
+  verdict: 'VALID' | 'NOT_VALID' | 'NEEDS_DECISION' | null
+  verdictSource: 'MATCH' | 'ARBITER' | 'NO_CHANGE' | 'NOT_JUDGED' | null
+  foundBy: 'BOTH' | 'CLAUDE' | 'GPT' | null
+  type: string
+  critical: boolean
   status: 'OPEN' | 'APPLIED' | 'DECLINED'
   stale: boolean
+  declineReason: string | null
+  decidedBy: { name?: string | null } | null
+  decidedAt: string | null
+  arbiterReason: string | null
+  criteria: { no: number; passed: boolean | null; note: string | null }[]
+  findings: RevFinding[]
+  judgments: Judgment[]
+}
+interface ReviewRun {
+  role: string
+  roundNo: number
+  seqNo: number
+  status: 'RUNNING' | 'DONE' | 'FAILED'
+  startedAt: string | null
+  finishedAt: string | null
+  failureCode: string | null
+  failureReason: string | null
 }
 interface ReviewOv {
-  review: { status: 'RUNNING' | 'DONE' | 'FAILED'; finishedAt: string | null; failureReason: string | null } | null
+  review: {
+    reviewId: string
+    status: 'RUNNING' | 'DONE' | 'FAILED'
+    phase: string | null
+    legacy: boolean
+    evaluationMethod: string | null
+    startedBy: { name?: string | null } | null
+    startedAt: string | null
+    finishedAt: string | null
+    failureReason: string | null
+    findingCount: number
+    runs: ReviewRun[]
+  } | null
   startable: boolean
   notStartableReason: string | null
-  summary: { open: number; stale: number; declined: number }
-  findings: Finding[]
+  summary: { valid: number; critical: number; needsDecision: number; notValid: number; open: number; applied: number; declined: number; stale: number }
+  issues: Issue[]
 }
 interface FinalFile { fileKind: string; documentType: string | null; counts: Record<string, number>; failureReason: string | null }
 interface SubCheck {
@@ -1190,14 +1247,19 @@ interface SubCheck {
 interface TreeSection { id: string; subfactorLabel?: string | null; title?: string | null; status: string }
 interface SectionBody { status: string; locked: boolean; blocks: unknown[] }
 
-async function qaBids(state?: string): Promise<BidRow[]> {
+/** 읽기만 하는 시험은 시험 고객 건이 아닌 건도 재료로 쓴다 */
+async function allBids(state?: string): Promise<BidRow[]> {
   const out: BidRow[] = []
   for (let page = 0; page < 50; page++) {
     const p = await apiGet<ListPage<BidRow>>(`/admin/bid-requests?page=${page}&size=100${state ? `&state=${state}` : ''}`)
     out.push(...(p?.content ?? []))
     if (!p || page + 1 >= (p.totalPages ?? 1)) break
   }
-  return out.filter((b) => !!b.memberEmail && QA_EMAILS.includes(b.memberEmail))
+  return out
+}
+
+async function qaBids(state?: string): Promise<BidRow[]> {
+  return (await allBids(state)).filter((b) => !!b.memberEmail && QA_EMAILS.includes(b.memberEmail))
 }
 
 const reviewOf = (id: string) => apiGet<ReviewOv>(`/admin/bid-requests/${id}/review`)
@@ -1206,10 +1268,18 @@ const docsOf = async (id: string) => (await apiGet<BidDoc[]>(`/bid-documents?bid
 const sectionsOf = async (docId: string): Promise<TreeSection[]> =>
   ((await apiGet<{ chapters: { sections: TreeSection[] }[] }>(`/admin/bid-documents/${docId}/chapters`))?.chapters ?? []).flatMap((c) => c.sections)
 const sectionBody = (docId: string, sectionId: string) => apiGet<SectionBody>(`/admin/bid-documents/${docId}/sections/${sectionId}`)
-const fresh = (ov: ReviewOv) => ov.findings.filter((f) => f.status === 'OPEN' && !f.stale)
-// 지적은 한 절 안의 블록 여럿을 짚기도 한다. 자리가 모두 한 절이면 그 절에 걸린 지적이다
-const oneSection = (f: Finding) => f.locations.length > 0 && !!f.locations[0].documentId
-  && f.locations.every((l) => l.sectionId === f.locations[0].sectionId && l.documentId === f.locations[0].documentId)
+// 처리 전이고 지나지 않은 판정할 지적. 문제 아님은 목록 끝에 접히고 반영 대상이 아니라 뺀다
+const fresh = (ov: ReviewOv) => ov.issues.filter((i) => i.status === 'OPEN' && !i.stale && i.verdict !== 'NOT_VALID')
+const allLocs = (i: Issue) => i.findings.flatMap((f) => f.locations)
+// 판정관이 고칠 것으로 선택한 리뷰 지적의 자리. 선택이 없으면(두 검토관 일치, 예전 회차) 들어 있는 지적 전부다(BIZ-146)
+const fixLocs = (i: Issue) => {
+  const sel = i.findings.filter((f) => f.selected)
+  return (sel.length > 0 ? sel : i.findings).flatMap((f) => f.locations)
+}
+const sameSection = (locs: FindingLoc[]) => locs.length > 0 && !!locs[0].documentId
+  && locs.every((l) => l.sectionId === locs[0].sectionId && l.documentId === locs[0].documentId)
+// 지적은 한 절 안의 블록 여럿을 짚기도 한다. 고칠 자리가 모두 한 절이면 그 절에 걸린 지적이다
+const oneSection = (i: Issue) => sameSection(fixLocs(i))
 const placeName = (loc: FindingLoc) =>
   [loc.documentType ? docTypeLabel(loc.documentType) : '', [loc.sectionLabel, loc.sectionTitle].filter(Boolean).join(' ')].filter(Boolean).join(' / ')
 
@@ -1263,20 +1333,57 @@ async function doneRounds(): Promise<{ id: string; ov: ReviewOv }[]> {
 const reviewCard = () => document.getElementById('proposal-review')
 const reviewHead = () => reviewCard()?.querySelector('section') ?? null
 const reviewBadge = () => text(reviewHead()?.firstElementChild)
-const endedAt = () => Array.from(reviewHead()?.querySelectorAll('span') ?? []).map((s) => text(s)).find((s) => /^끝 .*\d/.test(s)) ?? ''
+const endedAt = () => Array.from(reviewHead()?.querySelectorAll('span') ?? []).map((s) => text(s)).find((s) => /^종료 .*\d/.test(s)) ?? ''
 const startButton = () => buttonNamed('전체 리뷰 시작')
+// 입찰 상세는 지금 단계의 탭부터 연다. 리뷰를 마친 건은 다음 단계 탭이 먼저 열려 전체 리뷰 영역이 숨는다
+async function openReview(id: string) {
+  // 탭을 바꾸면 화면이 본문 스크롤을 맨 위로 돌린다. 가상 화면은 배치를 하지 않아 요소에 scrollTo 가 없다
+  if (!HTMLElement.prototype.scrollTo) HTMLElement.prototype.scrollTo = () => {}
+  await openScreen(`/bid-requests/${id}`)
+  await openTab(tabTitle('review'))
+}
+const reviewShown = () => !!reviewCard() && !reviewCard()?.closest('[hidden]')
 
-interface FindingRowShown { rank: number; badge: string; critical: boolean; box: HTMLButtonElement | null; el: HTMLElement }
+const VERDICT_LABELS = ['문제 맞음', '판단 필요', '문제 아님']
+const FOUND_BY_LABELS = ['두 검토관', 'Claude 검토관만', 'GPT 검토관만']
+const STATUS_LABEL: Record<Issue['status'], string> = { OPEN: '처리 전', APPLIED: '반영', DECLINED: '받지 않음' }
+const TYPE_LABEL: Record<string, string> = {
+  CONSISTENCY: '문서 사이 일치',
+  COMPLIANCE: '충실도',
+  READABILITY: '헤드라인 구조·가독성',
+  PROOF: '신뢰성',
+  EXPRESSION: '표현 품질',
+}
 
-/** 전체 리뷰 영역의 지적 줄. 위에서부터 */
+interface FindingRowShown {
+  rank: number
+  /** 상태 칸의 꼬리표. 지남이면 "지남" 이 함께 붙는다 */
+  badges: string[]
+  badge: string
+  verdict: string
+  foundBy: string
+  type: string
+  critical: boolean
+  box: HTMLButtonElement | null
+  el: HTMLElement
+}
+
+/** 전체 리뷰 영역의 지적 줄. 위에서부터, 접힌 줄은 없다 */
 function findingRows(): FindingRowShown[] {
-  const list = reviewCard()?.querySelector('ul.divide-y')
-  return Array.from(list?.children ?? []).map((li) => {
+  const lists = Array.from(reviewCard()?.querySelectorAll('ul.divide-y') ?? [])
+  return lists.flatMap((list) => Array.from(list.children)).map((li) => {
     const head = li.firstElementChild
+    const cells = Array.from(head?.children ?? []).map((c) => text(c))
+    const badges = Array.from(head?.querySelector('span.ml-auto')?.children ?? []).map((c) => text(c))
+    const found = cells.find((c) => c.startsWith('찾은 쪽 ')) ?? ''
     return {
       rank: Number(text(head?.querySelector('span.font-medium'))),
-      badge: text(head?.querySelector('span.ml-auto')),
-      critical: Array.from(head?.children ?? []).some((c) => text(c) === '치명'),
+      badges,
+      badge: badges.join(' '),
+      verdict: cells.find((c) => VERDICT_LABELS.includes(c)) ?? '',
+      foundBy: found.replace(/^찾은 쪽 /, ''),
+      type: cells.find((c) => Object.values(TYPE_LABEL).includes(c)) ?? '',
+      critical: cells.includes('치명'),
       box: li.querySelector<HTMLButtonElement>('[role="checkbox"]'),
       el: li as HTMLElement,
     }
@@ -1284,17 +1391,139 @@ function findingRows(): FindingRowShown[] {
 }
 const rowOf = (rank: number) => findingRows().find((r) => r.rank === rank)
 
-/** 전체 리뷰 영역 요약 한 줄의 이름과 수 */
+/** 처리한 지적과 문제 아님은 처음에 접혀 있다. 모든 줄을 읽으려면 펼친다 */
+async function unfoldAll() {
+  const handled = Array.from(reviewCard()?.querySelectorAll('button') ?? []).find((b) => /^처리한 지적 \d+건도 보기$/.test(text(b)))
+  if (handled) await click(handled)
+  const notValid = Array.from(reviewCard()?.querySelectorAll('button') ?? []).find((b) => /^문제 아님 \d+건 펼치기$/.test(text(b)))
+  if (notValid) await click(notValid)
+}
+
+/** 전체 리뷰 영역 요약 한 줄의 이름과 수. 문제 맞음과 판단 필요 뒤 괄호의 치명 수는 "<이름> 치명" 으로 */
 function reviewSummary(): Record<string, number> {
   const out: Record<string, number> = {}
-  const ul = reviewCard()?.querySelector('ul:not(.divide-y)')
+  const ul = Array.from(reviewCard()?.querySelectorAll('ul') ?? []).find((u) => !u.classList.contains('divide-y') && !u.closest('li'))
   for (const li of Array.from(ul?.children ?? [])) {
-    const m = text(li).match(/^(.+?) (\d+)$/)
-    if (m) out[m[1]] = Number(m[2])
+    const m = text(li).match(/^(.+?) (\d+)(?: \(치명 (\d+)\))?$/)
+    if (!m) continue
+    out[m[1]] = Number(m[2])
+    if (m[3] !== undefined) out[`${m[1]} 치명`] = Number(m[3])
   }
   return out
 }
 const summaryLine = (s: Record<string, number>) => Object.entries(s).map(([k, v]) => `${k} ${v}`).join(', ') || '요약 없음'
+
+/** 진행 단계 여섯 칸의 이름과 상태 */
+function stagesShown(): { name: string; status: string }[] {
+  const ol = reviewCard()?.querySelector('ol')
+  return Array.from(ol?.children ?? []).map((li) => {
+    const pill = li.lastElementChild
+    const name = Array.from(pill?.childNodes ?? []).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? '').join('').trim()
+    return { name, status: text(pill?.lastElementChild) }
+  })
+}
+const stagesLine = (s: { name: string; status: string }[]) => s.map((x) => `${x.name} ${x.status}`).join(', ') || '진행 단계 없음'
+const runningLine = () => Array.from(reviewCard()?.querySelectorAll('span') ?? []).map((s) => text(s)).find((s) => / 실행 중, .* 시작$/.test(s)) ?? ''
+const failureBoxes = () => Array.from(reviewCard()?.querySelectorAll('[role="alert"]') ?? []).map((e) => text(e))
+
+/** 지적 줄의 [심사 내용 보기] 를 눌러 펼친 심사 내용 */
+async function openDetail(row: FindingRowShown | undefined): Promise<HTMLElement | null> {
+  const btn = row ? within(row.el).queryByRole('button', { name: '심사 내용 보기' }) : null
+  if (btn) await click(btn)
+  const li = row ? rowOf(row.rank)?.el : undefined
+  return (Array.from(li?.querySelectorAll('div') ?? []).find((d) => d.className.includes('bg-muted/30')) as HTMLElement | undefined) ?? null
+}
+
+/** 심사 내용 표. 머리 칸 이름과 심사위원 줄마다 차수 칸의 글 */
+function judgeTable(detail: HTMLElement | null) {
+  const table = detail?.querySelector('table')
+  const heads = Array.from(table?.querySelectorAll('thead th') ?? []).map((th) => text(th))
+  const rows = Array.from(table?.tBodies[0]?.rows ?? []).map((tr) => ({
+    name: text(tr.cells[0]?.firstChild as Element | null) || text(tr.cells[0]),
+    cells: Array.from(tr.cells).slice(1).map((c) => c as HTMLElement),
+  }))
+  return { table, heads, rows }
+}
+const detailNotes = (detail: HTMLElement | null) =>
+  Array.from(detail?.children ?? []).filter((e) => e.tagName === 'P').map((e) => text(e))
+const arbiterPart = (detail: HTMLElement | null) =>
+  (Array.from(detail?.querySelectorAll('p') ?? []).find((p) => text(p).startsWith('판정관 판정'))?.parentElement as HTMLElement | undefined) ?? null
+
+/** 응답을 흉내 낼 판정할 지적. 화면이 그리는 칸만 채운다 */
+function fakeIssue(rank: number, part: Partial<Issue>, loc: FindingLoc): Issue {
+  return {
+    issueId: `00000000-0000-4000-8000-${String(rank).padStart(12, '0')}`,
+    rank,
+    kind: 'DIFFERENT',
+    verdict: 'NEEDS_DECISION',
+    verdictSource: 'NO_CHANGE',
+    foundBy: 'CLAUDE',
+    type: 'PROOF',
+    critical: false,
+    status: 'OPEN',
+    stale: false,
+    declineReason: null,
+    decidedBy: null,
+    decidedAt: null,
+    arbiterReason: null,
+    criteria: [],
+    findings: [{
+      findingId: `00000000-0000-4000-9000-${String(rank).padStart(12, '0')}`,
+      reviewer: 'CLAUDE', type: 'PROOF', critical: false, locations: [loc],
+      problem: '시험용 문제', fixDirection: '시험용 고칠 방향', basis: null, selected: false,
+    }],
+    judgments: [],
+    ...part,
+  }
+}
+const judgmentsOf = (round: number, verdicts: (Judgment['verdict'] | 'skip')[], willChange?: boolean[]): Judgment[] =>
+  (['C1', 'G1', 'C2', 'G2'] as const).flatMap((judge, k) => verdicts[k] === 'skip' ? [] : [{
+    judge, roundNo: round, verdict: round === 2 ? null : verdicts[k] as Judgment['verdict'],
+    reason: `${judge} ${round}차 시험용 이유`, quotes: [], willChange: round === 2 ? (willChange?.[k] ?? false) : null, changed: round === 3 ? false : null,
+  }])
+
+const OVERVIEW_WHY = '리뷰 개요는 ProposalReviewService overview 가 회차, 실행 줄(seq_no 순), 판정할 지적과 들어 있는 리뷰 지적, 심사 판정을 '
+  + 'ProposalReviewDto 모양으로 답한다'
+
+/** 화면에 그릴 리뷰 개요를 흉내 낸다. 머리와 시작 가능 여부는 그 건의 실제 개요를 쓴다 */
+async function fakeOverview(bidId: string, real: ReviewOv, review: Partial<NonNullable<ReviewOv['review']>>, issues: Issue[], why: string) {
+  const base = real.review ?? {
+    reviewId: '00000000-0000-4000-8000-000000000000', status: 'DONE' as const, phase: null, legacy: false, evaluationMethod: null,
+    startedBy: null, startedAt: '2026-12-01T09:00:00', finishedAt: null, failureReason: null, findingCount: 0, runs: [],
+  }
+  const counted = issues.filter((i) => i.verdict !== 'NOT_VALID')
+  const body: ReviewOv = {
+    ...real,
+    review: { ...base, legacy: false, ...review },
+    summary: {
+      valid: issues.filter((i) => i.verdict === 'VALID').length,
+      critical: counted.filter((i) => i.critical).length,
+      needsDecision: issues.filter((i) => i.verdict === 'NEEDS_DECISION').length,
+      notValid: issues.filter((i) => i.verdict === 'NOT_VALID').length,
+      open: counted.filter((i) => i.status === 'OPEN').length,
+      applied: issues.filter((i) => i.status === 'APPLIED').length,
+      declined: issues.filter((i) => i.status === 'DECLINED').length,
+      stale: counted.filter((i) => i.stale).length,
+    },
+    issues,
+  }
+  fake.fail('GET', new RegExp(`/admin/bid-requests/${bidId}/review(\\?|$)`), 200, body, `${OVERVIEW_WHY}. ${why}`)
+}
+
+/** 흉내 낸 개요를 그릴 시험 고객의 관리자 검토 건과 그 건의 실제 개요. 지적 자리는 그 건의 실제 절을 쓴다 */
+async function fakeBase(startable = false): Promise<{ id: string; ov: ReviewOv; loc: FindingLoc } | null> {
+  for (const b of await qaBids('REVIEW')) {
+    const ov = await reviewOf(b.id)
+    if (!ov || ov.review?.status === 'RUNNING' || (startable && !ov.startable)) continue
+    for (const d of await docsOf(b.id)) {
+      const s = (await sectionsOf(d.id))[0]
+      if (!s) continue
+      return { id: b.id, ov, loc: { documentType: d.documentType, documentId: d.id, sectionId: s.id, sectionLabel: s.subfactorLabel ?? null,
+        sectionTitle: s.title ?? null, sectionOrder: 0, blockId: '00000000-0000-4000-8000-000000000001', quote: '시험용 인용' } }
+    }
+  }
+  return null
+}
 
 const finalSection = () => screen.queryByText('최종 파일 검사', { selector: 'h3' })?.closest('section') ?? null
 const finalButton = () => {
@@ -1339,11 +1568,12 @@ function alertRest(link: Element | null | undefined): string {
 
 test('IT-10-135 제출 검사 영역의 리뷰 알림 줄이 처리 전, 지남 수를 보이고 누르면 전체 리뷰로 가며 리뷰는 제출을 막지 않는다', async () => {
   const ID = 'IT-10-135'
+  // 읽기만 하므로 시험 고객 건이 아닌 관리자 검토 건도 재료로 쓴다
   const rounds: { id: string; ov: ReviewOv | null }[] = []
-  for (const b of await qaBids('REVIEW')) rounds.push({ id: b.id, ov: await reviewOf(b.id) })
+  for (const b of await allBids('REVIEW')) rounds.push({ id: b.id, ov: await reviewOf(b.id) })
   const a = rounds.find((r) => r.ov && !r.ov.review)
   if (!a) {
-    noMaterial(ID, 1, '리뷰 회차가 없는 시험 고객의 관리자 검토 건이 없다')
+    noMaterial(ID, 1, '리뷰 회차가 없는 관리자 검토 건이 없다')
   } else {
     await openScreen(`/bid-requests/${a.id}`)
     const link = buttonNamed('전체 리뷰')
@@ -1351,19 +1581,26 @@ test('IT-10-135 제출 검사 영역의 리뷰 알림 줄이 처리 전, 지남 
     judge(ID, 1, text(link) === '전체 리뷰' && rest === '전체 리뷰를 하지 않았습니다' ? 'pass' : 'fail',
       '리뷰 알림 줄이 "전체 리뷰" 와 "전체 리뷰를 하지 않았습니다" 인지', link ? `단추 ${text(link)} / 옆 글 ${rest}` : '리뷰 알림 줄 없음')
   }
-  const b = rounds.find((r) => r.ov?.review?.status === 'DONE' && r.ov.summary.open > 0 && r.ov.summary.stale > 0)
-  if (!b) {
-    for (const n of [2, 3]) noMaterial(ID, n, '처리 전 지적과 지남 지적이 함께 있는 끝난 회차의 시험 고객 건이 없다')
+  const done = rounds.filter((r) => r.ov?.review?.status === 'DONE' && r.ov.summary.open > 0)
+  // 문제 아님인 처리 전 지적은 알림의 처리 전 수에 들지 않아야 한다. 그 반례가 있는 건이어야 판정이 된다
+  const b = done.find((r) => !!r.ov && r.ov.summary.stale > 0 && r.ov.issues.some((i) => i.verdict === 'NOT_VALID' && i.status === 'OPEN'))
+  const c = b ?? done[0]
+  if (!c) {
+    for (const n of [2, 3]) noMaterial(ID, n, '처리 전 지적이 있는 끝난 회차의 관리자 검토 건이 없다')
     return
   }
-  await openScreen(`/bid-requests/${b.id}`)
+  await openScreen(`/bid-requests/${c.id}`)
   const link = buttonNamed('전체 리뷰')
-  const rest = alertRest(link)
-  const m = rest.match(/^(.+) 끝, 처리 전 (\d+), 지남 (\d+)$/)
-  const sum = reviewSummary()
-  judge(ID, 2, text(link) === '전체 리뷰' && !!m && `끝 ${m[1]}` === endedAt() && Number(m[2]) === sum['처리 전'] && Number(m[3]) === sum['지남'] ? 'pass' : 'fail',
-    '리뷰 알림 줄이 "<끝 시각> 끝, 처리 전 n, 지남 m" 이고 끝 시각, n, m 이 전체 리뷰 영역의 끝 시각, 요약의 처리 전, 지남 수와 같은지',
-    `알림 줄 단추 ${text(link) || '없음'} / 옆 글 ${rest || '없음'} / 전체 리뷰 영역 ${endedAt() || '끝 시각 없음'}, ${summaryLine(sum)}`)
+  if (!b) {
+    noMaterial(ID, 2, '처리 전 지적과 지남 지적이 있고 판정이 문제 아님인 처리 전 지적도 있는 끝난 회차의 관리자 검토 건이 없다')
+  } else {
+    const rest = alertRest(link)
+    const m = rest.match(/^(.+) 완료, 처리 전 (\d+), 지남 (\d+)$/)
+    const sum = reviewSummary()
+    judge(ID, 2, text(link) === '전체 리뷰' && !!m && `종료 ${m[1]}` === endedAt() && Number(m[2]) === sum['처리 전'] && Number(m[3]) === sum['지남'] ? 'pass' : 'fail',
+      '리뷰 알림 줄이 "<종료 시각> 완료, 처리 전 n, 지남 m" 이고 종료 시각, n, m 이 전체 리뷰 영역의 종료 시각, 요약의 처리 전, 지남 수와 같은지',
+      `알림 줄 단추 ${text(link) || '없음'} / 옆 글 ${rest || '없음'} / 전체 리뷰 영역 ${endedAt() || '종료 시각 없음'}, ${summaryLine(sum)}`)
+  }
   const targets: Element[] = []
   const keep = HTMLElement.prototype.scrollIntoView
   HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
@@ -1380,7 +1617,7 @@ test('IT-10-135 제출 검사 영역의 리뷰 알림 줄이 처리 전, 지남 
     `옮겨 보이라고 부른 대상 ${targets.map((e) => e.id || e.tagName).join(', ') || '없음'}`)
 })
 
-test('IT-10-123 관리자 검토 건에서 전체 리뷰를 시작하면 리뷰 중으로 돌고 끝나면 치명이 먼저인 지적 목록이 인용과 함께 보인다', async () => {
+test('IT-10-123 관리자 검토 건에서 전체 리뷰를 시작하면 두 검토관부터 순서대로 돌고 끝나면 판정 순서대로 지적 목록이 인용과 함께 보인다', async () => {
   const ID = 'IT-10-123'
   const busy = await untilIdle()
   const cands: { id: string; ov: ReviewOv }[] = []
@@ -1388,49 +1625,85 @@ test('IT-10-123 관리자 검토 건에서 전체 리뷰를 시작하면 리뷰 
     const ov = await reviewOf(b.id)
     if (ov?.startable) cands.push({ id: b.id, ov })
   }
-  // 리뷰 회차가 없는 건은 IT-10-135 의 재료라 남기고 회차가 있는 건부터 쓴다. 그 가운데 앞 회차가 끝난 건을 먼저 쓴다.
-  // 큰 제안서는 Aimbase 실행기가 10분에 끊어 리뷰가 끝나지 않는다(Aimbase CR-192). 그 결함은 CR-174 진행 기록에 따로 남긴다
-  const order = (c: { ov: ReviewOv }) => (!c.ov.review ? 2 : c.ov.review.status === 'DONE' ? 0 : 1)
+  // 지금 회차가 CR-212 전 회차인 건부터 쓴다. CR-212 회차가 지금 회차인 건은 심사 내용을 보는 시험(171, 172)의 재료라 뒤로 미룬다
+  const order = (c: { ov: ReviewOv }) => (!c.ov.review ? 1 : c.ov.review.legacy ? 0 : 2)
   cands.sort((x, y) => order(x) - order(y))
   const pick = busy ? undefined : cands[0]
   if (!pick) {
-    for (const n of [1, 3, 5]) noMaterial(ID, n, busy || '리뷰를 시작할 수 있는 시험 고객의 관리자 검토 건이 없다')
+    for (const n of [1, 3, 5, 7, 9, 10]) noMaterial(ID, n, busy || '리뷰를 시작할 수 있는 시험 고객의 관리자 검토 건이 없다')
     return
   }
-  await openScreen(`/bid-requests/${pick.id}`)
+  await openReview(pick.id)
   const start = startButton()
   if (start) await click(start)
   const near = text(startButton()?.parentElement)
   judge(ID, 1, reviewBadge() === '리뷰 중' && near.includes('리뷰가 돌고 있습니다') ? 'pass' : 'fail',
     '[전체 리뷰 시작] 을 누른 직후 영역 머리 상태가 "리뷰 중" 이고 단추 옆에 "리뷰가 돌고 있습니다" 가 있는지',
     `머리 상태 ${reviewBadge() || '없음'} / 단추 옆 ${near || '단추 없음'}`)
+  const stages = stagesShown()
+  const first = stages.find((s) => s.name === '검토관 리뷰')
+  const running = runningLine()
+  judge(ID, 7, first?.status === '진행 중' && running.startsWith('Claude 검토관 실행 중') ? 'pass' : 'fail',
+    '누른 직후 진행 단계의 "검토관 리뷰" 가 "진행 중" 이고 지금 실행 한 줄이 "Claude 검토관 실행 중" 으로 시작하는지',
+    `진행 단계 ${stagesLine(stages)} / 지금 실행 ${running || '없음'}`)
+  const waiting = text(reviewCard()).includes('리뷰가 완료되면 판정한 지적이 보입니다')
+  judge(ID, 10, waiting && findingRows().length === 0 ? 'pass' : 'fail',
+    '누른 직후 지적 목록 자리에 "리뷰가 완료되면 판정한 지적이 보입니다" 가 보이는지',
+    `안내 ${waiting ? '있음' : '없음'} / 지적 줄 ${findingRows().length}`)
   // 화면을 다시 열지 않고 영역이 스스로 다시 불러 바뀌는지 본다
-  const until = Date.now() + 30 * 60_000
+  const until = Date.now() + 60 * 60_000
   while (reviewBadge() === '리뷰 중' && Date.now() < until) await wait(10_000)
   await settled()
   const state = reviewBadge()
-  judge(ID, 3, state === '끝' && !!endedAt() ? 'pass' : 'fail',
-    '화면을 다시 열지 않아도 머리 상태가 "끝" 으로 바뀌고 끝 시각이 보이는지',
-    `머리 상태 ${state || '없음'} / ${endedAt() || '끝 시각 없음'}`)
-  const rows = findingRows()
-  const crit = rows.filter((r) => r.critical).length
-  if (state !== '끝' || crit === 0 || crit === rows.length) {
-    noMaterial(ID, 5, state !== '끝' ? `리뷰가 끝나지 않았다(머리 상태 ${state || '없음'})` : `지적 ${rows.length}개 가운데 치명이 ${crit}개라 치명과 아닌 지적이 함께 있지 않다`)
+  // 구독 사용 한도는 밖의 사정이라 완료를 볼 재료가 생기지 않은 것으로 둔다. 다른 실패는 결함일 수 있어 미충족으로 둔다
+  const limited = state === '실패'
+    && ((await reviewOf(pick.id))?.review?.runs ?? []).some((r) => r.failureCode === 'USAGE_LIMIT')
+  if (limited) {
+    noMaterial(ID, 3, `구독 사용 한도로 회차가 실패함(${failureBoxes().join(', ')}). 화면은 다시 열지 않고 리뷰 중에서 실패로 바뀜, ${endedAt() || '종료 시각 없음'}`)
+  } else {
+    judge(ID, 3, state === '완료' && !!endedAt() ? 'pass' : 'fail',
+      '화면을 다시 열지 않아도 머리 상태가 "완료" 로 바뀌고 "종료 <시각>" 이 보이는지',
+      `머리 상태 ${state || '없음'} / ${endedAt() || '종료 시각 없음'}`)
+  }
+  if (state !== '완료') {
+    for (const n of [5, 9]) noMaterial(ID, n, `리뷰가 완료되지 않았다(머리 상태 ${state || '없음'}, ${failureBoxes().join(', ') || '실패 사유 없음'})`)
     return
   }
-  judge(ID, 5, rows.slice(0, crit).every((r) => r.critical) ? 'pass' : 'fail',
-    '치명 꼬리표가 있는 지적이 모두 치명 꼬리표가 없는 지적보다 위에 있는지',
-    `위에서부터 ${rows.map((r) => `${r.rank}${r.critical ? ' 치명' : ''}`).join(', ')}`)
-}, 70 * 60_000)
+  const ov = await reviewOf(pick.id)
+  const notValid = ov?.issues.filter((i) => i.verdict === 'NOT_VALID').length ?? 0
+  const rows = findingRows()
+  // 치명인 문제 맞음 0, 판단 필요 1, 치명이 아닌 문제 맞음 2, 문제 아님 3
+  const cat = (r: FindingRowShown) => (r.verdict === '문제 맞음' ? (r.critical ? 0 : 2) : r.verdict === '판단 필요' ? 1 : 3)
+  const cats = new Set(rows.map(cat))
+  const foldBtn = Array.from(reviewCard()?.querySelectorAll('button') ?? []).map((b) => text(b)).find((t) => /^문제 아님 \d+건 펼치기$/.test(t)) ?? ''
+  if (cats.size < 2 || notValid === 0) {
+    noMaterial(ID, 5, `판정 묶음이 둘 이상이고 문제 아님이 있는 회차가 아니다(목록 ${rows.map((r) => `${r.rank} ${r.verdict}${r.critical ? ' 치명' : ''}`).join(', ')} / 문제 아님 ${notValid})`)
+  } else {
+    const sorted = rows.every((r, k) => k === 0 || cat(rows[k - 1]) <= cat(r))
+    judge(ID, 5, sorted && !cats.has(3) && foldBtn === `문제 아님 ${notValid}건 펼치기` ? 'pass' : 'fail',
+      '지적 줄이 위에서부터 치명인 문제 맞음, 판단 필요, 치명이 아닌 문제 맞음 순서이고 문제 아님은 목록 끝에 접혀 있는지',
+      `위에서부터 ${rows.map((r) => `${r.rank} ${r.verdict}${r.critical ? ' 치명' : ''}`).join(', ')} / 접힌 단추 ${foldBtn || '없음'} / 문제 아님 ${notValid}`)
+  }
+  await unfoldAll()
+  const all = findingRows()
+  const bad = all.filter((r) => !VERDICT_LABELS.includes(r.verdict) || !FOUND_BY_LABELS.includes(r.foundBy))
+  if (all.length === 0) {
+    noMaterial(ID, 9, '지적 0개로 끝난 회차다')
+  } else {
+    judge(ID, 9, bad.length === 0 ? 'pass' : 'fail',
+      '지적 줄마다 판정 칸(문제 맞음, 판단 필요, 문제 아님 가운데 하나)과 "찾은 쪽" 뒤에 두 검토관, Claude 검토관만, GPT 검토관만 가운데 하나가 있는지',
+      `지적 ${all.length}줄 / 어긋난 줄 ${bad.map((r) => `${r.rank} 판정 ${r.verdict || '없음'} 찾은 쪽 ${r.foundBy || '없음'}`).join(', ') || '없음'}`)
+  }
+}, 90 * 60_000)
 
-test('IT-10-124 리뷰 지적은 점수 없이 다섯 유형만 내고 자리표시를 지적으로 내지 않으며 고칠 방향이 근거 자료 안에 있다', async () => {
+test('IT-10-124 두 검토관의 리뷰 지적은 모두 점수 없이 다섯 유형만 내고 자리표시를 지적으로 내지 않으며 고칠 방향이 근거 자료 안에 있다', async () => {
   const ID = 'IT-10-124'
-  const done = (await doneRounds()).find((r) => r.ov.findings.length > 0)
+  const done = (await doneRounds()).find((r) => r.ov.issues.length > 0)
   if (!done) {
     noMaterial(ID, 1, '지적이 있는 끝난 리뷰 회차의 시험 고객 건이 없다')
     return
   }
-  await openScreen(`/bid-requests/${done.id}`)
+  await openReview(done.id)
   const card = reviewCard()?.cloneNode(true) as HTMLElement | undefined
   // 문제, 고칠 방향, 근거, 인용은 AI 가 쓴 문장이라 빼고 영역의 칸 이름만 본다
   card?.querySelectorAll('dd, p.bg-muted').forEach((e) => e.remove())
@@ -1442,16 +1715,17 @@ test('IT-10-124 리뷰 지적은 점수 없이 다섯 유형만 내고 자리표
 
 test('IT-10-126 받지 않음은 이유를 적어야 저장되고 새로고침 뒤에도 상태와 이유, 결정한 관리자가 남는다', async () => {
   const ID = 'IT-10-126'
-  const cands = (await doneRounds()).filter((r) => r.ov.findings.filter((f) => f.status === 'OPEN').length >= 2 && fresh(r.ov).length > 0)
-  cands.sort((x, y) => fresh(y.ov).length - fresh(x.ov).length)
+  const judged = (ov: ReviewOv) => fresh(ov).filter((i) => i.verdict === 'VALID' || i.verdict === 'NEEDS_DECISION')
+  const cands = (await doneRounds()).filter((r) => judged(r.ov).length >= 2)
+  cands.sort((x, y) => judged(y.ov).length - judged(x.ov).length)
   const pick = cands[0]
   if (!pick) {
-    for (const n of [1, 2, 3, 4]) noMaterial(ID, n, '처리 전 지적이 둘 이상인 끝난 리뷰 회차의 시험 고객 건이 없다')
+    for (const n of [1, 2, 3, 4]) noMaterial(ID, n, '처리 전이고 판정이 문제 맞음이나 판단 필요인 판정할 지적이 둘 이상인 끝난 회차의 시험 고객 건이 없다')
     return
   }
-  // 반영 시험(127, 128)이 쓸 지적을 남기려고 순위가 가장 뒤인 처리 전 지적을 받지 않는다
-  const target = fresh(pick.ov).sort((x, y) => y.rank - x.rank)[0]
-  await openScreen(`/bid-requests/${pick.id}`)
+  // 반영 시험(127, 128)이 쓸 지적을 남기려고 순위가 가장 뒤인 판정할 지적을 받지 않는다
+  const target = judged(pick.ov).sort((x, y) => y.rank - x.rank)[0]
+  await openReview(pick.id)
   const before = reviewSummary()
   const row = rowOf(target.rank)
   const open = row ? within(row.el).queryByRole('button', { name: '받지 않음' }) : null
@@ -1467,14 +1741,15 @@ test('IT-10-126 받지 않음은 이유를 적어야 저장되고 새로고침 �
   const dialog = screen.queryByRole('dialog')
   judge(ID, 2, toast && !dialog ? 'pass' : 'fail', '"저장했습니다" 알림이 뜨고 창이 닫히는지',
     `알림 ${toast ? '있음' : '없음'} / 창 ${dialog ? `열림 ${text(dialog).slice(0, 150)}` : '닫힘'}`)
-  // 브라우저에서 다시 불러오는 것에 해당한다
-  await openScreen(`/bid-requests/${pick.id}`)
+  // 브라우저에서 다시 불러오는 것에 해당한다. 받지 않은 지적은 처리한 지적으로 접히므로 펼쳐서 읽는다
+  await openReview(pick.id)
+  const now = reviewSummary()
+  await unfoldAll()
   const after = rowOf(target.rank)
   const reason = after ? text(Array.from(after.el.querySelectorAll('dt')).find((d) => text(d) === '이유')?.nextElementSibling) : ''
   judge(ID, 3, after?.badge === '받지 않음' && reason === DECLINE_REASON ? 'pass' : 'fail',
     `그 지적 줄 상태 칸이 "받지 않음" 이고 이유 칸이 "${DECLINE_REASON}" 인지`,
     `${target.rank}번 지적 상태 ${after?.badge || '줄 없음'} / 이유 ${reason || '없음'}`)
-  const now = reviewSummary()
   judge(ID, 4, now['받지 않음'] === before['받지 않음'] + 1 && now['처리 전'] === before['처리 전'] - 1 ? 'pass' : 'fail',
     '요약의 받지 않음 수가 1 많고 처리 전 수가 1 적은지', `전 ${summaryLine(before)} / 뒤 ${summaryLine(now)}`)
 })
@@ -1554,20 +1829,22 @@ test('IT-10-131 최종 파일 검사를 돌리면 내보낼 파일마다 사유�
     `${held.map((r) => r.name).join(', ') || '자리표시가 걸린 파일 줄 없음'} / ${lines.slice(0, 5).join(' // ') || '펼친 줄 없음'}`)
 }, 50 * 60_000)
 
-test('IT-10-127 선택한 지적을 반영하면 그 지적이 걸린 절만 고칠 것을 싣고 차례로 다시 쓰여 검증을 다시 거치고 문서가 한 번 묶인다', async () => {
+test('IT-10-127 선택한 지적을 반영하면 판정관이 선택한 검토관 지적이 걸린 절만 고칠 것을 싣고 순서대로 다시 쓰여 검증을 다시 거치고 문서가 한 번 묶인다', async () => {
   const ID = 'IT-10-127'
   const busy = await untilIdle()
   const rounds = (await doneRounds()).sort((p, q) => Number(q.id === checkedBid) - Number(p.id === checkedBid))
-  let pick: { id: string; x: Finding; y: Finding; doc: string } | undefined
+  let pick: { id: string; x: Issue; y: Issue; doc: string } | undefined
   let reversed = false
   const orders = new Map<string, string[]>()
   for (const r of busy ? [] : rounds) {
-    const single = fresh(r.ov).filter(oneSection)
+    const single = fresh(r.ov).filter((i) => i.verdict === 'VALID' && oneSection(i))
     for (const x of single) {
       for (const y of single) {
-        const a = x.locations[0]
-        const b = y.locations[0]
+        const a = fixLocs(x)[0]
+        const b = fixLocs(y)[0]
+        // 둘 가운데 하나 이상은 판정관이 판정한 지적이어야 한다
         if (x === y || a.documentId !== b.documentId || a.sectionId === b.sectionId) continue
+        if (x.verdictSource !== 'ARBITER' && y.verdictSource !== 'ARBITER') continue
         const doc = a.documentId as string
         if (!orders.has(doc)) orders.set(doc, (await sectionsOf(doc)).map((s) => s.id))
         const order = orders.get(doc) ?? []
@@ -1584,14 +1861,15 @@ test('IT-10-127 선택한 지적을 반영하면 그 지적이 걸린 절만 고
     if (pick) break
   }
   if (!pick) {
-    for (const n of [1, 2]) noMaterial(ID, n, busy || '같은 문서의 서로 다른 절에 하나씩 걸린 처리 전 지적 둘이 있는 시험 고객 건이 없다')
+    for (const n of [1, 2]) noMaterial(ID, n, busy
+      || '같은 문서의 서로 다른 절에 고칠 자리가 하나씩 걸린 처리 전 문제 맞음 지적 둘(하나 이상은 판정관이 판정함)이 있는 시험 고객 건이 없다')
     return
   }
   const order = (await sectionsOf(pick.doc)).map((s) => s.id)
   const want = [pick.x, pick.y]
-    .sort((p, q) => order.indexOf(p.locations[0].sectionId) - order.indexOf(q.locations[0].sectionId))
-    .map((f) => placeName(f.locations[0]))
-  await openScreen(`/bid-requests/${pick.id}`)
+    .sort((p, q) => order.indexOf(fixLocs(p)[0].sectionId) - order.indexOf(fixLocs(q)[0].sectionId))
+    .map((f) => placeName(fixLocs(f)[0]))
+  await openReview(pick.id)
   for (const f of [pick.x, pick.y]) {
     const box = screen.queryByRole('checkbox', { name: `${f.rank}번 지적 선택` })
     if (box) await click(box)
@@ -1606,6 +1884,9 @@ test('IT-10-127 선택한 지적을 반영하면 그 지적이 걸린 절만 고
   const apply = dialog ? within(dialog).queryByRole('button', { name: '반영' }) : null
   if (apply) await click(apply)
   const closed = !screen.queryByRole('dialog')
+  // 반영한 지적은 처리한 지적으로 접히므로 펼쳐서 읽는다
+  await settled()
+  await unfoldAll()
   const badges = [pick.x, pick.y].map((f) => `${f.rank}번 ${rowOf(f.rank)?.badge || '줄 없음'}`)
   judge(ID, 2, closed && [pick.x, pick.y].every((f) => rowOf(f.rank)?.badge === '반영') ? 'pass' : 'fail',
     '[반영] 을 누르면 창이 닫히고 두 지적의 상태 칸이 "반영" 인지', `창 ${closed ? '닫힘' : '열림'} / ${badges.join(', ')}`)
@@ -1639,23 +1920,27 @@ test('IT-10-125 시작 조건이 안 맞으면 시작 단추가 잠기고 단추
 test('IT-10-128 리뷰 뒤 절 본문이 바뀌면 그 절의 처리 전 지적이 지남으로 보이고 반영이 막힌다', async () => {
   const ID = 'IT-10-128'
   const busy = await untilIdle()
-  let pick: { id: string; f: Finding; g: Finding; doc: string; sec: string } | undefined
+  let pick: { id: string; f: Issue; g: Issue; h?: Issue; doc: string; sec: string } | undefined
   for (const r of busy ? [] : await doneRounds()) {
     const cands = fresh(r.ov)
-    for (const f of cands.filter(oneSection)) {
-      const x = f.locations[0]
-      const g = cands.find((c) => c !== f && c.locations.every((l) => l.sectionId !== x.sectionId))
+    // F 는 들어 있는 검토관 지적이 모두 X 에만 걸리고, G 는 X 에 걸리지 않고, H 는 자리 가운데 일부만 X 다
+    for (const f of cands.filter((i) => sameSection(allLocs(i)))) {
+      const x = allLocs(f)[0]
+      const inX = (i: Issue) => allLocs(i).filter((l) => l.sectionId === x.sectionId).length
+      const g = cands.find((c) => c !== f && inX(c) === 0)
       if (!g || (await sectionBody(x.documentId as string, x.sectionId))?.locked !== false) continue
-      pick = { id: r.id, f, g, doc: x.documentId as string, sec: x.sectionId }
-      break
+      const h = cands.find((c) => c !== f && inX(c) > 0 && inX(c) < allLocs(c).length)
+      if (!pick || (h && !pick.h)) pick = { id: r.id, f, g, h, doc: x.documentId as string, sec: x.sectionId }
+      if (pick.h) break
     }
     if (pick) break
   }
   if (!pick) {
-    for (const n of [1, 2, 3, 4, 5]) noMaterial(ID, n, busy || '한 절에만 걸린 처리 전 지적과 그 절이 아닌 절의 처리 전 지적이 함께 있는 시험 고객 건이 없다')
+    for (const n of [1, 2, 3, 4, 5, 8]) noMaterial(ID, n, busy
+      || '검토관 지적이 모두 한 절에만 걸린 처리 전 판정할 지적과 그 절에 걸리지 않은 처리 전 판정할 지적이 함께 있는 시험 고객 건이 없다')
     return
   }
-  await openScreen(`/bid-requests/${pick.id}`)
+  await openReview(pick.id)
   const box = screen.queryByRole('checkbox', { name: `${pick.f.rank}번 지적 선택` })
   if (box) await click(box)
   const go = buttonNamed('선택한 지적 반영')
@@ -1663,7 +1948,7 @@ test('IT-10-128 리뷰 뒤 절 본문이 바뀌면 그 절의 처리 전 지적�
   // 2단계: 확인 창을 띄운 채 다른 탭에서 그 절을 다시 쓰게 하고 작성과 검증이 끝날 때까지 기다린다
   const asked = await apiPost(`/admin/bid-documents/${pick.doc}/sections/${pick.sec}/regenerate`)
   if (asked >= 300) {
-    for (const n of [1, 2, 3, 4, 5]) noMaterial(ID, n, `절 다시 쓰기 요청이 ${asked} 로 거절됐다`)
+    for (const n of [1, 2, 3, 4, 5, 8]) noMaterial(ID, n, `절 다시 쓰기 요청이 ${asked} 로 거절됐다`)
     return
   }
   const until = Date.now() + 20 * 60_000
@@ -1676,7 +1961,7 @@ test('IT-10-128 리뷰 뒤 절 본문이 바뀌면 그 절의 처리 전 지적�
   }
   const still = await untilIdle()
   if (!began || still) {
-    for (const n of [1, 2, 3, 4, 5]) noMaterial(ID, n, still || '절 다시 쓰기가 시작되지 않았다')
+    for (const n of [1, 2, 3, 4, 5, 8]) noMaterial(ID, n, still || '절 다시 쓰기가 시작되지 않았다')
     return
   }
   const dialog = screen.queryByRole('dialog')
@@ -1691,15 +1976,23 @@ test('IT-10-128 리뷰 뒤 절 본문이 바뀌면 그 절의 처리 전 지적�
   judge(ID, 2, lines.includes(wantLine) ? 'pass' : 'fail', `빨간 띠에 "${wantLine}" 줄이 있는지`, lines.join(', ') || '줄 없음')
   const cancel = after ? within(after).queryByRole('button', { name: '취소' }) : null
   if (cancel) await click(cancel)
-  await openScreen(`/bid-requests/${pick.id}`)
+  await openReview(pick.id)
   const f = rowOf(pick.f.rank)
   const g = rowOf(pick.g.rank)
-  judge(ID, 3, f?.badge === '지남' && !!f.box?.disabled ? 'pass' : 'fail', `${pick.f.rank}번 지적 줄 상태 칸이 "지남" 이고 선택 칸이 비활성인지`,
+  // CR-212 회차의 지남 지적은 상태 칸에 "지남" 과 처리 상태가 함께 붙는다(T3-3 CR-212). "지남" 이 있는지 본다
+  judge(ID, 3, !!f?.badges.includes('지남') && !!f.box?.disabled ? 'pass' : 'fail', `${pick.f.rank}번 지적 줄 상태 칸이 "지남" 이고 선택 칸이 비활성인지`,
     `상태 ${f?.badge || '줄 없음'} / 선택 칸 ${f?.box ? (f.box.disabled ? '비활성' : '활성') : '없음'}`)
   judge(ID, 4, text(f?.el).includes('리뷰 뒤 이 절 본문이 바뀌었습니다. 다시 리뷰하세요') ? 'pass' : 'fail',
     `${pick.f.rank}번 지적 줄 아래 "리뷰 뒤 이 절 본문이 바뀌었습니다. 다시 리뷰하세요" 가 보이는지`, text(f?.el).slice(-200) || '줄 없음')
   judge(ID, 5, g?.badge === '처리 전' && !!g.box && !g.box.disabled ? 'pass' : 'fail', `${pick.g.rank}번 지적 줄 상태 칸이 "처리 전" 이고 선택 칸이 활성인지`,
     `상태 ${g?.badge || '줄 없음'} / 선택 칸 ${g?.box ? (g.box.disabled ? '비활성' : '활성') : '없음'}`)
+  if (!pick.h) {
+    noMaterial(ID, 8, '검토관 지적의 자리 가운데 일부만 그 절인 처리 전 판정할 지적이 같은 회차에 없다')
+  } else {
+    const h = rowOf(pick.h.rank)
+    judge(ID, 8, h?.badges.includes('지남') ? 'pass' : 'fail', `${pick.h.rank}번 지적(자리 가운데 일부만 그 절) 줄 상태 칸도 "지남" 인지`,
+      `상태 ${h?.badge || '줄 없음'}`)
+  }
 }, 70 * 60_000)
 
 test('IT-10-132 검사 뒤 문서 판이 바뀌면 다시 검사해야 한다고 보이고 제출 가능이 아니며 다시 돌리면 사라진다', async () => {
@@ -1738,11 +2031,11 @@ test('IT-10-132 검사 뒤 문서 판이 바뀌면 다시 검사해야 한다고
 
 test('IT-10-129 지적 자리를 누르면 그 문서의 절 화면이 열리고 그 절이 펼쳐진다', async () => {
   const ID = 'IT-10-129'
-  let pick: { id: string; f: Finding; loc: FindingLoc } | undefined
+  let pick: { id: string; f: Issue; loc: FindingLoc } | undefined
   for (const r of await doneRounds()) {
     // 반영한 지적은 그 절을 다시 써서 인용이 본문에 없다. 처리 전이고 지나지 않은 지적만 쓴다
     for (const f of fresh(r.ov)) {
-      const loc = f.locations.find((l) => l.documentType === 'TECHNICAL_PROPOSAL' && l.documentId)
+      const loc = allLocs(f).find((l) => l.documentType === 'TECHNICAL_PROPOSAL' && l.documentId)
       if (loc) {
         pick = { id: r.id, f, loc }
         break
@@ -1756,7 +2049,7 @@ test('IT-10-129 지적 자리를 누르면 그 문서의 절 화면이 열리고
   }
   const name = placeName(pick.loc)
   const section = [pick.loc.sectionLabel, pick.loc.sectionTitle].filter(Boolean).join(' ')
-  await openScreen(`/bid-requests/${pick.id}`)
+  await openReview(pick.id)
   const row = rowOf(pick.f.rank)
   const link = row ? Array.from(row.el.querySelectorAll('a')).find((a) => text(a) === name) : undefined
   if (link) await click(link)
@@ -1777,34 +2070,39 @@ test('IT-10-129 지적 자리를 누르면 그 문서의 절 화면이 열리고
   await settled()
   const back = window.location.pathname.endsWith(`/bid-requests/${pick.id}`)
   const rows = findingRows().length
-  judge(ID, 3, back && rows > 0 ? 'pass' : 'fail', '뒤로 가기를 누르면 입찰 상세로 돌아와 전체 리뷰 영역의 지적 목록이 보이는지',
-    `주소 ${window.location.pathname} / 지적 줄 ${rows}`)
+  judge(ID, 3, back && reviewShown() && rows > 0 ? 'pass' : 'fail', '뒤로 가기를 누르면 입찰 상세로 돌아와 전체 리뷰 영역의 지적 목록이 보이는지',
+    `주소 ${window.location.pathname}${window.location.search} / 전체 리뷰 영역 ${reviewShown() ? '보임' : '숨김'} / 지적 줄 ${rows}`)
 })
 
-test('IT-10-130 리뷰가 실패하면 사유와 함께 실패로 보이고 다시 시작할 수 있으며 지적 0개로 끝나면 지적이 없다고 보인다', async () => {
+test('IT-10-130 리뷰가 실패하면 실패한 실행의 역할과 사유가 보이고 다시 시작하면 처음 실행부터 돌며 두 검토관 모두 지적 0개로 끝나면 지적이 없다고 보인다', async () => {
   const ID = 'IT-10-130'
   const rounds: { id: string; ov: ReviewOv | null }[] = []
-  for (const b of await qaBids('REVIEW')) rounds.push({ id: b.id, ov: await reviewOf(b.id) })
-  const failed = rounds.find((r) => r.ov?.review?.status === 'FAILED')
+  for (const b of await allBids('REVIEW')) rounds.push({ id: b.id, ov: await reviewOf(b.id) })
+  // 1단계는 Claude 검토관 워크플로우 호출이 실패한 회차다. 실행 줄이 그 하나뿐이고 워크플로우 오류로 실패했다
+  const failed = rounds.find((r) => r.ov?.review?.status === 'FAILED' && !r.ov.review.legacy
+    && r.ov.review.runs.length === 1 && r.ov.review.runs[0].role === 'REVIEWER_CLAUDE' && r.ov.review.runs[0].failureCode === 'WORKFLOW_ERROR')
   if (!failed?.ov?.review) {
-    for (const n of [1, 2]) noMaterial(ID, n, '지금 회차가 실패한 시험 고객의 관리자 검토 건이 없다')
+    for (const n of [1, 2, 10]) noMaterial(ID, n, 'Claude 검토관 워크플로우 호출이 실패해 끝난 CR-212 회차가 지금 회차인 관리자 검토 건이 없다')
   } else {
-    await openScreen(`/bid-requests/${failed.id}`)
-    const reason = failed.ov.review.failureReason ?? ''
-    const boxed = Array.from(reviewCard()?.querySelectorAll('[role="alert"]') ?? []).map((e) => text(e))
-    judge(ID, 1, reviewBadge() === '실패' && !!reason && boxed.some((t) => t.includes(reason)) ? 'pass' : 'fail',
-      '머리 상태가 "실패" 이고 실패 사유 글이 빨간 상자에 보이는지', `머리 상태 ${reviewBadge() || '없음'} / 빨간 상자 ${boxed.join(', ') || '없음'} / 서버 사유 ${reason || '없음'}`)
+    await openReview(failed.id)
+    const boxed = failureBoxes()
+    const want = 'Claude 검토관: 워크플로우가 실패했습니다'
+    judge(ID, 1, reviewBadge() === '실패' && boxed.some((t) => t.includes(want)) ? 'pass' : 'fail',
+      `머리 상태가 "실패" 이고 빨간 상자에 "${want}" 가 보이는지`, `머리 상태 ${reviewBadge() || '없음'} / 빨간 상자 ${boxed.join(', ') || '없음'}`)
     const start = startButton()
     judge(ID, 2, !!start && !start.disabled ? 'pass' : 'fail', '[전체 리뷰 시작] 이 활성인지', start ? (start.disabled ? '비활성' : '활성') : '단추 없음')
+    const st = stagesShown()
+    const ok = st.length === 6 && st[0].name === '검토관 리뷰' && st[0].status === '실패' && st.slice(1).every((x) => x.status === '생략')
+    judge(ID, 10, ok ? 'pass' : 'fail', '진행 단계의 "검토관 리뷰" 가 "실패" 이고 뒤 다섯 단계가 "생략" 인지', stagesLine(st))
   }
-  const empty = rounds.find((r) => r.ov?.review?.status === 'DONE' && r.ov.findings.length === 0)
+  const empty = rounds.find((r) => r.ov?.review?.status === 'DONE' && !r.ov.review.legacy && r.ov.issues.length === 0)
   if (!empty) {
-    noMaterial(ID, 3, '지적 0개로 끝난 회차의 시험 고객 건이 없다')
+    noMaterial(ID, 3, '두 검토관 모두 지적 0개로 끝난 CR-212 회차가 지금 회차인 관리자 검토 건이 없다')
     return
   }
-  await openScreen(`/bid-requests/${empty.id}`)
-  judge(ID, 3, reviewBadge() === '끝' && text(reviewCard()).includes('리뷰 지적이 없습니다') ? 'pass' : 'fail',
-    '머리 상태가 "끝" 이고 "리뷰 지적이 없습니다" 가 보이는지', `머리 상태 ${reviewBadge() || '없음'} / ${text(reviewCard()).slice(0, 200)}`)
+  await openReview(empty.id)
+  judge(ID, 3, reviewBadge() === '완료' && text(reviewCard()).includes('리뷰 지적이 없습니다') ? 'pass' : 'fail',
+    '머리 상태가 "완료" 이고 "리뷰 지적이 없습니다" 가 보이는지', `머리 상태 ${reviewBadge() || '없음'} / ${text(reviewCard()).slice(0, 200)}`)
 })
 
 test('IT-10-133 관리자 검토나 확정이 아닌 건은 최종 파일 검사가 막히고 기록이 남지 않는다', async () => {
@@ -2321,7 +2619,7 @@ test('IT-10-156 분석이 끝난 공고문이 없으면 절 다시 쓰기가 거
 
 test('IT-10-157 분석이 끝난 공고문이 없으면 전체 리뷰 시작이 막히고 반영은 지적마다 거부 사유가 보인다', async () => {
   const ID = 'IT-10-157'
-  let pick: { id: string; ov: ReviewOv; picked: Finding[] } | null = null
+  let pick: { id: string; ov: ReviewOv; picked: Issue[] } | null = null
   for (const b of await qaBids('REVIEW')) {
     const ov = await reviewOf(b.id)
     if (!ov || ov.review?.status !== 'DONE') continue
@@ -2337,7 +2635,7 @@ test('IT-10-157 분석이 끝난 공고문이 없으면 전체 리뷰 시작이 
   const reviewUrl = new RegExp(`/admin/bid-requests/${pick.id}/review(\\?|$)`)
   fake.fail('GET', reviewUrl, 200, { ...pick.ov, startable: false, notStartableReason: 'REVIEW_NOTICE_NOT_READY' },
     '분석이 끝난 공고문이 없으면 리뷰 개요가 startable false, notStartableReason REVIEW_NOTICE_NOT_READY 로 답한다(ProposalReviewService startBlocker, overview)')
-  await openScreen(`/bid-requests/${pick.id}`)
+  await openReview(pick.id)
   const start = startButton()
   const near = text(start?.parentElement)
   judge(ID, 3, !!start?.disabled && near.includes('공고 분석이 끝나야 리뷰할 수 있습니다') ? 'pass' : 'fail',
@@ -2347,10 +2645,10 @@ test('IT-10-157 분석이 끝난 공고문이 없으면 전체 리뷰 시작이 
 
   fake.fail('POST', new RegExp(`/admin/bid-requests/${pick.id}/review/apply(\\?|$)`), 409,
     { error: 'REVIEW_NOT_APPLICABLE', message: '선택한 지적을 반영할 수 없습니다',
-      rejected: pick.picked.map((f) => ({ findingId: f.findingId, reason: 'NOTICE_NOT_READY' })) },
+      rejected: pick.picked.map((f) => ({ issueId: f.issueId, reason: 'NOTICE_NOT_READY' })) },
     '분석이 끝난 공고문이 없으면 반영 요청의 지적마다 NOTICE_NOT_READY 로 거부하고 409 REVIEW_NOT_APPLICABLE 의 rejected 에 싣는다'
     + '(ProposalReviewService apply, ProposalReviewExceptionHandler)')
-  await openScreen(`/bid-requests/${pick.id}`)
+  await openReview(pick.id)
   for (const f of pick.picked) {
     const box = screen.queryByRole('checkbox', { name: `${f.rank}번 지적 선택` })
     if (box) await click(box)
@@ -2472,5 +2770,307 @@ test('IT-10-168 [다시 묶기] 가 같은 글이면 안내하고 막히거나 �
       `창 ${after ? `열림 ${inside.slice(0, 300)}` : (before ? '닫힘' : '열리지 않음')} / 가로챈 요청 ${fake.hits()}회`)
     const cancel = after ? within(after).queryByRole('button', { name: '취소' }) : null
     if (cancel) await click(cancel)
+  }
+})
+
+const AGREED_NOTE = '두 검토관이 같은 곳을 같은 유형으로 지적해 심사 없이 문제 맞음으로 정했습니다'
+const UNANIMOUS_NOTE = '1차 심사에서 넷의 판정이 같아 토론하지 않았습니다'
+const NOT_REJUDGED_NOTE = '토론에서 아무도 판정을 바꾸겠다고 하지 않아 다시 판정하지 않았습니다'
+const NO_CHANGE_NOTE = '토론에서 의견이 바뀌지 않아 판정관 판정 없이 판단 필요로 정했습니다'
+const NOT_JUDGED_NOTE = '판정관이 판정하지 않아 판단 필요로 정했습니다'
+const JUDGE_ROWS = ['심사위원 C1', '심사위원 G1', '심사위원 C2', '심사위원 G2']
+const REVIEWER_NAME: Record<RevFinding['reviewer'], string> = { CLAUDE: 'Claude 검토관', GPT: 'GPT 검토관' }
+const roundsOf = (i: Issue) => Array.from(new Set(i.judgments.map((j) => j.roundNo))).sort()
+
+test('IT-10-171 두 검토관이 같은 자리를 같은 유형으로 짚고 둘 다 치명이 아니면 심사 없이 문제 맞음으로 보인다', async () => {
+  const ID = 'IT-10-171'
+  let pick: { id: string; issue: Issue } | undefined
+  for (const b of await allBids('REVIEW')) {
+    const ov = await reviewOf(b.id)
+    if (ov?.review?.status !== 'DONE' || ov.review.legacy) continue
+    const issue = ov.issues.find((i) => i.kind === 'AGREED' && i.foundBy === 'BOTH' && !i.critical)
+    if (issue) {
+      pick = { id: b.id, issue }
+      break
+    }
+  }
+  if (!pick) {
+    for (const n of [1, 2]) noMaterial(ID, n, '두 검토관이 같은 자리를 같은 유형으로 짚은 판정할 지적이 있는 끝난 CR-212 회차가 지금 회차인 관리자 검토 건이 없음')
+    return
+  }
+  await openReview(pick.id)
+  await unfoldAll()
+  const row = rowOf(pick.issue.rank)
+  judge(ID, 1, row?.verdict === '문제 맞음' && row.foundBy === '두 검토관' && !row.critical ? 'pass' : 'fail',
+    `${pick.issue.rank}번 지적 줄의 판정이 "문제 맞음", 찾은 쪽이 "두 검토관" 이고 치명 꼬리표가 없는지`,
+    row ? `판정 ${row.verdict || '없음'} / 찾은 쪽 ${row.foundBy || '없음'} / 치명 ${row.critical ? '있음' : '없음'}` : '줄 없음')
+  const detail = await openDetail(row)
+  const notes = detailNotes(detail)
+  const t = judgeTable(detail).table
+  judge(ID, 2, notes.includes(AGREED_NOTE) && !t ? 'pass' : 'fail', `[심사 내용 보기] 를 누르면 "${AGREED_NOTE}" 가 보이고 심사위원 표가 없는지`,
+    `${detail ? `안내 ${notes.join(' / ') || '없음'} / 심사위원 표 ${t ? '있음' : '없음'}` : '심사 내용이 펼쳐지지 않음'}`)
+})
+
+test('IT-10-172 의견이 다른 지적은 1차 심사, 토론, 다시 판정, 판정관을 순서대로 거치고 펼치면 차수마다 넷의 판정과 판정관 사유가 보인다', async () => {
+  const ID = 'IT-10-172'
+  // 읽기만 하므로 시험 고객 건이 아닌 관리자 검토 건도 재료로 쓴다. 다시 판정까지 간 판정관 판정 지적이 있는 끝난 회차여야 한다
+  let pick: { id: string; ov: ReviewOv; deep: Issue } | undefined
+  for (const b of await allBids('REVIEW')) {
+    const ov = await reviewOf(b.id)
+    if (ov?.review?.status !== 'DONE' || ov.review.legacy) continue
+    const deep = ov.issues.find((i) => i.verdictSource === 'ARBITER' && roundsOf(i).join() === '1,2,3')
+    if (deep) {
+      pick = { id: b.id, ov, deep }
+      break
+    }
+  }
+  if (!pick?.ov.review) {
+    for (const n of [3, 4, 9, 10, 11, 12]) noMaterial(ID, n, '다시 판정을 거쳐 판정관이 판정한 지적이 있는 끝난 CR-212 회차가 지금 회차인 관리자 검토 건이 없음')
+    return
+  }
+  const { ov, deep } = pick
+  await openReview(pick.id)
+  await unfoldAll()
+  const rows = findingRows()
+  const sum = reviewSummary()
+  // 요약의 처리 전은 문제 아님을 세지 않는다(ProposalReviewService overviewOf). 목록에서도 같은 기준으로 센다
+  const counted: Record<string, number> = {
+    '문제 맞음': rows.filter((r) => r.verdict === '문제 맞음').length,
+    '문제 맞음 치명': rows.filter((r) => r.verdict === '문제 맞음' && r.critical).length,
+    '판단 필요': rows.filter((r) => r.verdict === '판단 필요').length,
+    '판단 필요 치명': rows.filter((r) => r.verdict === '판단 필요' && r.critical).length,
+    '문제 아님': rows.filter((r) => r.verdict === '문제 아님').length,
+    '처리 전': rows.filter((r) => r.badges.includes('처리 전') && r.verdict !== '문제 아님').length,
+  }
+  const diff = Object.keys(counted).filter((k) => sum[k] !== counted[k])
+  judge(ID, 3, rows.length === ov.issues.length && diff.length === 0 ? 'pass' : 'fail',
+    '요약의 문제 맞음, 치명, 판단 필요, 문제 아님, 처리 전 수가 펼친 지적 목록에서 센 수와 같은지(처리 전은 문제 아님을 빼고 센다)',
+    `요약 ${summaryLine(sum)} / 목록에서 센 수 ${summaryLine(counted)} / 줄 ${rows.length}, 서버 지적 ${ov.issues.length}${diff.length ? ` / 다른 항목 ${diff.join(', ')}` : ''}`)
+
+  const detail = await openDetail(rowOf(deep.rank))
+  const { heads, rows: jr } = judgeTable(detail)
+  const cellOk = (c: HTMLElement | undefined, round: number) => {
+    const shown = text(c)
+    const reason = text(c?.querySelector('p.whitespace-pre-wrap'))
+    const label = round === 2 ? /^(판정 유지|판정 바꿈)/.test(shown) : /^(문제 맞음|문제 아님|모름)/.test(shown)
+    return label && !!reason
+  }
+  const badCells = jr.flatMap((r) => r.cells.map((c, k) => (cellOk(c, k + 1) ? '' : `${r.name} ${heads[k + 1] ?? k + 1}`)).filter(Boolean))
+  const arb = arbiterPart(detail)
+  const arbReason = text(arb?.querySelector('p.whitespace-pre-wrap'))
+  const crit = Array.from(arb?.querySelectorAll('ol > li') ?? []).map((li) => text(li))
+  const critOk = crit.length === 6 && crit.every((c) => /(충족|미충족)/.test(c) && !c.endsWith('판정 없음'))
+  judge(ID, 4, heads.join() === '심사위원,1차 심사,토론,다시 판정' && jr.map((r) => r.name).join() === JUDGE_ROWS.join()
+    && badCells.length === 0 && !!arbReason && critOk ? 'pass' : 'fail',
+    `${deep.rank}번 지적의 [심사 내용 보기] 에서 심사위원 C1, G1, C2, G2 줄마다 1차 심사, 토론, 다시 판정에 판정(토론은 "판정 유지" 나 "판정 바꿈")과 이유가 보이고 판정관 판정에 사유와 여섯 기준의 충족, 미충족이 보이는지`,
+    `${detail ? `머리 ${heads.join(', ') || '없음'} / 줄 ${jr.map((r) => r.name).join(', ') || '없음'} / 빈 곳 ${badCells.join(', ') || '없음'} / 판정관 사유 ${arbReason ? arbReason.slice(0, 80) : '없음'} / 기준 ${crit.join(' | ') || '없음'}` : '심사 내용이 펼쳐지지 않음'}`)
+
+  const runs = ov.review?.runs ?? []
+  const toggle = buttonNamed(`실행 기록 ${runs.length}개 보기`)
+  if (runs.length !== 15 || runs.some((r) => r.status !== 'DONE')) {
+    for (const n of [9, 10]) noMaterial(ID, n, `이 회차의 실행 줄이 ${runs.length}개이거나 끝나지 않은 줄이 있어 15줄이 모두 끝난 회차가 아님`)
+  } else {
+    const before = toggle ? text(toggle) : ''
+    if (toggle) await click(toggle)
+    const runTable = Array.from(reviewCard()?.querySelectorAll('table') ?? []).find((t) => text(t.querySelector('thead')).startsWith('순서'))
+    const runHeads = Array.from(runTable?.querySelectorAll('thead th') ?? []).map((th) => text(th))
+    const runRows = Array.from(runTable?.tBodies[0]?.rows ?? [])
+    const notDone = runRows.filter((tr) => !text(tr.cells[3]).startsWith('완료')).length
+    judge(ID, 9, runHeads.join() === '순서,단계,실행,상태,시작,걸린 시간' && runRows.length === 15 && notDone === 0 ? 'pass' : 'fail',
+      '[실행 기록 15개 보기] 를 누르면 순서, 단계, 실행, 상태, 시작, 걸린 시간 머리의 15줄이 보이고 상태가 모두 "완료" 인지',
+      toggle ? `머리 ${runHeads.join(', ') || '표 없음'} / 줄 ${runRows.length} / 완료 아닌 줄 ${notDone}` : `[실행 기록 ${runs.length}개 보기] 단추 없음`)
+    const after = buttonNamed('실행 기록 접기')
+    judge(ID, 10, !!toggle && !!after ? 'pass' : 'fail', '단추가 "실행 기록 접기" 로 바뀌는지',
+      `누르기 전 ${before || '단추 없음'} / 누른 뒤 ${after ? text(after) : '"실행 기록 접기" 단추 없음'}`)
+  }
+
+  const both = ov.issues.find((i) => i.foundBy === 'BOTH' && i.verdictSource === 'ARBITER' && i.findings.length > 1)
+  if (!both) {
+    for (const n of [11, 12]) noMaterial(ID, n, '찾은 쪽이 두 검토관이고 판정관이 판정한 지적이 이 회차에 없음')
+    return
+  }
+  const li = rowOf(both.rank)?.el
+  const bodies = Array.from(li?.querySelectorAll('div') ?? []).filter((d) => d.className.includes('border-l-2'))
+  const bodyIssues: string[] = []
+  const selectedIssues: string[] = []
+  both.findings.forEach((f, k) => {
+    const body = bodies[k]
+    // 제목 줄은 이름, 유형, 꼬리표가 따로 그려져 글자가 붙어 읽힌다. 칸마다 읽어 띄어 잇는다
+    const head = Array.from(body?.firstElementChild?.children ?? []).map((c) => text(c)).join(' ')
+    const title = `${REVIEWER_NAME[f.reviewer]} 지적 ${TYPE_LABEL[f.type] ?? f.type}`
+    const dds = Array.from(body?.querySelectorAll('dd') ?? []).map((d) => text(d))
+    const quotes = Array.from(body?.querySelectorAll('p.bg-muted') ?? []).map((p) => text(p))
+    const places = Array.from(body?.querySelectorAll('ul > li') ?? []).map((x) => text(x.firstElementChild))
+    const want = (s: string) => s.replace(/\s+/g, ' ').trim()
+    const ok = head.startsWith(title)
+      && f.locations.every((l, n) => places[n] === placeName(l) && quotes[n] === want(l.quote))
+      && dds[0] === want(f.problem) && dds[1] === want(f.fixDirection)
+    if (!ok) bodyIssues.push(`${k + 1}번째(${title}): 제목 ${head || '없음'}, 자리 ${places.join(' | ') || '없음'}`)
+    if (head.includes('고칠 것으로 선택됨') !== f.selected) selectedIssues.push(`${k + 1}번째(${title}) 선택 ${f.selected ? '됨' : '안 됨'}, 화면 ${head || '없음'}`)
+  })
+  judge(ID, 11, bodies.length === both.findings.length && bodyIssues.length === 0 ? 'pass' : 'fail',
+    `${both.rank}번 지적 줄에 검토관마다 "<검토관> 지적 <유형>" 제목 아래 자리, 인용, 문제, 고칠 방향이 따로 보이는지`,
+    `리뷰 지적 ${both.findings.length}개 / 제목 붙은 묶음 ${bodies.length}개${bodyIssues.length ? ` / 어긋난 묶음 ${bodyIssues.join(' ; ').slice(0, 600)}` : ''}`)
+  const selCount = both.findings.filter((f) => f.selected).length
+  judge(ID, 12, selCount > 0 && bodies.length === both.findings.length && selectedIssues.length === 0 ? 'pass' : 'fail',
+    '판정관이 선택한 검토관 지적의 제목에만 "고칠 것으로 선택됨" 이 있는지',
+    `선택한 리뷰 지적 ${selCount}개 / 어긋난 묶음 ${selectedIssues.join(' ; ').slice(0, 600) || '없음'}`)
+})
+
+test('IT-10-173 지적이 모두 일치하거나 1차에서 넷이 같거나 토론에서 아무도 바꾸지 않으면 뒤 실행 없이 끝나고 판정관이 판정하지 않은 지적은 판단 필요다', async () => {
+  const ID = 'IT-10-173'
+  const base = await fakeBase()
+  if (!base) {
+    for (const n of [5, 6, 7, 8]) noMaterial(ID, n, '흉내 낸 개요를 그릴 절이 있는 시험 고객의 관리자 검토 건이 없음')
+    return
+  }
+  const split: Judgment['verdict'][] = ['VALID', 'NOT_VALID', 'VALID', 'NOT_VALID']
+  const criteria = [1, 2, 3, 4, 5, 6].map((no) => ({ no, passed: true, note: null }))
+  const noChange = fakeIssue(1, { verdictSource: 'NO_CHANGE', judgments: [...judgmentsOf(1, split), ...judgmentsOf(2, split, [false, false, false, false])] }, base.loc)
+  const unanimous = fakeIssue(2, { verdict: 'VALID', verdictSource: 'ARBITER', arbiterReason: '시험용 판정관 사유', criteria,
+    judgments: judgmentsOf(1, ['VALID', 'VALID', 'VALID', 'VALID']) }, base.loc)
+  const notJudged = fakeIssue(3, { verdictSource: 'NOT_JUDGED', judgments: [...judgmentsOf(1, split), ...judgmentsOf(2, split, [true, false, false, false]),
+    ...judgmentsOf(3, ['NOT_VALID', 'NOT_VALID', 'VALID', 'NOT_VALID'])] }, base.loc)
+  await fakeOverview(base.id, base.ov, { status: 'DONE', phase: 'ARBITRATING', finishedAt: '2026-12-01T09:30:00', runs: [] },
+    [noChange, unanimous, notJudged],
+    '토론에서 아무도 willChange 를 고르지 않은 지적은 NEEDS_DECISION, NO_CHANGE 이고 판정관이 저장하지 않은 지적은 NEEDS_DECISION, NOT_JUDGED 임(ProposalReviewJudgeService)')
+  await openReview(base.id)
+
+  const d1 = await openDetail(rowOf(1))
+  const n1 = detailNotes(d1)
+  judge(ID, 5, n1.includes(NO_CHANGE_NOTE) && !arbiterPart(d1) ? 'pass' : 'fail',
+    `${fake.said()}. 토론에서 아무도 바꾸지 않은 지적의 [심사 내용 보기] 에 "${NO_CHANGE_NOTE}" 가 보이고 "판정관 판정" 이 없는지`,
+    d1 ? `안내 ${n1.join(' / ') || '없음'} / 판정관 판정 ${arbiterPart(d1) ? '있음' : '없음'}` : '심사 내용이 펼쳐지지 않음')
+  const h1 = judgeTable(d1).heads
+  judge(ID, 6, h1.join() === '심사위원,1차 심사,토론' && n1.includes(NOT_REJUDGED_NOTE) ? 'pass' : 'fail',
+    `${fake.said()}. 같은 지적의 심사위원 표 머리에 1차 심사와 토론만 있고 "${NOT_REJUDGED_NOTE}" 가 보이는지`,
+    `머리 ${h1.join(', ') || '없음'} / 안내 ${n1.join(' / ') || '없음'}`)
+
+  const d2 = await openDetail(rowOf(2))
+  const n2 = detailNotes(d2)
+  const h2 = judgeTable(d2).heads
+  judge(ID, 7, h2.join() === '심사위원,1차 심사' && n2.includes(UNANIMOUS_NOTE) ? 'pass' : 'fail',
+    `${fake.said()}. 1차 심사에서 넷이 같은 지적의 심사위원 표 머리에 1차 심사만 있고 "${UNANIMOUS_NOTE}" 가 보이는지`,
+    d2 ? `머리 ${h2.join(', ') || '없음'} / 안내 ${n2.join(' / ') || '없음'}` : '심사 내용이 펼쳐지지 않음')
+
+  const d3 = await openDetail(rowOf(3))
+  const n3 = detailNotes(d3)
+  judge(ID, 8, n3.includes(NOT_JUDGED_NOTE) ? 'pass' : 'fail',
+    `${fake.said()}. 판정관이 저장하지 않은 지적의 [심사 내용 보기] 에 "${NOT_JUDGED_NOTE}" 가 보이는지`,
+    d3 ? `안내 ${n3.join(' / ') || '없음'}` : '심사 내용이 펼쳐지지 않음')
+})
+
+test('IT-10-174 한 검토관의 지적이 0개거나 심사위원이 일부 지적을 판정하지 않아도 회차가 이어지고 선택한 리뷰 지적이 없으면 반영이 지적 전부를 싣는다', async () => {
+  const ID = 'IT-10-174'
+  const base = await fakeBase()
+  if (!base) {
+    noMaterial(ID, 3, '흉내 낸 개요를 그릴 절이 있는 시험 고객의 관리자 검토 건이 없음')
+    return
+  }
+  const missed = fakeIssue(1, { verdictSource: 'NO_CHANGE', judgments: [
+    ...judgmentsOf(1, ['skip', 'VALID', 'NOT_VALID', 'VALID']),
+    ...judgmentsOf(2, ['VALID', 'VALID', 'VALID', 'VALID'], [false, false, false, false]),
+  ] }, base.loc)
+  await fakeOverview(base.id, base.ov, { status: 'DONE', phase: 'DEBATING', finishedAt: '2026-12-01T09:30:00', runs: [] }, [missed],
+    '1차 심사에서 심사위원이 저장하지 않은 지적은 그 심사위원의 1차 판정 줄 없이 토론으로 감(ProposalReviewJudgeService)')
+  await openReview(base.id)
+  const detail = await openDetail(rowOf(1))
+  const { heads, rows } = judgeTable(detail)
+  const c1 = rows.find((r) => r.name === '심사위원 C1')
+  const first = heads.indexOf('1차 심사') - 1
+  const shown = first >= 0 ? text(c1?.cells[first]) : ''
+  judge(ID, 3, shown === '판정 없음' ? 'pass' : 'fail', `${fake.said()}. 1차 심사의 C1 판정 자리에 "판정 없음" 이 보이는지`,
+    detail ? `머리 ${heads.join(', ') || '없음'} / C1 1차 심사 ${shown || '없음'}` : '심사 내용이 펼쳐지지 않음')
+})
+
+test('IT-10-175 CR-212 전 리뷰 회차는 판정 칸 없이 전과 같이 보이고 제출 검사 알림은 그 회차의 처리 전 지적을 센다', async () => {
+  const ID = 'IT-10-175'
+  // 읽기만 하므로 시험 고객 건이 아닌 관리자 검토 건도 재료로 쓴다. 처리 전, 반영, 받지 않음이 가장 많이 섞인 예전 회차를 쓴다
+  let pick: { id: string; ov: ReviewOv; kinds: number } | undefined
+  for (const b of await allBids('REVIEW')) {
+    const ov = await reviewOf(b.id)
+    if (ov?.review?.status !== 'DONE' || !ov.review.legacy || ov.issues.length === 0) continue
+    const kinds = new Set(ov.issues.map((i) => i.status)).size
+    if (!pick || kinds > pick.kinds || (kinds === pick.kinds && ov.issues.length > pick.ov.issues.length)) pick = { id: b.id, ov, kinds }
+  }
+  if (!pick) {
+    for (const n of [1, 2, 5]) noMaterial(ID, n, 'CR-212 전에 끝난 회차가 지금 회차인 관리자 검토 건이 없음')
+    return
+  }
+  const { ov } = pick
+  const covered = (['OPEN', 'APPLIED', 'DECLINED'] as const).filter((st) => ov.issues.some((i) => i.status === st)).map((st) => STATUS_LABEL[st])
+  await openReview(pick.id)
+  await unfoldAll()
+  const want = (s: string) => s.replace(/\s+/g, ' ').trim()
+  const wrong: string[] = []
+  for (const i of ov.issues) {
+    const r = rowOf(i.rank)
+    if (!r) {
+      wrong.push(`${i.rank}번 줄 없음`)
+      continue
+    }
+    const badge = i.status === 'OPEN' && i.stale ? '지남' : STATUS_LABEL[i.status]
+    const locs = i.findings.flatMap((f) => f.locations)
+    const places = Array.from(r.el.querySelectorAll('ul > li')).map((x) => text(x.firstElementChild))
+    const quotes = Array.from(r.el.querySelectorAll('p.bg-muted')).map((p) => text(p))
+    const bad = [
+      r.verdict ? `판정 ${r.verdict}` : '',
+      text(r.el.firstElementChild).includes('찾은 쪽') ? '찾은 쪽 있음' : '',
+      r.type !== (TYPE_LABEL[i.type] ?? i.type) ? `유형 ${r.type}` : '',
+      r.critical !== i.critical ? `치명 ${r.critical ? '있음' : '없음'}` : '',
+      r.badge !== badge ? `상태 ${r.badge}` : '',
+      locs.some((l, n) => places[n] !== placeName(l)) ? `자리 ${places.join(' | ')}` : '',
+      locs.some((l, n) => quotes[n] !== want(l.quote)) ? '인용 다름' : '',
+    ].filter(Boolean)
+    if (bad.length) wrong.push(`${i.rank}번 ${bad.join(', ')}`)
+  }
+  judge(ID, 1, wrong.length === 0 ? 'pass' : 'fail',
+    '예전 회차의 지적 줄에 판정과 찾은 쪽이 없고 유형, 치명, 상태, 자리, 인용이 서버 지적과 같게 보이는지',
+    `지적 ${ov.issues.length}개, 들어 있는 상태 ${covered.join(', ')}${covered.length < 3 ? '(세 상태가 함께 있는 예전 회차가 없어 이 상태만 확인함)' : ''} / 어긋난 줄 ${wrong.join(' ; ').slice(0, 600) || '없음'}`)
+  const stages = stagesShown()
+  const card = text(reviewCard())
+  judge(ID, 2, stages.length === 0 && !card.includes('검토관 리뷰') ? 'pass' : 'fail', '머리에 진행 단계 표시가 없는지',
+    `진행 단계 ${stagesLine(stages)} / "검토관 리뷰" 글 ${card.includes('검토관 리뷰') ? '있음' : '없음'}`)
+  await openTab(tabTitle('submission'))
+  const link = buttonNamed('전체 리뷰')
+  const rest = alertRest(link)
+  const m = rest.match(/처리 전 (\d+)/)
+  const open = ov.issues.filter((i) => i.status === 'OPEN').length
+  judge(ID, 5, !!m && Number(m[1]) === open ? 'pass' : 'fail', '제출 검사 탭 리뷰 알림 줄의 처리 전 수가 그 회차의 처리 전 지적 수와 같은지',
+    `알림 줄 ${link ? `${text(link)} ${rest}` : '없음'} / 서버의 처리 전 지적 ${open}`)
+})
+
+test('IT-10-177 실행이 실패하면 실패 사유 종류마다 다른 글이 실패한 실행의 역할과 함께 보이고 회차가 실패한다', async () => {
+  const ID = 'IT-10-177'
+  // 실패한 회차는 다시 시작할 수 있어야 하므로 시작 막힘이 없는 건에 그린다
+  const base = await fakeBase(true)
+  if (!base) {
+    for (const n of [1, 2, 3, 4]) noMaterial(ID, n, '전체 리뷰를 시작할 수 있는 시험 고객의 관리자 검토 건이 없음')
+    return
+  }
+  const run = (role: string, roundNo: number, seqNo: number, failureCode: string | null): ReviewRun => ({
+    role, roundNo, seqNo, status: failureCode ? 'FAILED' : 'DONE', startedAt: `2026-12-01T09:0${seqNo}:00`,
+    finishedAt: `2026-12-01T09:0${seqNo}:30`, failureCode, failureReason: failureCode ? `${failureCode} 시험용 사유` : null,
+  })
+  const cases: [number, string, string][] = [
+    [1, 'WORKFLOW_ERROR', '워크플로우가 실패했습니다'],
+    [2, 'TIMEOUT', '제한 시간 안에 끝나지 않았습니다'],
+    [3, 'USAGE_LIMIT', '구독 사용 한도에 도달했습니다'],
+    [4, 'NOT_SAVED', '결과를 저장하지 않았습니다'],
+  ]
+  for (const [n, code, words] of cases) {
+    fake.reset()
+    await fakeOverview(base.id, base.ov, {
+      status: 'FAILED', phase: 'JUDGING', finishedAt: '2026-12-01T09:04:30', failureReason: `심사위원 G1 (1차 심사): ${code} 시험용 사유`,
+      runs: [run('REVIEWER_CLAUDE', 1, 1, null), run('REVIEWER_GPT', 1, 2, null), run('JUDGE_C1', 1, 3, null), run('JUDGE_G1', 1, 4, code)],
+    }, [], `실행이 실패하면 그 실행 줄이 FAILED 와 failure_code ${code} 를 남기고 회차가 FAILED 로 끝남(ProposalReviewRunService)`)
+    await openReview(base.id)
+    const boxed = failureBoxes()
+    const want = n === 1 ? `심사위원 G1 (1차 심사): ${words}` : words
+    const start = startButton()
+    const ok = boxed.some((t) => t.includes(want)) && (n !== 1 || (!!start && !start.disabled))
+    judge(ID, n, ok ? 'pass' : 'fail',
+      `${fake.said()}. 심사위원 G1 의 1차 심사 실행이 ${code} 로 실패한 응답에서 빨간 상자에 "${want}" 가 보이는지${n === 1 ? '. [전체 리뷰 시작] 이 활성인지' : ''}`,
+      `빨간 상자 ${boxed.join(', ') || '없음'}${n === 1 ? ` / [전체 리뷰 시작] ${start ? (start.disabled ? '비활성' : '활성') : '없음'}` : ''}`)
   }
 })

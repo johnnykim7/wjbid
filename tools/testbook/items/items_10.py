@@ -278,7 +278,7 @@ QA174 = ("JOIN members m ON m.id = br.member_id WHERE m.email IN "
          "('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com')")
 REVIEW_API = '/api/admin/bid-requests/{val:0:id}/review'
 APPLY_API = '/api/admin/bid-requests/{val:0:id}/review/apply'
-DECLINE_API = '/api/admin/bid-requests/{val:0:bid}/review/findings/{val:0:fid}/decline'
+DECLINE_API = '/api/admin/bid-requests/{val:0:bid}/review/issues/{val:0:iid}/decline'
 CHECK_API = '/api/admin/bid-requests/{val:0:id}/submission-check'
 FINAL_API = '/api/admin/bid-requests/{val:0:id}/final-check'
 SECTION_API = '/api/admin/bid-documents/{val:0:doc}/sections/{val:0:id}'
@@ -318,11 +318,17 @@ def moved(f):
             f"(SELECT r8.started_at FROM proposal_reviews r8 WHERE r8.id = {f}.review_id))")
 
 
+def moved_issue(i):
+    """판정할 지적 i 에 들어 있는 리뷰 지적 가운데 자리 절이 회차 시작 뒤 바뀐 것이 있다. 지남은 판정할 지적 단위다(BIZ-145)"""
+    return f"EXISTS (SELECT 1 FROM proposal_review_findings f8 WHERE f8.issue_id = {i}.id AND {moved('f8')})"
+
+
 def stale_bid(extra=''):
-    """끝난 지금 회차에 지남으로 보이는 처리 전 지적이 있는 건"""
+    """끝난 지금 회차에 지남으로 보이는 처리 전 판정할 지적이 있는 건. 리뷰 알림의 지남 수는 문제 아님을 세지 않는다"""
     return (f"SELECT HEX(br.id) AS hex, {uuid_of('br.id')} AS id FROM bid_requests br {QA174} {extra} "
-            f"AND EXISTS (SELECT 1 FROM proposal_review_findings f JOIN proposal_reviews r ON r.id = f.review_id "
-            f"WHERE r.id = {latest_round('br.id')} AND r.status = 'DONE' AND f.status = 'OPEN' AND {moved('f')}) "
+            f"AND EXISTS (SELECT 1 FROM proposal_review_issues i JOIN proposal_reviews r ON r.id = i.review_id "
+            f"WHERE r.id = {latest_round('br.id')} AND r.status = 'DONE' AND i.status = 'OPEN' "
+            f"AND COALESCE(i.verdict, '') <> 'NOT_VALID' AND {moved_issue('i')}) "
             f"ORDER BY br.id LIMIT 1")
 
 
@@ -332,40 +338,52 @@ START_BID = (f"SELECT HEX(br.id) AS hex, {uuid_of('br.id')} AS id, "
              f"FROM bid_requests br {QA174} AND br.state = 'REVIEW' AND (SELECT COUNT(*) FROM {bid_sections('br.id')}) > 0 "
              f"AND {busy('br.id')} = 0 "
              f"AND NOT EXISTS (SELECT 1 FROM proposal_reviews r2 WHERE r2.bid_request_id = br.id AND r2.status = 'RUNNING') "
-             f"AND NOT EXISTS (SELECT 1 FROM proposal_review_findings f2 WHERE f2.review_id = {latest_round('br.id')} "
-             f"AND (f2.status = 'APPLIED' OR (f2.status = 'OPEN' AND {moved('f2')}))) "
+             f"AND NOT EXISTS (SELECT 1 FROM proposal_review_issues i2 WHERE i2.review_id = {latest_round('br.id')} "
+             f"AND (i2.status = 'APPLIED' OR (i2.status = 'OPEN' AND {moved_issue('i2')}))) "
              f"ORDER BY rounds, br.id LIMIT 1")
 LAST_ROUND = (f"SELECT r.status, r.finding_count, "
               f"(SELECT COUNT(*) FROM proposal_review_findings f WHERE f.review_id = r.id) AS n "
               f"FROM proposal_reviews r JOIN bid_requests br ON br.id = r.bid_request_id {QA174} ORDER BY r.started_at DESC LIMIT 1")
-DONE_ROUND = (f"SELECT HEX(r.id) AS hex, (SELECT COUNT(*) FROM proposal_block b7 JOIN proposal_section s7 ON s7.id = b7.section_id "
+# 두 검토관 회차만 본다. phase 가 빈 회차는 CR-212 전 회차다(V74)
+DONE_ROUND = (f"SELECT HEX(r.id) AS hex, {uuid_of('r.bid_request_id')} AS id, "
+              f"(SELECT COUNT(*) FROM proposal_block b7 JOIN proposal_section s7 ON s7.id = b7.section_id "
               f"JOIN proposal_chapter c7 ON c7.id = s7.chapter_id JOIN bid_documents d7 ON d7.id = c7.document_id "
               f"WHERE d7.bid_request_id = r.bid_request_id AND b7.content_json LIKE '%[Client data required:%') AS ph "
               f"FROM proposal_reviews r JOIN bid_requests br ON br.id = r.bid_request_id {QA174} AND r.status = 'DONE' "
-              f"ORDER BY r.finished_at DESC LIMIT 1")
+              f"AND r.phase IS NOT NULL ORDER BY r.finished_at DESC LIMIT 1")
 ROUND_COUNTS = ("SELECT (SELECT COUNT(*) FROM proposal_reviews WHERE bid_request_id = UNHEX('{val:0:hex}')) AS a, "
                 "(SELECT COUNT(*) FROM proposal_reviews WHERE bid_request_id = UNHEX('{val:1:hex}')) AS b")
-FINDING_ROW = ("SELECT status, decline_reason, HEX(decided_by) AS decided FROM proposal_review_findings "
-               "WHERE id = UNHEX('{val:0:hex}')")
+RUN_COUNTS = ("SELECT (SELECT COUNT(*) FROM proposal_review_runs u JOIN proposal_reviews r ON r.id = u.review_id "
+              "WHERE r.bid_request_id = UNHEX('{val:0:hex}')) AS a, "
+              "(SELECT COUNT(*) FROM proposal_review_runs u JOIN proposal_reviews r ON r.id = u.review_id "
+              "WHERE r.bid_request_id = UNHEX('{val:1:hex}')) AS b")
+ISSUE_ROW = ("SELECT status, decline_reason, HEX(decided_by) AS decided, decided_at FROM proposal_review_issues "
+             "WHERE id = UNHEX('{val:0:hex}')")
 
 
-def open_finding(n):
-    """끝난 지금 회차에 처리 전 지적이 n 개 이상인 건의 가장 뒤 순위 처리 전 지적. 회차를 가장 늦게 시작한 건이 먼저다"""
-    return (f"SELECT HEX(f.id) AS hex, {uuid_of('f.id')} AS fid, {uuid_of('br.id')} AS bid FROM proposal_review_findings f "
-            f"JOIN proposal_reviews r ON r.id = f.review_id JOIN bid_requests br ON br.id = r.bid_request_id {QA174} "
-            f"AND r.status = 'DONE' AND r.id = {latest_round('br.id')} AND f.status = 'OPEN' "
-            f"AND (SELECT COUNT(*) FROM proposal_review_findings f2 WHERE f2.review_id = r.id AND f2.status = 'OPEN') >= {n} "
-            f"ORDER BY r.started_at DESC, f.critical, f.order_no DESC LIMIT 1")
+def open_issue(n):
+    """끝난 두 검토관 지금 회차에 판정이 문제 맞음이나 판단 필요인 처리 전 판정할 지적이 n 개 이상인 건의 가장 뒤 순위
+    처리 전 판정할 지적. 회차를 가장 늦게 시작한 건이 먼저다. 앞 순위 지적은 반영 시험(IT-10-127)이 쓰므로 남긴다"""
+    ok = "{a}.status = 'OPEN' AND {a}.verdict IN ('VALID', 'NEEDS_DECISION')"
+    return (f"SELECT HEX(i.id) AS hex, {uuid_of('i.id')} AS iid, {uuid_of('br.id')} AS bid FROM proposal_review_issues i "
+            f"JOIN proposal_reviews r ON r.id = i.review_id JOIN bid_requests br ON br.id = r.bid_request_id {QA174} "
+            f"AND r.status = 'DONE' AND r.phase IS NOT NULL AND r.id = {latest_round('br.id')} AND {ok.format(a='i')} "
+            f"AND (SELECT COUNT(*) FROM proposal_review_issues i2 WHERE i2.review_id = r.id AND {ok.format(a='i2')}) >= {n} "
+            f"ORDER BY r.started_at DESC, COALESCE(i.critical, 0), i.order_no DESC LIMIT 1")
 
 
-# 마지막 반영 한 번. 반영은 선택한 지적에 같은 시각을 적는다(ProposalReviewService.apply)
-APPLIED_BATCH = (f"SELECT HEX(r.id) AS rhex, {uuid_of('r.id')} AS rid, HEX(r.bid_request_id) AS bhex, MAX(f.decided_at) AS at "
-                 f"FROM proposal_review_findings f JOIN proposal_reviews r ON r.id = f.review_id "
-                 f"JOIN bid_requests br ON br.id = r.bid_request_id {QA174} AND f.status = 'APPLIED' "
+# 두 검토관 회차의 마지막 반영 한 번. 반영은 선택한 판정할 지적에 같은 시각을 적는다(ProposalReviewService.apply)
+APPLIED_BATCH = (f"SELECT HEX(r.id) AS rhex, {uuid_of('r.id')} AS rid, HEX(r.bid_request_id) AS bhex, MAX(i.decided_at) AS at "
+                 f"FROM proposal_review_issues i JOIN proposal_reviews r ON r.id = i.review_id "
+                 f"JOIN bid_requests br ON br.id = r.bid_request_id {QA174} AND r.phase IS NOT NULL AND i.status = 'APPLIED' "
                  f"GROUP BY r.id, r.bid_request_id ORDER BY at DESC LIMIT 1")
-IN_BATCH = "f.review_id = UNHEX('{val:0:rhex}') AND f.status = 'APPLIED' AND f.decided_at = '{val:0:at}'"
+# 고칠 것은 판정관이 선택한 리뷰 지적이고 선택이 없으면 들어 있는 리뷰 지적 전부다(ProposalReviewService.fixFindings)
+IN_BATCH = ("f.issue_id IN (SELECT i5.id FROM proposal_review_issues i5 WHERE i5.review_id = UNHEX('{val:0:rhex}') "
+            "AND i5.status = 'APPLIED' AND i5.decided_at = '{val:0:at}') "
+            "AND (f.selected OR NOT EXISTS (SELECT 1 FROM proposal_review_findings f6 WHERE f6.issue_id = f.issue_id AND f6.selected))")
 BATCH_SIDS = f"(SELECT jt.sid FROM proposal_review_findings f, {loc_table('f')} WHERE {IN_BATCH})"
-BATCH_PROBLEMS = f"SELECT jt.sid, f.problem FROM proposal_review_findings f, {loc_table('f')} WHERE {IN_BATCH}"
+BATCH_PROBLEMS = (f"SELECT jt.sid, f.problem, {uuid_of('f.issue_id')} AS iid FROM proposal_review_findings f, {loc_table('f')} "
+                  f"WHERE {IN_BATCH}")
 BATCH_SECTIONS = (f"SELECT {uuid_of('s.id')} AS sid, HEX(c.document_id) AS doc, s.fix_notes_json AS fx, "
                   f"(SELECT MIN(g.created_at) FROM generation_log g WHERE g.target_type = 'WRITE_SECTION' AND g.target_id = s.id "
                   f"AND g.created_at > '{{val:0:at}}') AS w, "
@@ -390,15 +408,88 @@ OTHER_BLOCKS = (f"SELECT COUNT(*) AS n FROM proposal_block b JOIN proposal_secti
                 f"AND GREATEST(b.created_at, COALESCE(b.updated_at, b.created_at)) <= '{{val:1:end_at}}'")
 # 다시 쓰기가 검증 FAIL 로 한 번 더 돌면 고칠 것이 VERIFY 로 바뀌고 반영 지적은 reviewItems 로 남는다(AIWorkflowService.verifyFixNotes)
 FIX_NOTES_MATCH = (
-    "all((lambda n: (n['source'] == 'REVIEW' and n.get('reviewId') == r[0][0]['rid'] and len(n.get('items') or []) > 0 "
-    "or n['source'] == 'VERIFY' and len(n.get('reviewItems') or []) > 0) "
-    "and sorted(set(i['problem'] for i in (n['items'] if n['source'] == 'REVIEW' else n['reviewItems']))) "
-    "== sorted(set(y['problem'] for y in r[2] if y['sid'] == x['sid'])))(loads(x['fx'])) for x in r[1])")
-STALE_FINDINGS = (f"SELECT {uuid_of('f.id')} AS id FROM proposal_review_findings f WHERE f.review_id = {latest_round(THIS_BID)} "
-                  f"AND f.status = 'OPEN' AND {moved('f')}")
-WITH_NO_FINDING = f"SELECT JSON_ARRAYAGG(x.id) AS ids FROM ({STALE_FINDINGS} UNION ALL SELECT '{NO_FINDING}' AS id) x"
-STALE_GUARDED = [('sql', stale_bid(f"AND br.state = 'REVIEW' AND {busy('br.id')} = 0")), ('sql', STALE_FINDINGS),
-                 ('sql', WITH_NO_FINDING), ('api', ADMIN, 'POST', APPLY_API, {'findingIds': '{json:2:ids}'})]
+    "all((lambda n, its: (n['source'] == 'REVIEW' and n.get('reviewId') == r[0][0]['rid'] or n['source'] == 'VERIFY') "
+    "and len(its) > 0 and all(i.get('issueId') in [y['iid'] for y in r[2]] for i in its) "
+    "and sorted(set(i['problem'] for i in its)) == sorted(set(y['problem'] for y in r[2] if y['sid'] == x['sid'])))"
+    "(loads(x['fx']), (lambda n: (n.get('items') or []) if n['source'] == 'REVIEW' else (n.get('reviewItems') or []))"
+    "(loads(x['fx']))) for x in r[1])")
+STALE_ISSUES = (f"SELECT {uuid_of('i.id')} AS id FROM proposal_review_issues i WHERE i.review_id = {latest_round(THIS_BID)} "
+                f"AND i.status = 'OPEN' AND {moved_issue('i')}")
+WITH_NO_FINDING = f"SELECT JSON_ARRAYAGG(x.id) AS ids FROM ({STALE_ISSUES} UNION ALL SELECT '{NO_FINDING}' AS id) x"
+STALE_GUARDED = [('sql', stale_bid(f"AND br.state = 'REVIEW' AND {busy('br.id')} = 0")), ('sql', STALE_ISSUES),
+                 ('sql', WITH_NO_FINDING), ('api', ADMIN, 'POST', APPLY_API, {'issueIds': '{json:2:ids}'})]
+# CR-212 두 검토관 회차의 실행 줄. 실행은 seq_no 순으로 하나씩 돈다(ProposalReviewRunner.run)
+CR212 = f"FROM proposal_reviews r JOIN bid_requests br ON br.id = r.bid_request_id {QA174} AND r.phase IS NOT NULL"
+LAST_REVIEW_ROUND = f"SELECT HEX(r.id) AS hex, r.status {CR212} ORDER BY r.started_at DESC LIMIT 1"
+
+
+def round_runs(i=0):
+    return ("SELECT role, round_no, seq_no, status, started_at, finished_at, failure_code, workflow_run_id "
+            f"FROM proposal_review_runs WHERE review_id = UNHEX('{{val:{i}:hex}}') ORDER BY seq_no")
+
+
+ROUND_RUNS = round_runs()
+# 검토관 워크플로우 호출 실패로 끝난 회차. 구독 한도와 시한은 Aimbase 가 알려 주는 다른 사유라 뺀다
+CLAUDE_FAILED_ROUND = (f"SELECT HEX(r.id) AS hex {CR212} AND r.status = 'FAILED' AND EXISTS (SELECT 1 FROM proposal_review_runs u "
+                       f"WHERE u.review_id = r.id AND u.role = 'REVIEWER_CLAUDE' AND u.status = 'FAILED' "
+                       f"AND COALESCE(u.failure_code, '') NOT IN ('USAGE_LIMIT', 'TIMEOUT')) ORDER BY r.started_at DESC LIMIT 1")
+AFTER_FAILED_ROUND = (f"SELECT HEX(r.id) AS hex {CR212} AND (SELECT p.status FROM proposal_reviews p WHERE p.bid_request_id = r.bid_request_id "
+                      f"AND p.started_at < r.started_at ORDER BY p.started_at DESC LIMIT 1) = 'FAILED' ORDER BY r.started_at DESC LIMIT 1")
+DONE_ISSUES = f"JOIN proposal_reviews r ON r.id = i.review_id JOIN bid_requests br ON br.id = r.bid_request_id {QA174} AND r.status = 'DONE' AND r.phase IS NOT NULL"
+# 일치 규칙(같은 자리, 같은 유형, 둘 다 치명 아님)에 맞는 두 검토관 지적. 판정은 서버가 정한 kind 로 보지 않고 들어 있는 지적으로 고른다
+MATCH_RULE_ISSUE = (f"SELECT HEX(i.id) AS hex, i.kind, i.verdict, i.verdict_source FROM proposal_review_issues i {DONE_ISSUES} "
+                    f"AND (SELECT COUNT(*) FROM proposal_review_findings f WHERE f.issue_id = i.id) = 2 "
+                    f"AND (SELECT COUNT(DISTINCT f.reviewer) FROM proposal_review_findings f WHERE f.issue_id = i.id) = 2 "
+                    f"AND (SELECT COUNT(DISTINCT f.finding_type) FROM proposal_review_findings f WHERE f.issue_id = i.id) = 1 "
+                    f"AND NOT EXISTS (SELECT 1 FROM proposal_review_findings f WHERE f.issue_id = i.id AND f.critical) "
+                    f"ORDER BY r.started_at DESC, i.order_no LIMIT 1")
+AGREED_ISSUE = f"SELECT HEX(i.id) AS hex FROM proposal_review_issues i {DONE_ISSUES} AND i.kind = 'AGREED' ORDER BY r.started_at DESC, i.order_no LIMIT 1"
+ISSUE_MEMBERS = ("SELECT reviewer, finding_type, critical, JSON_EXTRACT(locations_json, '$[*].sectionId') AS sids "
+                 "FROM proposal_review_findings WHERE issue_id = UNHEX('{val:0:hex}')")
+# 토론에서 바꾸겠다는 심사위원이 나온 회차. 15개 실행을 다 거친다
+DEBATED_ROUND = (f"SELECT HEX(r.id) AS hex {CR212} AND r.status = 'DONE' AND EXISTS (SELECT 1 FROM proposal_review_judgments j "
+                 f"JOIN proposal_review_issues i ON i.id = j.issue_id WHERE i.review_id = r.id AND j.round_no = 2 AND j.will_change) "
+                 f"ORDER BY r.started_at DESC LIMIT 1")
+FULL_RUNS = ([('REVIEWER_CLAUDE', 1), ('REVIEWER_GPT', 1)]
+             + [(j, n) for n in (1, 2, 3) for j in ('JUDGE_C1', 'JUDGE_G1', 'JUDGE_C2', 'JUDGE_G2')] + [('ARBITER', 1)])
+ROUND_JUDGMENTS = ("SELECT j.judge, j.round_no, j.verdict, j.will_change, j.changed, JSON_LENGTH(j.quotes_json) AS q "
+                   "FROM proposal_review_judgments j JOIN proposal_review_issues i ON i.id = j.issue_id "
+                   "WHERE i.review_id = UNHEX('{val:0:hex}')")
+REJUDGED = ("SELECT j3.changed, j3.verdict AS v3, j1.verdict AS v1 FROM proposal_review_judgments j3 "
+            "JOIN proposal_review_issues i ON i.id = j3.issue_id LEFT JOIN proposal_review_judgments j1 "
+            "ON j1.issue_id = j3.issue_id AND j1.judge = j3.judge AND j1.round_no = 1 "
+            "WHERE i.review_id = UNHEX('{val:0:hex}') AND j3.round_no = 3")
+ROUND_ISSUES = ("SELECT i.verdict, i.verdict_source, i.finding_type, i.critical, i.arbiter_reason, "
+                "(SELECT COUNT(*) FROM proposal_review_findings f WHERE f.issue_id = i.id AND f.selected) AS sel "
+                "FROM proposal_review_issues i WHERE i.review_id = UNHEX('{val:0:hex}')")
+# CR-212 전 회차가 지금 회차인 건. 읽기만 하므로 시험 고객 건으로 좁히지 않는다
+LEGACY_ROUND = (f"SELECT HEX(r.id) AS hex, {uuid_of('r.bid_request_id')} AS id FROM proposal_reviews r WHERE r.phase IS NULL "
+                f"AND r.status = 'DONE' AND r.id = {latest_round('r.bid_request_id')} "
+                f"AND EXISTS (SELECT 1 FROM proposal_review_issues i WHERE i.review_id = r.id) ORDER BY r.finished_at DESC LIMIT 1")
+BURST_REASON = '발주사 양식이 이 문장을 정합니다(동시 요청)'
+# 받지 않음으로 둔 판정할 지적. 반영 거부가 공통 사유(검토 상태 아님, 리뷰 중, 작성 중)로 끝나지 않게 고른다
+DECLINED_ISSUE = (f"SELECT HEX(i.id) AS hex, {uuid_of('i.id')} AS iid, {uuid_of('br.id')} AS bid, {uuid_of('br.id')} AS id, "
+                  f"JSON_ARRAY({uuid_of('i.id')}, '{NO_FINDING}') AS ids FROM proposal_review_issues i "
+                  f"JOIN proposal_reviews r ON r.id = i.review_id JOIN bid_requests br ON br.id = r.bid_request_id {QA174} "
+                  f"AND br.state = 'REVIEW' AND {busy('br.id')} = 0 AND r.phase IS NOT NULL AND r.status = 'DONE' "
+                  f"AND r.id = {latest_round('br.id')} AND i.status = 'DECLINED' ORDER BY i.decided_at DESC LIMIT 1")
+MOST_SECTIONS_BID = f"SELECT HEX(br.id) AS hex FROM bid_requests br {QA174} ORDER BY (SELECT COUNT(*) FROM {bid_sections('br.id')}) DESC, br.id LIMIT 1"
+LAST_ROUND_OF_BID = ("SELECT HEX(id) AS hex FROM proposal_reviews WHERE bid_request_id = UNHEX('{val:0:hex}') AND phase IS NOT NULL "
+                     "AND status <> 'RUNNING' ORDER BY started_at DESC LIMIT 1")
+# 심사 판정의 근거 인용과 그 블록. 판정 뒤 다시 쓰여 바뀐 블록은 판정 때 글을 알 수 없어 뺀다
+QUOTE_BLOCKS = (f"SELECT jt.quote, b.content_json AS body, "
+                f"(GREATEST(b.created_at, COALESCE(b.updated_at, b.created_at)) > j.updated_at) AS moved "
+                f"FROM proposal_review_judgments j JOIN proposal_review_issues i ON i.id = j.issue_id "
+                f"CROSS JOIN JSON_TABLE(j.quotes_json, '$[*]' COLUMNS (blk VARCHAR(36) PATH '$.blockId', quote LONGTEXT PATH '$.quote')) jt "
+                f"LEFT JOIN proposal_block b ON {uuid_of('b.id')} = jt.blk WHERE i.review_id = UNHEX('{{val:0:hex}}')")
+# 블록 글은 서버와 같이 글 조각을 잇고 줄바꿈과 문단 끝에 줄을 바꾼 뒤 공백을 하나로 줄여 견준다(ReviewPlaces.blockText, normalize)
+BLOCK_TEXT = ("(lambda f, n: (n.get('text') or '') if n.get('type') == 'text' else '\\n' if n.get('type') == 'hardBreak' "
+              "else ''.join([f(f, c) for c in (n.get('content') or [])]) + '\\n')")
+QUOTE_IN_BLOCK = (f"all(' '.join(x['quote'].split()) in ' '.join({BLOCK_TEXT}({BLOCK_TEXT}, loads(x['body'])).split()) "
+                  f"for x in r[1] if x['body'] is not None and int(x['moved']) == 0)")
+QUOTES_READY = "len([x for x in r[1] if x['body'] is not None and int(x['moved']) == 0]) > 0"
+
+
 LATEST_CHECKED_BID = (f"SELECT {uuid_of('br.id')} AS id FROM final_file_checks fc JOIN bid_requests br ON br.id = fc.bid_request_id "
                       f"{QA174} ORDER BY fc.checked_at DESC LIMIT 1")
 CHANGED_AFTER_CHECK_BID = (f"SELECT {uuid_of('br.id')} AS id FROM bid_requests br {QA174} "
@@ -449,6 +540,11 @@ P174 = {
         4: dict(steps=[('sql', LAST_ROUND)],
                 need="r[0][0]['status'] != 'RUNNING'",
                 check="r[0][0]['status'] == 'DONE' and int(r[0][0]['finding_count'] or -1) == int(r[0][0]['n'])"),
+        8: dict(steps=[('sql', LAST_REVIEW_ROUND), ('sql', ROUND_RUNS)],
+                need="r[0][0]['status'] == 'DONE'",
+                check="[x['role'] for x in r[1][:2]] == ['REVIEWER_CLAUDE', 'REVIEWER_GPT'] "
+                      "and all(x['status'] == 'DONE' for x in r[1][:2]) "
+                      "and r[1][0]['finished_at'] is not None and r[1][1]['started_at'] > r[1][0]['finished_at']"),
     },
     'IT-10-124': {
         2: dict(steps=[('sql', DONE_ROUND), ('sql', "SELECT finding_type FROM proposal_review_findings WHERE review_id = UNHEX('{val:0:hex}')")],
@@ -458,6 +554,11 @@ P174 = {
                        ('sql', f"SELECT jt.quote FROM proposal_review_findings f, {loc_table('f')} WHERE f.review_id = UNHEX('{{val:0:hex}}')")],
                 need="int(r[0][0]['ph']) > 0 and len(r[1]) > 0",
                 check="not any((x['quote'] or '').startswith('[Client data required:') for x in r[1])"),
+        5: dict(steps=[('sql', DONE_ROUND), ('api', ADMIN, 'GET', REVIEW_API)],
+                need="r[1]['status'] == 200 and r[1]['body']['review'] is not None "
+                     "and r[1]['body']['review']['reviewId'].replace('-', '').upper() == r[0][0]['hex'] "
+                     "and any(i['verdict'] in ('VALID', 'NEEDS_DECISION') for i in r[1]['body']['issues'])",
+                check=f"all(i['type'] in {FINDING_TYPES!r} for i in r[1]['body']['issues'] if i['verdict'] in ('VALID', 'NEEDS_DECISION'))"),
     },
     'IT-10-125': {
         2: dict(steps=[('key', '10.b125_a_bid'), ('api', ADMIN, 'POST', REVIEW_API, {})],
@@ -468,13 +569,17 @@ P174 = {
                        ('api', ADMIN, 'POST', REVIEW_API, {}), ('api', ADMIN, 'POST', '/api/admin/bid-requests/{val:1:id}/review', {}),
                        ('sql', ROUND_COUNTS)],
                 check="r[5][0]['a'] == r[2][0]['a'] and r[5][0]['b'] == r[2][0]['b']"),
+        6: dict(steps=[('key', '10.b125_a_bid'), ('key', '10.b125_b_bid'), ('sql', RUN_COUNTS),
+                       ('api', ADMIN, 'POST', REVIEW_API, {}), ('api', ADMIN, 'POST', '/api/admin/bid-requests/{val:1:id}/review', {}),
+                       ('sql', RUN_COUNTS)],
+                check="r[5][0]['a'] == r[2][0]['a'] and r[5][0]['b'] == r[2][0]['b']"),
     },
     'IT-10-126': {
-        5: dict(steps=[('sql', open_finding(2)), ('sql', ADMIN_ID), ('api', ADMIN, 'POST', DECLINE_API, {'reason': DECLINE_REASON}),
-                       ('sql', FINDING_ROW)],
+        5: dict(steps=[('sql', open_issue(2)), ('sql', ADMIN_ID), ('api', ADMIN, 'POST', DECLINE_API, {'reason': DECLINE_REASON}),
+                       ('sql', ISSUE_ROW)],
                 check=f"r[2]['status'] == 200 and r[3][0]['status'] == 'DECLINED' and r[3][0]['decline_reason'] == {DECLINE_REASON!r} "
                       f"and r[3][0]['decided'] == r[1][0]['hex']"),
-        6: dict(steps=[('sql', open_finding(1)), ('api', ADMIN, 'POST', DECLINE_API, {'reason': ''}), ('sql', FINDING_ROW)],
+        6: dict(steps=[('sql', open_issue(1)), ('api', ADMIN, 'POST', DECLINE_API, {'reason': ''}), ('sql', ISSUE_ROW)],
                 check="r[1]['status'] == 400 and r[2][0]['status'] == 'OPEN'"),
     },
     'IT-10-127': {
@@ -499,9 +604,9 @@ P174 = {
     'IT-10-128': {
         6: dict(steps=STALE_GUARDED,
                 need='len(r[1]) > 0',
-                check=refused(3, 'REVIEW_NOT_APPLICABLE') + " and all(any(j['findingId'] == x['id'] and j['reason'] == 'STALE' "
+                check=refused(3, 'REVIEW_NOT_APPLICABLE') + " and all(any(j['issueId'] == x['id'] and j['reason'] == 'STALE' "
                                                              "for j in r[3]['body']['rejected']) for x in r[1])"),
-        7: dict(steps=STALE_GUARDED + [('sql', f"SELECT status FROM proposal_review_findings "
+        7: dict(steps=STALE_GUARDED + [('sql', f"SELECT status FROM proposal_review_issues "
                                                 f"WHERE JSON_CONTAINS('{{val:2:ids}}', JSON_QUOTE({uuid_of('id')}))")],
                 need='len(r[1]) > 0',
                 check="len(r[4]) == len(r[1]) and all(x['status'] == 'OPEN' for x in r[4])"),
@@ -510,6 +615,11 @@ P174 = {
         4: dict(steps=[('sql', "SELECT status, failure_reason FROM proposal_reviews WHERE status = 'FAILED' ORDER BY started_at DESC LIMIT 1")],
                 need='len(r[0]) > 0',
                 check="(r[0][0]['failure_reason'] or '').strip() != ''"),
+        5: dict(steps=[('sql', CLAUDE_FAILED_ROUND), ('sql', ROUND_RUNS)],
+                check="[(x['role'], x['status'], x['failure_code']) for x in r[1]] == [('REVIEWER_CLAUDE', 'FAILED', 'WORKFLOW_ERROR')]"),
+        7: dict(steps=[('sql', AFTER_FAILED_ROUND), ('sql', ROUND_RUNS)],
+                need='len(r[1]) > 0',
+                check="r[1][0]['role'] == 'REVIEWER_CLAUDE' and int(r[1][0]['seq_no']) == 1"),
     },
     'IT-10-131': {
         7: dict(steps=[('sql', LATEST_CHECKED_BID), ('api', ADMIN, 'GET', CHECK_API)],
@@ -592,6 +702,83 @@ TECH_PDF_FILES = ("[f for f in loads(r[2][0]['rj'])['files'] "
 # 회원 자기 건의 문서도 받지 못해야 한다. 남의 건이 아니라 자기 건이라야 권한 거절이 소유 검사에 가려지지 않는다
 MEMBER_DOC = (f"SELECT {uuid_of('d.id')} AS id FROM bid_documents d JOIN bid_requests br ON br.id = d.bid_request_id {QA_BIDS} "
               f"ORDER BY d.created_at DESC LIMIT 1")
+
+
+# CR-212 새 항목. 일치 지적과 토론 회차는 실제 전체 리뷰가 낸 회차에서 고르고, 받지 않음 동시 요청은 같은 이유를 두 번 보낸다(burst 는 같은 본문만 보낸다)
+P212 = {
+    'IT-10-171': {
+        3: dict(steps=[('sql', MATCH_RULE_ISSUE)],
+                need='len(r[0]) > 0',
+                check="r[0][0]['kind'] == 'AGREED' and r[0][0]['verdict'] == 'VALID' and r[0][0]['verdict_source'] == 'MATCH'"),
+        4: dict(steps=[('sql', AGREED_ISSUE), ('sql', ISSUE_MEMBERS)],
+                check="sorted([x['reviewer'] for x in r[1]]) == ['CLAUDE', 'GPT'] and len(set([x['finding_type'] for x in r[1]])) == 1 "
+                      "and all(int(x['critical']) == 0 for x in r[1]) "
+                      "and len(set(loads(r[1][0]['sids'])) & set(loads(r[1][1]['sids']))) > 0"),
+        5: dict(steps=[('sql', AGREED_ISSUE),
+                       ('sql', "SELECT COUNT(*) AS n FROM proposal_review_judgments WHERE issue_id = UNHEX('{val:0:hex}')")],
+                check="int(r[1][0]['n']) == 0"),
+    },
+    'IT-10-172': {
+        1: dict(steps=[('sql', DEBATED_ROUND), ('sql', ROUND_RUNS)],
+                check=f"[(x['role'], int(x['round_no'])) for x in r[1]] == {FULL_RUNS!r} and all(x['status'] == 'DONE' for x in r[1])"),
+        2: dict(steps=[('sql', DEBATED_ROUND), ('sql', ROUND_RUNS)],
+                need='len(r[1]) > 1',
+                check="len([1 for a in r[1] for b in r[1] if int(b['seq_no']) == int(a['seq_no']) + 1 "
+                      "and a['finished_at'] is not None and b['started_at'] > a['finished_at']]) == len(r[1]) - 1"),
+        5: dict(steps=[('sql', DEBATED_ROUND), ('sql', ROUND_JUDGMENTS)],
+                need='len(r[1]) > 0',
+                check="all(int(x['q'] or 0) >= 1 for x in r[1] if int(x['round_no']) in (1, 3) and x['verdict'] in ('VALID', 'NOT_VALID')) "
+                      "and all(x['verdict'] is None and x['will_change'] is not None for x in r[1] if int(x['round_no']) == 2)"),
+        6: dict(steps=[('sql', DEBATED_ROUND), ('sql', REJUDGED)],
+                need='len(r[1]) > 0',
+                check="all((int(x['changed'] or 0) == 1) == (x['v3'] != x['v1']) for x in r[1])"),
+        7: dict(steps=[('sql', DEBATED_ROUND), ('sql', ROUND_ISSUES)],
+                need="any(x['arbiter_reason'] is not None for x in r[1])",
+                check="all(x['verdict_source'] == 'ARBITER' for x in r[1] if x['arbiter_reason'] is not None) "
+                      "and all(x['finding_type'] is not None and x['critical'] is not None and int(x['sel']) >= 1 "
+                      "for x in r[1] if x['arbiter_reason'] is not None and x['verdict'] in ('VALID', 'NEEDS_DECISION'))"),
+    },
+    'IT-10-175': {
+        3: dict(steps=[('sql', LEGACY_ROUND), ('api', ADMIN, 'GET', REVIEW_API)],
+                need="r[1]['status'] == 200 and r[1]['body']['review'] is not None "
+                     "and r[1]['body']['review']['reviewId'].replace('-', '').upper() == r[0][0]['hex'] and len(r[1]['body']['issues']) > 0",
+                check="r[1]['body']['review']['legacy'] is True "
+                      "and all(i['kind'] == 'LEGACY' and i['verdict'] is None for i in r[1]['body']['issues'])"),
+        4: dict(steps=[('sql', LEGACY_ROUND), ('sql', "SELECT reviewer FROM proposal_review_findings WHERE review_id = UNHEX('{val:0:hex}')")],
+                need='len(r[1]) > 0',
+                check="all(x['reviewer'] == 'CLAUDE' for x in r[1])"),
+    },
+    'IT-10-176': {
+        1: dict(steps=[('sql', open_issue(2)), ('burst', ADMIN, 'POST', DECLINE_API, 2, {'reason': BURST_REASON})],
+                check="sorted([x['status'] for x in r[1]]) == [200, 409]"),
+        2: dict(steps=[('sql', open_issue(2)), ('burst', ADMIN, 'POST', DECLINE_API, 2, {'reason': BURST_REASON}), ('sql', ISSUE_ROW)],
+                need="[x['status'] for x in r[1]].count(200) == 1",
+                check=f"r[2][0]['status'] == 'DECLINED' and r[2][0]['decline_reason'] == {BURST_REASON!r}"),
+        3: dict(steps=[('sql', DECLINED_ISSUE), ('api', ADMIN, 'POST', DECLINE_API, {'reason': DECLINE_REASON})],
+                check="r[1]['status'] == 409"),
+        4: dict(steps=[('sql', DECLINED_ISSUE), ('api', ADMIN, 'POST', APPLY_API, {'issueIds': '{json:0:ids}'})],
+                check="r[1]['status'] == 409 and any(j['issueId'] == r[0][0]['iid'] and j['reason'] == 'NOT_OPEN' "
+                      "for j in r[1]['body'].get('rejected') or [])"),
+        5: dict(steps=[('sql', DECLINED_ISSUE), ('sql', ISSUE_ROW), ('api', ADMIN, 'POST', APPLY_API, {'issueIds': '{json:0:ids}'}),
+                       ('sql', ISSUE_ROW)],
+                need="r[2]['status'] == 409",
+                check="r[3] == r[1]"),
+    },
+    'IT-10-179': {
+        3: dict(steps=[('sql', MOST_SECTIONS_BID), ('sql', LAST_ROUND_OF_BID), ('sql', round_runs(1))],
+                need='len(r[2]) > 0',
+                check="sorted([x['role'] for x in r[2] if x['role'].startswith('REVIEWER_') and x['status'] == 'DONE']) "
+                      "== ['REVIEWER_CLAUDE', 'REVIEWER_GPT']"),
+        4: dict(steps=[('sql', MOST_SECTIONS_BID), ('sql', LAST_ROUND_OF_BID), ('sql', round_runs(1))],
+                need="any(x['role'] in ('REVIEWER_GPT', 'JUDGE_G1', 'JUDGE_G2') for x in r[2])",
+                check="all((x['workflow_run_id'] or '').strip() != '' for x in r[2] if x['role'] in ('REVIEWER_GPT', 'JUDGE_G1', 'JUDGE_G2'))"),
+    },
+    'IT-10-180': {
+        4: dict(steps=[('sql', LAST_REVIEW_ROUND), ('sql', QUOTE_BLOCKS)],
+                need=QUOTES_READY,
+                check=QUOTE_IN_BLOCK),
+    },
+}
 
 P1734 = {
     'IT-10-138': {
@@ -2352,7 +2539,7 @@ dict(id='IT-10-126', flow='전체 리뷰', kind='정상', title='받지 않음�
             '5. 5단계 status 가 DECLINED, decline_reason 이 3단계 문장, decided_by 가 그 관리자이다\n'
             '6. 6단계 응답이 400 이고 그 지적의 status 가 OPEN 그대로다',
      judge=['가상', '가상', '가상', '가상', '서버', '서버'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe={k: v for k, v in P174['IT-10-126'].items() if k not in (5, 6)}, src=['CR-174', 'CR-212']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-126'], src=['CR-174', 'CR-212']),
 
 dict(id='IT-10-127', flow='전체 리뷰', kind='정상', title='선택한 지적을 반영하면 판정관이 선택한 검토관 지적이 걸린 절만 고칠 것을 싣고 순서대로 다시 쓰여 검증을 다시 거치고 문서가 한 번 묶인다',
      pre='관리자 계정, IT-10-123 의 끝난 회차에 같은 문서의 서로 다른 절 X, Y 에 걸린 처리 전 판정할 지적 둘(지남 아님, 판정이 문제 맞음, 하나 이상은 판정관이 판정함), Aimbase 절 작성과 절 검증 워크플로우가 도는 상태',
@@ -2372,7 +2559,7 @@ dict(id='IT-10-127', flow='전체 리뷰', kind='정상', title='선택한 지�
             '7. 6단계 X, Y 가 아닌 절의 블록 수정 시각이 3단계 전과 같다\n'
             '8. 7단계 X, Y 본문이 그 지적의 고칠 방향대로 고쳐져 있다',
      judge=['가상', '가상', '서버', '서버', '서버', '서버', '서버', '합동'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012', 'BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High', probe={k: v for k, v in P174['IT-10-127'].items() if k != 3}, src=['CR-174', 'CR-212']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012', 'BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-127'], src=['CR-174', 'CR-212']),
 
 dict(id='IT-10-128', flow='전체 리뷰', kind='예외', title='리뷰 뒤 절 본문이 바뀌면 그 절의 처리 전 지적이 지남으로 보이고 반영이 막힌다',
      pre='관리자 계정, IT-10-123 의 끝난 회차에 들어 있는 검토관 지적이 모두 절 X 에만 걸린 처리 전 판정할 지적 F, X 에 걸리지 않은 처리 전 판정할 지적 G, 검토관 지적의 자리 가운데 하나만 X 인 처리 전 판정할 지적 H',
@@ -2390,7 +2577,7 @@ dict(id='IT-10-128', flow='전체 리뷰', kind='예외', title='리뷰 뒤 절 
             '7. 5단계 뒤 F 의 proposal_review_issues status 가 OPEN 그대로다\n'
             '8. 4단계 H 줄 상태 칸도 "지남" 이다',
      judge=['가상', '가상', '가상', '가상', '가상', '서버', '서버', '가상'],
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe={k: v for k, v in P174['IT-10-128'].items() if k not in (6, 7)}, src=['CR-174', 'CR-212']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', probe=P174['IT-10-128'], src=['CR-174', 'CR-212']),
 
 dict(id='IT-10-129', flow='전체 리뷰', kind='정상', title='지적 자리를 누르면 그 문서의 절 화면이 열리고 그 절이 펼쳐진다',
      pre='관리자 계정, IT-10-123 의 끝난 회차에 Technical Proposal 의 절 X 에 걸린 지적 1개',
@@ -2990,7 +3177,7 @@ dict(id='IT-10-171', flow='전체 리뷰', kind='정상', title='두 검토관�
             '5. 4단계 줄이 0개이다',
      judge=['가상', '가상', '서버', '서버', '서버'],
      pair={1: [1], 2: [2], 3: [3], 4: [3], 5: [4]},
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', probe=P212['IT-10-171'], src=['CR-212']),
 
 dict(id='IT-10-172', flow='전체 리뷰', kind='정상', title='의견이 다른 지적은 1차 심사, 토론, 다시 판정, 판정관을 순서대로 거치고 펼치면 차수마다 넷의 판정과 판정관 사유가 보인다',
      pre='관리자 계정, 관리자 검토 상태이고 모든 절의 작성이 끝난 시험 고객 입찰 건, Aimbase 전체 리뷰 워크플로우 다섯(검토관 둘, 심사위원 둘, 판정관)과 Codex 연결이 등록된 상태' + ', 두 검토관의 판단이 다른 지적이 있어 1차 심사에서 넷의 판정이 같지 않고 토론에서 바꾸겠다는 심사위원이 나오는 건',
@@ -3016,7 +3203,7 @@ dict(id='IT-10-172', flow='전체 리뷰', kind='정상', title='의견이 다�
             '12. 8단계 판정관이 선택한 검토관 지적의 제목에 "고칠 것으로 선택됨" 이 있다',
      judge=['서버', '서버', '가상', '가상', '서버', '서버', '서버', '합동', '가상', '가상', '가상', '가상'],
      pair={1: [2], 2: [2], 3: [3], 4: [4], 5: [5], 6: [5], 7: [5], 8: [6], 9: [7], 10: [7], 11: [8], 12: [8]},
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', probe=P212['IT-10-172'], src=['CR-212']),
 
 dict(id='IT-10-173', flow='전체 리뷰', kind='예외', title='지적이 모두 일치하거나 1차에서 넷이 같거나 토론에서 아무도 바꾸지 않으면 뒤 실행 없이 끝나고 판정관이 판정하지 않은 지적은 판단 필요다',
      pre='서버 레포 단위시험, 관리자 계정(가상 화면)',
@@ -3068,7 +3255,7 @@ dict(id='IT-10-175', flow='전체 리뷰', kind='예외', title='CR-212 전 리�
             '6. 5단계 판정할 지적 셋이 옛 지적과 id 가 같고 상태, 받지 않음 이유, 결정한 관리자가 그대로다',
      judge=['가상', '가상', '서버', '서버', '가상', '단위'],
      pair={1: [1], 2: [1], 3: [2], 4: [3], 5: [4], 6: [5]},
-     req=['BID-DOC-012'], fc=['BID-DOC-012', 'BID-COMP-004'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012', 'BID-COMP-004'], screen='관리자 /bid-requests/{id}', probe=P212['IT-10-175'], src=['CR-212']),
 
 dict(id='IT-10-176', flow='전체 리뷰', kind='예외', title='같은 판정할 지적을 동시에 두 번 받지 않음으로 두거나 이미 받지 않은 지적을 반영하면 하나만 받고 나머지는 409 이다',
      pre='관리자 계정, 끝난 회차에 처리 전이고 지남이 아닌 판정할 지적이 둘 이상인 시험 고객 입찰 건',
@@ -3084,7 +3271,7 @@ dict(id='IT-10-176', flow='전체 리뷰', kind='예외', title='같은 판정�
             '5. 5단계 status, decline_reason, decided_at 이 2단계와 같다',
      judge=['서버', '서버', '서버', '서버', '서버'],
      pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', probe=P212['IT-10-176'], src=['CR-212']),
 
 dict(id='IT-10-177', flow='전체 리뷰', kind='예외', title='실행이 실패하면 실패 사유 종류마다 다른 글이 실패한 실행의 역할과 함께 보이고 회차가 실패한다',
      pre='관리자 계정, 실패한 회차의 GET /admin/bid-requests/{id}/review 응답을 흉내 낸 상태(가상 화면), 서버 레포 단위시험',
@@ -3128,7 +3315,7 @@ dict(id='IT-10-179', flow='전체 리뷰', kind='정상', title='GPT 쪽 워크�
             '4. 4단계 GPT 쪽 실행 줄(REVIEWER_GPT, JUDGE_G1, JUDGE_G2)마다 workflow_run_id 가 있다',
      judge=['합동', '합동', '서버', '서버'],
      pair={1: [1], 2: [2], 3: [4], 4: [4]},
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', probe=P212['IT-10-179'], src=['CR-212']),
 
 dict(id='IT-10-180', flow='전체 리뷰', kind='예외', title='심사 판정은 근거 인용이 블록 글에 그대로 있어야 저장되고 검토관 지적은 어느 검토관인지 밝혀야 저장된다',
      pre='서버 레포 단위시험, 끝난 회차가 있는 입찰 건',
@@ -3144,6 +3331,6 @@ dict(id='IT-10-180', flow='전체 리뷰', kind='예외', title='심사 판정�
             '5. 5단계 지적이 하나도 저장되지 않고 사유가 돌아온다',
      judge=['단위', '단위', '단위', '서버', '단위'],
      pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
-     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-212']),
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', probe=P212['IT-10-180'], src=['CR-212']),
 
 ]

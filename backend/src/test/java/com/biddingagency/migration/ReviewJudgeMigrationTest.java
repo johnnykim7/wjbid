@@ -35,7 +35,7 @@ class ReviewJudgeMigrationTest {
     private static final String DECIDED_AT = "2026-11-21 09:30:00.000000";
 
     @Test
-    @DisplayName("TC-DOC-690 마이그레이션_V74옮기기")
+    @DisplayName("IT-10-175 6 TC-DOC-690 마이그레이션_V74옮기기")
     void v74MovesLegacyFindingsToIssues() throws SQLException {
         migrateTo("73");
         UUID review = UUID.randomUUID();

@@ -146,7 +146,7 @@ class ReviewMatcherTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-647 대조_두검토관0개_심사없이끝")
+    @DisplayName("IT-10-130 8 TC-DOC-647 대조_두검토관0개_심사없이끝")
     void 대조_두검토관0개_심사없이끝() {
         given(f.llm.runProposalReview(any(), any())).willAnswer(inv -> {
             f.service.saveFindings(UUID.fromString((String) inv.<Map<String, Object>>getArgument(0).get("reviewId")),
@@ -169,13 +169,14 @@ class ReviewMatcherTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-648 대조_한쪽0개_전부한쪽만")
+    @DisplayName("IT-10-174 1 TC-DOC-648 대조_한쪽0개_전부한쪽만")
     void 대조_한쪽0개_전부한쪽만() {
-        List<ProposalReviewIssue> issues = matched(List.of(), List.of(
+        List<ProposalReviewIssue> issues = matched(List.of(
                 finding("PROOF", false, s1, b1, "We deliver"),
                 finding("PROOF", false, s1, b2, "Our manager"),
-                finding("PROOF", false, s2, b3, "Crews work")));
+                finding("PROOF", false, s2, b3, "Crews work")), List.of());
 
         assertThat(issues).extracting(ProposalReviewIssue::getKind).containsOnly(ReviewIssueKind.ONE_SIDE).hasSize(3);
+        assertThat(issues).extracting(i -> ProposalReviewService.foundBy(f.findingsOf(i))).containsOnly("CLAUDE");
     }
 }

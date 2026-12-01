@@ -194,7 +194,7 @@ class ProposalReviewJudgeToolTest {
     // 심사 판정 저장
 
     @Test
-    @DisplayName("TC-DOC-666 판정저장_인용없음_거부")
+    @DisplayName("IT-10-180 1 TC-DOC-666 판정저장_인용없음_거부")
     void 판정저장_인용없음_거부() {
         ProposalReviewIssue issue = disputed(1).get(0);
         open(ReviewRunRole.JUDGE_C1, 1);
@@ -206,7 +206,7 @@ class ProposalReviewJudgeToolTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-667 판정저장_인용이블록글에없음_거부")
+    @DisplayName("IT-10-180 2 TC-DOC-667 판정저장_인용이블록글에없음_거부")
     void 판정저장_인용이블록글에없음_거부() {
         ProposalReviewIssue issue = disputed(1).get(0);
         open(ReviewRunRole.JUDGE_C1, 1);
@@ -219,7 +219,7 @@ class ProposalReviewJudgeToolTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-668 판정저장_모름인용없음_저장")
+    @DisplayName("IT-10-180 3 TC-DOC-668 판정저장_모름인용없음_저장")
     void 판정저장_모름인용없음_저장() {
         ProposalReviewIssue issue = disputed(1).get(0);
         open(ReviewRunRole.JUDGE_C1, 1);
@@ -244,7 +244,7 @@ class ProposalReviewJudgeToolTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-670 판정저장_두번_마지막남음")
+    @DisplayName("IT-10-177 6 TC-DOC-670 판정저장_두번_마지막남음")
     void 판정저장_두번_마지막남음() {
         ProposalReviewIssue issue = disputed(1).get(0);
         open(ReviewRunRole.JUDGE_C1, 1);
@@ -419,7 +419,7 @@ class ProposalReviewJudgeToolTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-680 판정관미판정_판단필요")
+    @DisplayName("IT-10-173 4 TC-DOC-680 판정관미판정_판단필요")
     void 판정관미판정_판단필요() {
         List<ProposalReviewIssue> issues = disputed(2);
         toArbiter();

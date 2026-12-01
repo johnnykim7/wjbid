@@ -25,6 +25,7 @@ import com.biddingagency.domain.review.entity.ReviewRunRole;
 import com.biddingagency.domain.review.entity.ReviewRunStatus;
 import com.biddingagency.domain.review.entity.ReviewStatus;
 import com.biddingagency.domain.review.entity.ReviewVerdict;
+import com.biddingagency.domain.review.entity.ReviewVerdictSource;
 import com.biddingagency.domain.review.entity.ReviewerSide;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -748,16 +749,18 @@ class ProposalReviewServiceTest {
     }
 
     @Test
-    @DisplayName("TC-DOC-686 반영_선택없음_전부실음")
+    @DisplayName("IT-10-174 4 TC-DOC-686 반영_선택없음_전부실음")
     void 반영_선택없음_전부실음() {
         ProposalSection a = section(f.technicalSections, "Technical Approach", SectionStatus.DRAFTED);
         ProposalBlock b = block(a, "We deliver within 30 days of award.");
         ProposalReviewIssue issue = f.finishedWith(List.of(finding("PROOF", false, a, b, "We deliver")),
-                List.of(finding("PROOF", false, a, b, "30 days"))).get(0);
+                List.of(finding("CONSISTENCY", false, a, b, "30 days"))).get(0);
+        issue.needsDecision(ReviewVerdictSource.NOT_JUDGED, ReviewFindingType.PROOF, false);
 
         service.apply(f.bid.getId(), List.of(issue.getId()), f.adminId);
 
-        assertThat(issue.getKind()).isEqualTo(ReviewIssueKind.AGREED);
+        assertThat(issue.getVerdict()).isEqualTo(ReviewVerdict.NEEDS_DECISION);
+        assertThat(f.findingsOf(issue)).hasSize(2).noneMatch(ProposalReviewFinding::isSelected);
         assertThat(items(rewrites().get(0))).extracting(i -> i.get("findingId"))
                 .containsExactlyElementsOf(f.findingsOf(issue).stream().map(m -> m.getId().toString()).toList());
     }
