@@ -8,7 +8,9 @@ import com.biddingagency.domain.event.BidRequestCreatedEvent;
 import com.biddingagency.domain.event.BidRequestStateChangedEvent;
 import com.biddingagency.domain.event.CollectionFailedEvent;
 import com.biddingagency.domain.event.DeadlineApproachingEvent;
+import com.biddingagency.domain.event.DocumentGeneratedEvent;
 import com.biddingagency.domain.event.OpportunitiesCollectedEvent;
+import com.biddingagency.domain.event.OpportunityAnalysisCompletedEvent;
 import com.biddingagency.domain.event.OpportunityApprovedEvent;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.repository.MemberRepository;
@@ -608,5 +610,104 @@ class NotificationEventListenerTest {
         listener.onOpportunityApproved(new OpportunityApprovedEvent(opportunityId, UUID.randomUUID()));
 
         then(notificationService).shouldHaveNoInteractions();
+    }
+
+    // CR-214: 테스트 공고에 걸린 알림은 관리자와 고객 어느 쪽에도 보내지 않는다 (BIZ-099)
+
+    private BidRequest testNoticeRequest(UUID id, BidRequestState state) {
+        BidRequest br = BidRequest.builder()
+                .member(withId(createCustomer()))
+                .opportunity(Opportunity.builder().title("Simulated Custodial Services").noticeId("SIM-W90VN727RA001")
+                        .responseDeadline(DEADLINE).testNotice(true).build())
+                .state(state)
+                .build();
+        ReflectionTestUtils.setField(br, "id", id);
+        return br;
+    }
+
+    @Test
+    @DisplayName("TC-NOTI-010 테스트공고_입찰신청_관리자알림안보냄_CR214")
+    void 테스트공고_입찰신청_관리자알림안보냄() {
+        UUID bidRequestId = UUID.randomUUID();
+        given(bidRequestRepository.findByIdWithDetails(bidRequestId))
+                .willReturn(Optional.of(testNoticeRequest(bidRequestId, BidRequestState.CREATED)));
+        lenient().when(memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)).thenReturn(List.of(createAdmin()));
+
+        listener.onBidRequestCreated(new BidRequestCreatedEvent(
+                bidRequestId, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+
+        then(notificationService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("TC-NOTI-011 테스트공고_제안서준비_고객알림안보냄_CR214")
+    void 테스트공고_제안서준비_고객알림안보냄() {
+        UUID bidRequestId = UUID.randomUUID();
+        given(bidRequestRepository.findByIdWithDetails(bidRequestId))
+                .willReturn(Optional.of(testNoticeRequest(bidRequestId, BidRequestState.REVIEW)));
+
+        listener.onBidRequestStateChanged(new BidRequestStateChangedEvent(
+                bidRequestId, BidRequestState.GENERATING, BidRequestState.REVIEW, UUID.randomUUID()));
+
+        then(notificationService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("TC-NOTI-012 테스트공고_문서작성완료_관리자알림안보냄_CR214")
+    void 테스트공고_문서작성완료_관리자알림안보냄() {
+        UUID bidRequestId = UUID.randomUUID();
+        given(bidRequestRepository.findByIdWithDetails(bidRequestId))
+                .willReturn(Optional.of(testNoticeRequest(bidRequestId, BidRequestState.GENERATING)));
+        lenient().when(memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)).thenReturn(List.of(createAdmin()));
+
+        listener.onDocumentGenerated(new DocumentGeneratedEvent(UUID.randomUUID(), bidRequestId, "TECHNICAL_PROPOSAL", 1));
+
+        then(notificationService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("TC-NOTI-013 테스트공고_공고분석완료_관리자알림안보냄_CR214")
+    void 테스트공고_공고분석완료_관리자알림안보냄() {
+        UUID opportunityId = UUID.randomUUID();
+        Opportunity opp = Opportunity.builder().title("Simulated Custodial Services").noticeId("SIM-W90VN727RA001")
+                .testNotice(true).build();
+        ReflectionTestUtils.setField(opp, "id", opportunityId);
+        given(opportunityRepository.findById(opportunityId)).willReturn(Optional.of(opp));
+        lenient().when(memberRepository.findAdminsWithMenu(AdminMenu.OPPORTUNITIES)).thenReturn(List.of(createAdmin()));
+
+        listener.onOpportunityAnalysisCompleted(
+                new OpportunityAnalysisCompletedEvent(UUID.randomUUID(), opportunityId, true, null));
+
+        then(notificationService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("TC-NOTI-014 테스트공고_마감알림_관리자와고객모두안보냄_CR214")
+    void 테스트공고_마감알림_안보냄() {
+        UUID bidRequestId = UUID.randomUUID();
+        given(bidRequestRepository.findByIdWithDetails(bidRequestId))
+                .willReturn(Optional.of(testNoticeRequest(bidRequestId, BidRequestState.DOCS_PENDING)));
+        lenient().when(memberRepository.findAdminsWithMenu(AdminMenu.BID_REQUESTS)).thenReturn(List.of(admin("a1@test.com")));
+
+        listener.onDeadlineApproaching(new DeadlineApproachingEvent(bidRequestId, 7, DEADLINE));
+
+        then(notificationService).shouldHaveNoInteractions();
+    }
+
+    @Test
+    @DisplayName("TC-NOTI-015 수집공고_공고분석완료_관리자알림그대로_CR214")
+    void 수집공고_공고분석완료_관리자알림그대로() {
+        UUID opportunityId = UUID.randomUUID();
+        Opportunity opp = Opportunity.builder().title("Custodial Services at Kunsan AB").noticeId("W90VN727RA001").build();
+        ReflectionTestUtils.setField(opp, "id", opportunityId);
+        given(opportunityRepository.findById(opportunityId)).willReturn(Optional.of(opp));
+        given(memberRepository.findAdminsWithMenu(AdminMenu.OPPORTUNITIES)).willReturn(List.of(createAdmin()));
+
+        listener.onOpportunityAnalysisCompleted(
+                new OpportunityAnalysisCompletedEvent(UUID.randomUUID(), opportunityId, true, null));
+
+        then(notificationService).should().sendNotification(
+                eq(NotificationType.OPPORTUNITY_ANALYSIS_COMPLETED), eq("admin@test.com"), any(),
+                contains("분석 완료"), any(), eq(opportunityId), eq("Opportunity"), anyString());
     }
 }

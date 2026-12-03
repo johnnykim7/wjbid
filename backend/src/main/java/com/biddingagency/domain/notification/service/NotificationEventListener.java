@@ -70,6 +70,17 @@ public class NotificationEventListener {
         return m.getEmail();
     }
 
+    /**
+     * 테스트 공고로 돌리는 시험은 실제 고객 건과 섞이면 안 되므로, 관리자와 고객 어느 쪽에도 메일을 보내지 않고 기록만 남긴다(BIZ-099, CR-214).
+     */
+    private boolean onTestNotice(BidRequest br, String eventName, UUID id) {
+        if (br == null || br.getOpportunity() == null || !br.getOpportunity().isTestNotice()) {
+            return false;
+        }
+        log.info("{}: 테스트 공고라 알림을 보내지 않음, id={}", eventName, id);
+        return true;
+    }
+
     @Async
     @EventListener
     public void onOpportunitiesCollected(OpportunitiesCollectedEvent event) {
@@ -154,6 +165,9 @@ public class NotificationEventListener {
     @EventListener
     public void onBidRequestCreated(BidRequestCreatedEvent event) {
         BidRequest br = bidRequestRepository.findByIdWithDetails(event.getEntityId()).orElse(null);
+        if (onTestNotice(br, "BidRequestCreated", event.getEntityId())) {
+            return;
+        }
         String customerName = br != null ? displayName(br.getMember()) : "고객";
         String oppTitle = br != null ? br.getOpportunity().getTitle() : "(공고)";
         String serviceLevel = br != null && br.getServiceLevel() != null
@@ -207,6 +221,9 @@ public class NotificationEventListener {
             log.warn("BidRequestStateChanged: bid request not found, id={}", event.getEntityId());
             return;
         }
+        if (onTestNotice(br, "BidRequestStateChanged", event.getEntityId())) {
+            return;
+        }
         Member customer = br.getMember();
         String customerName = displayName(customer);
         String oppTitle = br.getOpportunity() != null ? br.getOpportunity().getTitle() : "(공고)";
@@ -238,6 +255,9 @@ public class NotificationEventListener {
     @EventListener
     public void onDocumentGenerated(DocumentGeneratedEvent event) {
         BidRequest br = bidRequestRepository.findByIdWithDetails(event.getBidRequestId()).orElse(null);
+        if (onTestNotice(br, "DocumentGenerated", event.getBidRequestId())) {
+            return;
+        }
         String customerName = br != null ? displayName(br.getMember()) : "고객";
         String oppTitle = br != null ? br.getOpportunity().getTitle() : "(공고)";
 
@@ -258,6 +278,10 @@ public class NotificationEventListener {
     @EventListener
     public void onOpportunityAnalysisCompleted(OpportunityAnalysisCompletedEvent event) {
         Opportunity opp = opportunityRepository.findById(event.getOpportunityId()).orElse(null);
+        if (opp != null && opp.isTestNotice()) {
+            log.info("OpportunityAnalysisCompleted: 테스트 공고라 알림을 보내지 않음, opp={}", opp.getId());
+            return;
+        }
         String oppTitle = opp != null ? opp.getTitle() : "(공고)";
 
         Map<String, Object> vars = Map.of("opportunityTitle", oppTitle);
@@ -284,6 +308,9 @@ public class NotificationEventListener {
         BidRequest br = bidRequestRepository.findByIdWithDetails(event.getEntityId()).orElse(null);
         if (br == null) {
             log.warn("마감 알림 받을 입찰 요청이 없습니다: bidRequest={}", event.getEntityId());
+            return;
+        }
+        if (onTestNotice(br, "DeadlineApproaching", event.getEntityId())) {
             return;
         }
         Map<String, Object> vars = Map.of(
