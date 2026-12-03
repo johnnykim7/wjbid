@@ -842,7 +842,8 @@ public class ProposalMcpTool {
         }
         ProposalChapter chapter = proposalService.getChapter(section.getChapterId());
         BidDocument doc = bidDocumentService.findById(chapter.getDocumentId());
-        Notice notice = documentCompositionService.designNotice(doc.getBidRequest().getOpportunity().getId()).orElse(null);
+        UUID opportunityId = bidRequestService.findByIdWithDetails(doc.getBidRequest().getId()).getOpportunity().getId();
+        Notice notice = documentCompositionService.designNotice(opportunityId).orElse(null);
         if (notice == null) {
             return List.of();
         }

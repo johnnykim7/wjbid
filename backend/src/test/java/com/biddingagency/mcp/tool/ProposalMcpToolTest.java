@@ -122,6 +122,7 @@ class ProposalMcpToolTest {
         req2 = f.shallPlatform("REQ-002", ComplianceFixture.PP);
         lenient().when(documentRepository.findById(f.document.getId())).thenReturn(Optional.of(f.document));
         lenient().when(bidDocumentService.findById(f.document.getId())).thenReturn(f.document);
+        lenient().when(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).thenReturn(f.bidRequest);
     }
 
     private void givenMatrix(OpportunityRequirementItem... lines) {
