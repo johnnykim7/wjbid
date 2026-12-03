@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.68 | 최종 수정: 2026-12-01 | 관련 CR: CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.69 | 최종 수정: 2026-12-04 | 관련 CR: CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1432,3 +1432,25 @@ app.aimbase:
 
 - 설정 키는 `app.aimbase.workflows.<키>` 다(지금 proposal-review 와 같은 방식)
 - BE 배포 뒤 Aimbase 연결을 다시 맺는다. 워크플로우 넷은 Aimbase 에 등록하고 proposal-review 는 고친다. GPT 쪽 둘은 Aimbase CR-210 이 끝나야 등록한다
+
+## CR-213: 가격 표 수정공고와 CLIN 번호 대조
+
+### MCP 도구 변경
+
+- `save_opportunity_analysis` 의 priceItems 꼴이 `{items:[{clin, description, quantity, unit, period, sourceRef}], periods:[{period, start, end, sourceRef}]}` 가 된다. period 는 items 의 period 와 같은 글자, start 와 end 는 YYYY-MM-DD 이고 원문에 날짜가 없으면 비운다. 설명에 "수정 공고가 바꾼 줄, 수량, 단위, 기간, 날짜는 수정 공고 값이고 나중 수정 공고가 이긴다" 를 적는다. 서버는 받은 가격 항목 덩어리를 그대로 담고 periods 가 없어도 받는다. priceItems 를 보내지 않으면 앞 값을 둔다(BIZ-100)
+- `save_verification_result`: targetType PROPOSAL_SECTION 이고 양식 원문이 없는 절이며 공고 가격 항목이 1줄 이상이면, 저장 전에 서버가 그 절 본문(블록 글 평탄화)의 CLIN 꼴 글자를 공고 가격 항목과 맞춘다(BIZ-167). 안 맞는 번호마다 hallucinations 에 `{sentence, reason}` 한 줄을 더하고 verdict 를 FAIL 로 저장한다. 같은 번호는 한 줄이다. sentence 는 그 번호가 든 문장이고, reason 은 "가격 표에 없는 CLIN 번호 <번호> 입니다. 가격 표의 번호만 쓰고, 가격 표를 받지 않는 절은 CLIN 번호를 쓰지 않습니다" 다. 응답의 verdict, hallucinationCount 는 더한 뒤 값이다. 도구 입력은 그대로다
+- `get_section_context`, `get_section_verify_input` 의 priceItems 는 공고문 가격 항목 덩어리라 periods 가 같이 간다. 꼴은 그대로다
+
+### 제출 검사 응답 변경
+
+- `GET /admin/bid-requests/{id}/submission-check` 의 `price` 에 `periodMismatches[]`(clin, period, quantity, unit, periodStart, periodEnd, months)를 더한다. 불일치 줄이 없으면 빈 배열이다. `blockers[]` 에 `PRICE_PERIOD_MISMATCH`(건수는 불일치 줄 수)를 더한다(BIZ-168). 다른 칸은 그대로다
+
+### 워크플로우
+
+| 워크플로우 | 바뀌는 것 |
+|-----------|----------|
+| opportunity-analysis (v3) | build_compliance_matrix 지시 4-2 에 수정 공고와 periods, response_schema 의 priceItems 에 periods. 저장 단계는 priceItems 를 그대로 넘겨 그대로다 |
+| proposal-write-section | 공고 사실 규칙에 CLIN 번호 줄(가격 항목의 clin 만, 가격 항목이 없는 절은 쓰지 않음) |
+| proposal-verify-fidelity | 공고 문장 대조에 CLIN 번호 줄(가격 항목에 없으면 requirements 에 있어도 환각) |
+
+- 연결(connection_id)과 단계 구성은 바뀌지 않는다. setup-aimbase 로 올리기 전에 상용 현행 정의와 연결 등 핵심 칸을 대조한다

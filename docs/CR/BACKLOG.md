@@ -297,7 +297,7 @@ SF30 절의 양식 원문(form_source_json)이 공고 첨부 Solicitation_Amendm
 | 등록일 | 2026-12-04 |
 | 출처 | 풀셋트 RA020 시험. 리뷰 23a61df7 의 치명 지적(가격 CLIN 범위 불일치)을 반영한 뒤에도 남음 |
 | 담당(예정) | bidding-agency-platform |
-| 상태 | 대기 |
+| 상태 | 착수(CR-213) |
 
 **무엇**
 
@@ -314,7 +314,7 @@ SF30 절의 양식 원문(form_source_json)이 공고 첨부 Solicitation_Amendm
 | 등록일 | 2026-12-04 |
 | 출처 | 풀셋트 RA020 시험 뒤 실제 제출본 가격표와 맞대다 발견. 상용 입찰 건 aa35979b 의 관리자 가격표 |
 | 담당(예정) | bidding-agency-platform |
-| 상태 | 대기 |
+| 상태 | 착수(CR-213) |
 
 **무엇**
 
