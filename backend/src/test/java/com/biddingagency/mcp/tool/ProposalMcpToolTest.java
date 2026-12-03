@@ -1296,4 +1296,108 @@ class ProposalMcpToolTest {
 
         assertThat(input.get("noticeFacts").toString()).isEqualTo(objectMapper.readTree(FACTS).toString());
     }
+
+    // ── CR-213 본문 CLIN 번호 대조 (BIZ-167) ──
+
+    private static final String RESTORATION_PRICE = "{\"items\":[{\"clin\":\"0005AF\"},{\"clin\":\"0005AG\"},{\"clin\":\"0005AH\"}]}";
+
+    private ProposalSection clinSection(String priceItemsRaw, String bodyText, Map<String, Object> formSource) {
+        ProposalSection section = TestHelper.withId(ProposalSection.builder().chapterId(f.chapter.getId())
+                .title("Price").requirementRefs(List.of()).formSourceJson(formSource).build());
+        given(proposalService.getSection(section.getId())).willReturn(section);
+        lenient().when(proposalService.getChapter(f.chapter.getId())).thenReturn(f.chapter);
+        Notice notice = Notice.builder().opportunity(f.opportunity).generationStatus(NoticeGenerationStatus.COMPLETED)
+                .priceItemsJsonRaw(priceItemsRaw).build();
+        lenient().when(noticeRepository.findBidNotice(f.opportunityId())).thenReturn(Optional.of(notice));
+        lenient().when(proposalService.getBlocks(section.getId())).thenReturn(List.of(ProposalBlock.builder()
+                .blockType(com.biddingagency.domain.proposal.entity.BlockType.PARAGRAPH)
+                .contentJson(Map.of("type", "paragraph", "content", List.of(Map.of("type", "text", "text", bodyText))))
+                .build()));
+        return section;
+    }
+
+    private Map<String, Object> clinVerifyArgs(String targetType, UUID targetId, String verdict, List<Map<String, Object>> hallucinations) {
+        return Map.of("targetType", targetType, "targetId", targetId.toString(), "verdict", verdict, "attempt", 1,
+                "hallucinations", hallucinations);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> savedHallucinations(com.biddingagency.domain.proposal.entity.Verdict verdict) {
+        ArgumentCaptor<List<Map<String, Object>>> captor = ArgumentCaptor.forClass(List.class);
+        then(verificationLogService).should().recordLlm(any(), any(), any(), eq(verdict), captor.capture(), any(), any(),
+                eq(1), any());
+        return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("TC-DOC-693 절검증저장_가격표에없는CLIN_실패")
+    void 절검증저장_가격표에없는CLIN_실패() throws Exception {
+        ProposalSection section = clinSection(RESTORATION_PRICE, "Restoration CLIN X006AF covers grass repair.", null);
+
+        JsonNode result = objectMapper.readTree(tool.saveVerificationResult(
+                clinVerifyArgs("PROPOSAL_SECTION", section.getId(), "PASS", List.of())));
+
+        assertThat(savedHallucinations(com.biddingagency.domain.proposal.entity.Verdict.FAIL))
+                .extracting(h -> h.get("sentence"), h -> String.valueOf(h.get("reason")).contains("X006AF"))
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Restoration CLIN X006AF covers grass repair.", true));
+        assertThat(List.of(result.get("verdict").asText(), result.get("hallucinationCount").asInt()))
+                .containsExactly("FAIL", 1);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-697 절검증저장_공고가격항목없음_대조안함")
+    void 절검증저장_공고가격항목없음_대조안함() {
+        ProposalSection section = clinSection("{\"items\":[]}", "Restoration CLIN X006AF covers grass repair.", null);
+
+        tool.saveVerificationResult(clinVerifyArgs("PROPOSAL_SECTION", section.getId(), "PASS", List.of()));
+
+        assertThat(savedHallucinations(com.biddingagency.domain.proposal.entity.Verdict.PASS)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("TC-DOC-698 절검증저장_양식원문절_대조안함")
+    void 절검증저장_양식원문절_대조안함() {
+        ProposalSection section = clinSection(RESTORATION_PRICE, "Item X006AF",
+                new HashMap<>(Map.of("sourceFile", "Attachment_1.pdf", "pageFrom", 1, "pageTo", 1, "text", "SF 1449 block 20")));
+
+        tool.saveVerificationResult(clinVerifyArgs("PROPOSAL_SECTION", section.getId(), "PASS", List.of()));
+
+        assertThat(savedHallucinations(com.biddingagency.domain.proposal.entity.Verdict.PASS)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("TC-DOC-700 절검증저장_워크플로우환각에더함")
+    void 절검증저장_워크플로우환각에더함() {
+        ProposalSection section = clinSection(RESTORATION_PRICE, "Restoration CLIN X006AF covers grass repair.", null);
+        Map<String, Object> fromWorkflow = Map.of("sentence", "The crew has 12 trucks.", "reason", "회사 사실에 없음");
+
+        tool.saveVerificationResult(clinVerifyArgs("PROPOSAL_SECTION", section.getId(), "FAIL", List.of(fromWorkflow)));
+
+        assertThat(savedHallucinations(com.biddingagency.domain.proposal.entity.Verdict.FAIL)).hasSize(2)
+                .first().isEqualTo(fromWorkflow);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-701 절검증저장_공고문검증_대조안함")
+    void 절검증저장_공고문검증_대조안함() {
+        UUID noticeId = UUID.randomUUID();
+
+        tool.saveVerificationResult(clinVerifyArgs("NOTICE", noticeId, "PASS", List.of()));
+
+        assertThat(savedHallucinations(com.biddingagency.domain.proposal.entity.Verdict.PASS)).isEmpty();
+        then(proposalService).should(never()).getSection(any());
+    }
+
+    @Test
+    @DisplayName("IT-10-184 절검증저장_같은회차두번_대조결과같음")
+    void 절검증저장_같은회차두번_대조결과같음() {
+        ProposalSection section = clinSection(RESTORATION_PRICE, "Restoration CLIN X006AF covers grass repair.", null);
+
+        tool.saveVerificationResult(clinVerifyArgs("PROPOSAL_SECTION", section.getId(), "PASS", List.of()));
+        tool.saveVerificationResult(clinVerifyArgs("PROPOSAL_SECTION", section.getId(), "PASS", List.of()));
+
+        then(verificationLogService).should(org.mockito.Mockito.times(2)).recordLlm(any(), any(), any(),
+                eq(com.biddingagency.domain.proposal.entity.Verdict.FAIL),
+                org.mockito.ArgumentMatchers.argThat(list -> list.size() == 1), any(), any(), eq(1), any());
+    }
 }

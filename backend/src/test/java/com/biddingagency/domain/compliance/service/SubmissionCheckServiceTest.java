@@ -444,6 +444,36 @@ class SubmissionCheckServiceTest {
     }
 
     @Test
+    @DisplayName("TC-COMP-091 제출검사_11개월과6개월기간_불일치17")
+    void 제출검사_11개월과6개월기간_불일치17() {
+        givenAllClear();
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (int i = 1; i <= 17; i++) {
+            items.add(Map.of("clin", String.format("0001%s", (char) ('A' + i - 1)) + "A", "quantity", 11,
+                    "unit", "Months", "period", "Base Period"));
+        }
+        given(notice.getPriceItemsJson()).willReturn(Map.of("items", items, "periods",
+                List.of(Map.of("period", "Base Period", "start", "2025-06-15", "end", "2025-12-14"))));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(check.blockers()).contains(new SubmissionCheckService.Blocker("PRICE_PERIOD_MISMATCH", 17));
+        assertThat(check.price().periodMismatches()).hasSize(17).allMatch(m -> m.months() == 6);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-097 제출검사_periods없는공고_막는이유없음")
+    void 제출검사_periods없는공고_막는이유없음() {
+        givenAllClear();
+        given(notice.getPriceItemsJson()).willReturn(Map.of("items",
+                List.of(Map.of("clin", "0001AA", "quantity", 11, "unit", "Months", "period", "Base Period"))));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(check.blockers()).noneMatch(b -> b.code().equals("PRICE_PERIOD_MISMATCH"));
+    }
+
+    @Test
     @DisplayName("TC-COMP-059 제출검사_검사한적없음_STALE")
     void 제출검사_검사한적없음_STALE() {
         givenAllClear();

@@ -59,11 +59,23 @@ export interface ConfirmationView {
 
 export type PriceStatus = 'NOT_READY' | 'NOT_APPLICABLE' | 'INCOMPLETE' | 'COMPLETE'
 
+/** 수량 단위가 달인 가격 표 줄과 공고 계약 기간의 개월 수가 다른 줄 (CR-213, BIZ-168) */
+export interface PeriodMismatch {
+  clin: string
+  period: string
+  quantity: number
+  unit: string
+  periodStart: string
+  periodEnd: string
+  months: number
+}
+
 export interface PriceSummary {
   status: PriceStatus
   lineCount: number
   filledCount: number
   total: number | null
+  periodMismatches: PeriodMismatch[]
 }
 
 export interface FinalCheckHit {
@@ -170,6 +182,7 @@ const BLOCKER_LABEL: Record<string, string> = {
   INPUT_CHANGED: '검증 뒤 입력이 바뀐 절',
   CONDITION_UNRESOLVED: '해소하지 않은 결정 조건',
   PRICE_INCOMPLETE: '단가가 없는 가격 표 줄',
+  PRICE_PERIOD_MISMATCH: '계약 기간과 수량이 다른 가격 표 줄',
   FINAL_PLACEHOLDER: '파일에 남은 자리표시',
   FINAL_MARKER: '파일에 남은 내부 표기',
   FINAL_EMPTY: '글이 없는 절이나 문서',
@@ -191,6 +204,10 @@ export function finalHitPlace(hit: FinalCheckHit): string {
   if (hit.pageCount != null && hit.pageLimit != null) return `${hit.pageCount}쪽 / 제한 ${hit.pageLimit}쪽`
   if (hit.cell) return `${hit.cell} 칸`
   return hit.sectionTitle ?? ''
+}
+
+export function periodMismatchText(m: PeriodMismatch): string {
+  return `${m.clin} (${m.period}): 수량 ${formatNumber(m.quantity)} ${m.unit}, 계약 기간 ${m.periodStart} ~ ${m.periodEnd} (${m.months}개월)`
 }
 
 const LINE_BLOCKER_PREFIX = 'LINE_'

@@ -246,7 +246,7 @@ public class BidPriceService {
         return value == null ? null : value.toString();
     }
 
-    private static BigDecimal decimal(Object value) {
+    static BigDecimal decimal(Object value) {
         if (value == null) {
             return null;
         }

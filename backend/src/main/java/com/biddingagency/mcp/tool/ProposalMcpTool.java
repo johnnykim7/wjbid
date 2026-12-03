@@ -26,6 +26,7 @@ import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.ProposalService.BlockInput;
 import com.biddingagency.domain.proposal.service.ProposalService.ChapterInput;
 import com.biddingagency.domain.proposal.service.ProposalService.SectionInput;
+import com.biddingagency.domain.proposal.service.ClinNumberCheck;
 import com.biddingagency.domain.proposal.service.SectionBodyCheck;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.proposal.entity.BlockType;
@@ -175,6 +176,7 @@ public class ProposalMcpTool {
                     "CR-189: documentType, noticeFacts(공고 분석 사실 [{key, value, sourceFile, anchor, page, confidence}]), " +
                     "priceItems(이 문서가 가격 항목을 받는 문서일 때만, 아니면 null), company(회원 회사 칸)를 줍니다. " +
                     "공고에 관한 수치, 장소, 기간, 가격 줄은 noticeFacts 와 priceItems 에서만 쓰고, 회사 칸은 company 와 sourceDocuments 에서만 쓰세요. " +
+                    "CR-213: CLIN 번호는 priceItems.items 의 clin 만 쓰고, requirements 에 다른 번호가 있어도 쓰지 마세요. priceItems 가 null 이면 CLIN 번호를 쓰지 않고 과업 이름으로 씁니다. " +
                     "CR-210 4차: clientDocuments(이 입찰의 다른 읽은 고객 서류 [{readingId, fileName, category, facts[{category, key, value, page}]}], 근거 서류는 빠짐)를 줍니다. " +
                     "섹션 기획이나 수주 전략이 고객 회사의 자원, 수치, 인력을 재료로 들었는데 sourceDocuments 에 없으면 clientDocuments 의 facts 에서 그 값을 그대로 씁니다. " +
                     "어디에도 없는 회사 사실은 쓰지 마세요. 증빙으로 붙이는 서류는 그대로 sourceDocuments 입니다. " +
@@ -291,6 +293,7 @@ public class ProposalMcpTool {
                     "CR-210 4차: clientDocuments(get_section_context 와 같은 꼴, 이 입찰의 다른 읽은 고객 서류)도 회사 사실의 근거입니다. " +
                     "고객 회사에 관한 사실은 company, sourceDocuments, clientDocuments 모두에 없을 때만 환각입니다. " +
                     "CR-189: noticeFacts, priceItems, company(get_section_context 와 같은 꼴)도 근거입니다. 공고에 관한 문장이 noticeFacts 나 priceItems 에 있으면 환각이 아닙니다. " +
+                    "CR-213: CLIN 번호의 근거는 priceItems.items 의 clin 뿐입니다. 거기에 없는 번호는 requirements 에 있어도 환각입니다. " +
                     "CR-172: requirements 줄마다 answerForm 을 붙입니다. NOT_ANSWERED 인 줄은 판정하지 말고, EVIDENCE, FORM, PRICE 인 줄은 가리키는 문장이 있으면 답함으로 판정하세요. " +
                     "CR-173 2회차: attachments([{reqId, fileName, pageFrom, pageTo, equivalenceReason, facts}])는 증빙 블록 뒤에 원본 그대로 붙는 고객 서류의 쪽과 그 쪽의 사실입니다. " +
                     "증빙 블록 글이 그 사실과 맞는지 보세요. equivalenceReason 이 있는 줄에서 원문이 요구한 서류를 갖췄다고 쓰면 환각입니다.",
@@ -320,7 +323,8 @@ public class ProposalMcpTool {
             "name", "save_verification_result",
             "description", "충실성 검증 결과를 verification_log 에 저장합니다 (CR-031). " +
                     "환각(근거 없는 문장)이 1건 이상이면 verdict=FAIL, 없으면 PASS. " +
-                    "targetType 은 NOTICE(공고문) 또는 PROPOSAL_SECTION(제안서 section).",
+                    "targetType 은 NOTICE(공고문) 또는 PROPOSAL_SECTION(제안서 section). " +
+                    "CR-213: PROPOSAL_SECTION 이면 서버가 본문의 CLIN 번호를 공고 가격 항목과 맞춰, 가격 표에 없는 번호를 환각으로 더하고 FAIL 로 저장합니다.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.ofEntries(
@@ -799,6 +803,18 @@ public class ProposalMcpTool {
         List<Map<String, Object>> missing = castList(args.get("missingFromSource"));
         Integer wordCount = intOrNull(args.get("wordCount"));
 
+        // BIZ-167: 지시문만으로는 요구 문장의 CLIN 번호가 통과했다. 워크플로우가 PASS 를 보냈어도 서버가 맞춰 환각으로 더한다
+        if (targetType == VerificationTargetType.PROPOSAL_SECTION) {
+            List<ClinNumberCheck.Mismatch> clinMismatches = clinMismatches(targetId);
+            if (!clinMismatches.isEmpty()) {
+                hallucinations = new ArrayList<>(hallucinations);
+                for (ClinNumberCheck.Mismatch mismatch : clinMismatches) {
+                    hallucinations.add(ClinNumberCheck.hallucination(mismatch));
+                }
+                verdict = Verdict.FAIL;
+            }
+        }
+
         String inputBundle = targetType == VerificationTargetType.PROPOSAL_SECTION
                 ? submissionCheckService.currentBundle(targetId) : null;
         verificationLogService.recordLlm(targetType, targetId, null, verdict,
@@ -816,6 +832,29 @@ public class ProposalMcpTool {
                 "requirementsRecorded", requirementsRecorded,
                 "status", "SAVED"
         ));
+    }
+
+    /** 양식 원문이 있는 절은 채움 검사가 검증이라 보지 않는다(BIZ-132). 공고 가격 항목이 없으면 빈 목록 */
+    private List<ClinNumberCheck.Mismatch> clinMismatches(UUID sectionId) {
+        ProposalSection section = proposalService.getSection(sectionId);
+        if (section.hasFormSource()) {
+            return List.of();
+        }
+        ProposalChapter chapter = proposalService.getChapter(section.getChapterId());
+        BidDocument doc = bidDocumentService.findById(chapter.getDocumentId());
+        Notice notice = documentCompositionService.designNotice(doc.getBidRequest().getOpportunity().getId()).orElse(null);
+        if (notice == null) {
+            return List.of();
+        }
+        List<String> texts = new ArrayList<>();
+        for (ProposalBlock block : proposalService.getBlocks(sectionId)) {
+            if (block.getContentJson() != null) {
+                StringBuilder text = new StringBuilder();
+                collectText(block.getContentJson(), text);
+                texts.add(text.toString());
+            }
+        }
+        return ClinNumberCheck.mismatches(texts, notice.getPriceItemsJson());
     }
 
     private VerificationTargetType parseTargetType(Object raw) {

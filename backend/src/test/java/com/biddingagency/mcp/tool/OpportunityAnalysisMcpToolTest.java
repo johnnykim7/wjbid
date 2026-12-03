@@ -82,6 +82,41 @@ class OpportunityAnalysisMcpToolTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("TC-OPP-054 공고분석저장_가격항목기간_그대로담음")
+    void 공고분석저장_가격항목기간_그대로담음() {
+        OpportunityAnalysisMcpTool tool = new OpportunityAnalysisMcpTool(noticeService, bidRequestRepository,
+                bidDocumentRepository, new ObjectMapper());
+        UUID noticeId = UUID.randomUUID();
+        String priceItems = "{\"items\":[{\"clin\":\"0001AA\",\"quantity\":6,\"unit\":\"Months\",\"period\":\"Base Period\","
+                + "\"sourceRef\":\"Amendment 0002 p.1\"}],"
+                + "\"periods\":[{\"period\":\"Base Period\",\"start\":\"2025-06-15\",\"end\":\"2025-12-14\",\"sourceRef\":\"Amendment 0002 p.1\"}]}";
+        given(noticeService.saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .willReturn(TestHelper.withId(Notice.builder().generationStatus(NoticeGenerationStatus.COMPLETED).build()));
+
+        tool.saveOpportunityAnalysis(Map.of("noticeId", noticeId.toString(), "koreanTitle", "제목", "priceItems", priceItems));
+
+        ArgumentCaptor<Map<String, Object>> saved = ArgumentCaptor.forClass(Map.class);
+        then(noticeService).should().saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), saved.capture());
+        assertThat((List<Map<String, Object>>) saved.getValue().get("periods")).containsExactly(Map.of(
+                "period", "Base Period", "start", "2025-06-15", "end", "2025-12-14", "sourceRef", "Amendment 0002 p.1"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("TC-OPP-056 공고분석도구설명_수정공고와기간")
+    void 공고분석도구설명_수정공고와기간() {
+        Map<String, Object> save = OpportunityAnalysisMcpTool.TOOL_DEFINITIONS.stream()
+                .filter(tool -> "save_opportunity_analysis".equals(tool.get("name")))
+                .findFirst().orElseThrow();
+        Map<String, Object> properties = (Map<String, Object>) ((Map<String, Object>) save.get("inputSchema")).get("properties");
+        String description = (String) ((Map<String, Object>) properties.get("priceItems")).get("description");
+
+        assertThat(description).contains("periods").contains("수정 공고");
+    }
+
+    @Test
     @DisplayName("TC-OPP-053 공고분석조회_없는공고문_NOT_FOUND응답")
     void 공고분석조회_없는공고문_NOT_FOUND응답() throws Exception {
         OpportunityAnalysisMcpTool tool = new OpportunityAnalysisMcpTool(noticeService, bidRequestRepository,

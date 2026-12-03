@@ -6,6 +6,7 @@ import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.ClientDocument;
 import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
 import com.biddingagency.domain.bid.service.BidPriceService;
+import com.biddingagency.domain.bid.service.PricePeriodCheck;
 import com.biddingagency.domain.bid.service.BidRequestService;
 import com.biddingagency.domain.compliance.entity.FulfillmentStatus;
 import com.biddingagency.domain.compliance.entity.FulfillmentType;
@@ -86,6 +87,7 @@ public class SubmissionCheckService {
     private static final String BLOCKER_INPUT_CHANGED = "INPUT_CHANGED";
     private static final String BLOCKER_CONDITION_UNRESOLVED = "CONDITION_UNRESOLVED";
     private static final String BLOCKER_PRICE_INCOMPLETE = "PRICE_INCOMPLETE";
+    private static final String BLOCKER_PRICE_PERIOD_MISMATCH = "PRICE_PERIOD_MISMATCH";
     private static final String BLOCKER_LINE_PREFIX = "LINE_";
 
     private final BidRequestService bidRequestService;
@@ -124,7 +126,11 @@ public class SubmissionCheckService {
         List<LineRow> lines = lines(bidRequest, notes, sectionsByRef, sectionsById, evidenceByRef, formClientFields);
         List<ConditionRow> conditions = conditions(bidRequestId, notes);
         BidPriceService.PriceTable table = bidPriceService.adminTable(bidRequestId);
-        PriceSummary price = new PriceSummary(table.status(), table.lineCount(), table.filledCount(), table.total());
+        // BIZ-168: 저장하지 않고 열 때마다 지금 가격 항목으로 센다
+        List<PricePeriodCheck.Mismatch> periodMismatches = notice == null ? List.of()
+                : PricePeriodCheck.mismatches(notice.getPriceItemsJson());
+        PriceSummary price = new PriceSummary(table.status(), table.lineCount(), table.filledCount(), table.total(),
+                periodMismatches);
 
         FinalFileCheckDto.View finalCheck = finalFileCheckService.latest(bidRequestId);
         // BIZ-144: 리뷰는 막는 사유가 아니고 알림 줄로만 보인다
@@ -463,6 +469,7 @@ public class SubmissionCheckService {
         if (BidPriceService.NOT_READY.equals(price.status()) || BidPriceService.INCOMPLETE.equals(price.status())) {
             blockers.add(new Blocker(BLOCKER_PRICE_INCOMPLETE, Math.max(1, price.lineCount() - price.filledCount())));
         }
+        addIfAny(blockers, BLOCKER_PRICE_PERIOD_MISMATCH, price.periodMismatches().size());
         // BIZ-148: 최종 파일 검사가 지났으면 FINAL_STALE 하나만, 아니면 파일에서 센 사유
         FinalFileCheckService.blockers(finalCheck).forEach((code, count) -> blockers.add(new Blocker(code, count)));
         return blockers;
@@ -589,6 +596,7 @@ public class SubmissionCheckService {
     public record NoteView(String disposition, String reason, String sourceRef, String decidedBy, LocalDateTime decidedAt) {
     }
 
-    public record PriceSummary(String status, long lineCount, long filledCount, BigDecimal total) {
+    public record PriceSummary(String status, long lineCount, long filledCount, BigDecimal total,
+                               List<PricePeriodCheck.Mismatch> periodMismatches) {
     }
 }

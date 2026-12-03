@@ -384,6 +384,22 @@ class NoticeServiceTest {
     }
 
     @Test
+    @DisplayName("TC-OPP-055 공고분석저장_가격항목안보냄_기간도앞값")
+    void 공고분석저장_가격항목안보냄_기간도앞값() {
+        UUID noticeId = UUID.randomUUID();
+        Notice notice = newAnalyzingNotice(noticeId);
+        Map<String, Object> priceItems = Map.of(
+                "items", List.of(Map.of("clin", "0001AA", "quantity", 6, "unit", "Months", "period", "Base Period")),
+                "periods", List.of(Map.of("period", "Base Period", "start", "2025-06-15", "end", "2025-12-14")));
+        notice.updateFactorTree(null, priceItems);
+
+        Notice result = noticeService.saveResult(
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null);
+
+        assertThat(result.getPriceItemsJson()).isEqualTo(priceItems);
+    }
+
+    @Test
     @DisplayName("TC-BID-004 공고문조회_없는id_404")
     void 공고문조회_없는id_404() {
         UUID noticeId = UUID.randomUUID();

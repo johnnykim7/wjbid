@@ -116,8 +116,11 @@ public class OpportunityAnalysisMcpTool {
                         "CR-180: documentType 은 Section L 이 그 평가 항목을 담으라고 한 문서(볼륨)이고 볼륨 구분이 없으면 TECHNICAL_PROPOSAL, " +
                         "coverLetterRequired 는 Section L 이 cover letter 나 transmittal letter 를 요구할 때만 true"),
                     "priceItems", Map.of("type", "object", "description",
-                        "가격 항목 (CR-189, BIZ-100). {items:[{clin, description, quantity, unit, period, sourceRef}]}. " +
-                        "공고 가격 표(Schedule, CLIN)를 옵션 연도까지 줄마다 담고 단가와 금액은 담지 않는다. 가격 표가 없으면 빈 배열"),
+                        "가격 항목 (CR-189, BIZ-100). {items:[{clin, description, quantity, unit, period, sourceRef}], " +
+                        "periods:[{period, start, end, sourceRef}]}. " +
+                        "공고 가격 표(Schedule, CLIN)를 옵션 연도까지 줄마다 담고 단가와 금액은 담지 않는다. 가격 표가 없으면 빈 배열. " +
+                        "CR-213: 수정 공고가 바꾼 줄, 수량, 단위, 기간, 날짜는 수정 공고 값이고 sourceRef 는 수정 공고 파일과 쪽, 수정 공고가 여럿이면 나중 것이 이긴다. " +
+                        "periods 는 기간마다 시작일, 종료일(YYYY-MM-DD)과 근거이고 period 는 items 의 period 와 같은 글자, 원문에 날짜가 없으면 start, end 를 비운다"),
                     "llmPromptPreset", Map.of("type", "object", "description", "LLM 프롬프트 프리셋 (내부용)"),
                     "contentJson", Map.of("type", "object", "description", "TipTap JSON 본문 — NOTICE_VIEW 템플릿 골격을 채워서 반환 (PDF 풍부도). 노드 타입: noticeHeader/metaGrid/kvTable/dataTable/groupedList/calloutList 등 커스텀 + heading/paragraph/bulletList 표준")
                 ),
