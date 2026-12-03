@@ -3333,4 +3333,152 @@ dict(id='IT-10-180', flow='전체 리뷰', kind='예외', title='심사 판정�
      pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
      req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', probe=P212['IT-10-180'], src=['CR-212']),
 
+dict(id='IT-10-181', flow='가격 표', kind='정상', title='군산 시험 공고를 다시 분석하면 가격 표가 수정공고 0002 를 따르고 제출 검사가 새 값으로 다시 센다',
+     pre='상용, CR-213 서버와 워크플로우 셋 반영 뒤, 군산 시험 공고(W90VN725RA020-SIM)와 입찰 건 aa35979b(가격 표 기준 기간 17줄이 11 Months 인 상태)',
+     steps='1. 다시 분석 전에 관리자 토큰으로 GET /admin/bid-requests/{id}/submission-check 를 부른다\n'
+           '2. 관리자 공고문 관리에서 그 공고문을 다시 분석하고 끝날 때까지 기다린다\n'
+           '3. 그 공고문의 price_items_json 을 조회한다\n'
+           '4. 제출 검사를 다시 부른다\n'
+           '5. GET /admin/bid-requests/{id}/price-table 을 부른다',
+     expect='1. 1단계 응답의 blockers 에 PRICE_PERIOD_MISMATCH 가 없고 price.periodMismatches 가 빈 배열이다\n'
+            '2. 3단계 Base Period 줄 17개의 quantity 가 모두 6 이다\n'
+            '3. 3단계 Base Period 줄의 sourceRef 가 수정공고 0002 파일이다\n'
+            '4. 3단계 periods 의 Base Period 가 start 2025-06-15, end 2025-12-14 이다\n'
+            '5. 4단계 응답의 price.periodMismatches 가 빈 배열이다\n'
+            '6. 5단계 가격 표 Base Period 줄의 수량이 3단계 값과 같다',
+     judge=['서버', '서버', '서버', '서버', '서버', '서버'],
+     pair={1: [1], 2: [3], 3: [3], 4: [3], 5: [4], 6: [5]},
+     req=['BID-OPP-006'], fc=['BID-OPP-006', 'BID-DOC-008', 'BID-COMP-004'], screen='관리자 /notices/{id}, 관리자 /bid-requests/{id}', pri='High', src=['CR-213']),
+
+dict(id='IT-10-182', flow='가격 표', kind='예외', title='기간 날짜나 가격 항목이 없거나 대조할 수 없는 줄은 기간 불일치와 CLIN 환각을 만들지 않는다',
+     pre='서버 레포 단위시험(PricePeriodCheckTest, ProposalMcpToolTest)',
+     steps='1. periods 칸이 없는 가격 항목으로 기간 수량을 센다\n'
+           '2. start 가 빈 기간의 줄, 수량이 빈 줄, 단위가 EA 인 줄로 센다\n'
+           '3. 2025-06-15 ~ 2025-12-20 기간의 Months 줄로 센다\n'
+           '4. Base Period 가 날짜가 다르게 두 번 있는 periods 로 센다\n'
+           '5. 공고 가격 항목 items 가 빈 배열인 입찰 건의 절에 X006AF 가 든 본문으로 검증 결과 PASS 를 저장한다\n'
+           '6. CLIN 꼴 글자가 없는 본문으로 검증 결과 PASS 를 저장한다',
+     expect='1. 1단계 불일치 줄이 없다\n'
+            '2. 2단계 불일치 줄이 없다\n'
+            '3. 3단계 불일치 줄이 없다\n'
+            '4. 4단계 불일치 줄이 없다\n'
+            '5. 5단계 저장된 판정이 PASS 이고 환각이 0개다\n'
+            '6. 6단계 저장된 판정이 PASS 이고 환각이 0개다',
+     judge=['단위', '단위', '단위', '단위', '단위', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5], 6: [6]},
+     req=['BID-COMP-004'], fc=['BID-COMP-004', 'BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-213']),
+
+dict(id='IT-10-183', flow='제출 검사', kind='예외', title='관리자 둘이 제출 검사를 이어 열어도 같은 결과이고 제출 검사는 아무것도 저장하지 않으며 다시 분석 뒤 앞 검증은 입력 바뀜이다',
+     pre='관리자 계정 둘, 기간 날짜가 있는 공고의 입찰 건(가격 항목 1줄 이상, 절 검증 기록 있음)',
+     steps='1. 관리자 A, B 토큰으로 GET /admin/bid-requests/{id}/submission-check 를 이어 부른다\n'
+           '2. 1단계 전과 뒤의 price_items_json 과 그 건 절의 verification_log 줄 수를 센다\n'
+           '3. 공고문을 다시 분석한 뒤 제출 검사를 부른다',
+     expect='1. 1단계 두 응답의 blockers 와 price.periodMismatches 가 같다\n'
+            '2. 2단계 price_items_json 과 verification_log 줄 수가 바뀌지 않는다\n'
+            '3. 3단계 다시 분석 전에 검증한 절의 inputChanged 가 true 이다',
+     judge=['서버', '서버', '서버'],
+     pair={1: [1], 2: [2], 3: [3]},
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-213']),
+
+dict(id='IT-10-184', flow='절 사실 검증', kind='예외', title='같은 회차 검증 결과가 두 번 와도 CLIN 대조 결과가 같고 검증이 돌지 못하면 대조 없이 검증 못 함이다',
+     pre='서버 레포 단위시험(ProposalMcpToolTest, AIWorkflowServiceTest)',
+     steps='1. 가격 항목 0005AF 인 입찰 건 절에 X006AF 가 든 본문으로 같은 attempt 의 save_verification_result(PASS) 를 두 번 부른다\n'
+           '2. 검증 워크플로우가 실패해 저장이 오지 않은 절의 검증을 돈다',
+     expect='1. 1단계 검증 기록 둘이 모두 FAIL 이고 X006AF 환각 한 줄로 같다\n'
+            '2. 2단계 판정이 UNVERIFIED 이고 CLIN 환각이 더해진 기록이 없다',
+     judge=['단위', '단위'],
+     pair={1: [1], 2: [2]},
+     req=['BID-DOC-001'], fc=['BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-213']),
+
+dict(id='IT-10-185', flow='가격 표', kind='예외', title='기간이 맞지 않아도 가격 표 수량은 그대로 쓰고 양식 원문 절과 공고문 검증은 CLIN 대조를 하지 않으며 리뷰 반영 뒤 검증은 대조를 거친다',
+     pre='서버 레포 단위시험(BidPriceServiceTest, ProposalMcpToolTest)',
+     steps='1. Base Period 11 Months 줄과 6개월 periods 가 있는 가격 항목으로 고객 가격 표를 만든다\n'
+           '2. 같은 가격 항목으로 관리자 가격 표 엑셀을 만든다\n'
+           '3. 양식 원문이 있는 절에 X006AF 가 든 본문으로 검증 결과 PASS 를 저장한다\n'
+           '4. targetType NOTICE 로 X006AF 가 든 검증 결과 PASS 를 저장한다\n'
+           '5. 전체 리뷰 반영으로 다시 쓴 절(고칠 것 source REVIEW)의 본문에 가격 표에 없는 번호가 있는 채 검증 결과 PASS 를 저장한다',
+     expect='1. 1단계 Base Period 줄 수량이 11 이다\n'
+            '2. 2단계 엑셀 Base Period 줄 수량 칸이 11 이다\n'
+            '3. 3단계 저장된 판정이 PASS 이다\n'
+            '4. 4단계 저장된 판정이 PASS 이다\n'
+            '5. 5단계 저장된 판정이 FAIL 이다',
+     judge=['단위', '단위', '단위', '단위', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
+     req=['BID-DOC-008'], fc=['BID-DOC-008', 'BID-DOC-001', 'BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-213']),
+
+dict(id='IT-10-186', flow='제출 검사', kind='정상', title='1440 과 1280 폭에서 막는 이유 글과 불일치 줄 17개가 가격 표 요약 안에 한 줄씩 보인다',
+     pre='관리자 계정, 응답을 가로챈 가상 화면(price.periodMismatches 17줄, blockers 에 PRICE_PERIOD_MISMATCH 17)',
+     steps='1. 1440 폭으로 관리자 입찰 상세의 [6 제출 검사] 탭을 연다\n'
+           '2. 1280 폭으로 줄인다',
+     expect='1. 1단계 판정 머리 막는 이유에 "계약 기간과 수량이 다른 가격 표 줄 17" 이 보인다\n'
+            '2. 1단계 가격 표 요약 아래에 "0001AA (Base Period): 수량 11 Months, 계약 기간 2025-06-15 ~ 2025-12-14 (6개월)" 꼴의 줄이 17개 보인다\n'
+            '3. 1단계 불일치 줄의 오른쪽 끝이 가격 표 요약 칸 안에 있다\n'
+            '4. 2단계 긴 줄은 줄바꿈되고 탭 본문에 가로 스크롤이 생기지 않는다',
+     judge=['가상', '가상', '가상', '가상'],
+     pair={1: [1], 2: [1], 3: [1], 4: [2]},
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-213']),
+
+dict(id='IT-10-187', flow='가격 표', kind='정상', title='Aimbase 워크플로우 셋이 연결을 바꾸지 않고 새 지시문으로 올라가고 옛 꼴의 가격 항목 저장도 받는다',
+     pre='상용 Aimbase, 올리기 전에 받아 둔 상용 현행 정의 셋',
+     steps='1. 올리기 전과 뒤의 opportunity-analysis, proposal-write-section, proposal-verify-fidelity 정의의 connection_id 를 맞댄다\n'
+           '2. 올린 opportunity-analysis 정의의 build_compliance_matrix 지시와 response_schema 를 본다\n'
+           '3. 올린 proposal-write-section, proposal-verify-fidelity 지시를 본다\n'
+           '4. periods 없이 priceItems 를 보낸 save_opportunity_analysis 를 부른다(단위시험)',
+     expect='1. 1단계 세 정의의 connection_id 가 올리기 전과 같다\n'
+            '2. 2단계 가격 항목 지시에 수정 공고 값을 남기라는 문장이 있고 response_schema 의 priceItems 에 periods 가 있다\n'
+            '3. 3단계 두 지시문에 CLIN 번호는 가격 항목의 clin 만 쓴다는 줄이 있다\n'
+            '4. 4단계 저장되고 가격 항목에 items 만 담긴다',
+     judge=['서버', '서버', '서버', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4]},
+     req=['BID-OPP-006'], fc=['BID-OPP-006', 'BID-DOC-001'], screen='Aimbase 워크플로우', pri='High', src=['CR-213']),
+
+dict(id='IT-10-188', flow='가격 표', kind='예외', title='가격 항목을 보내지 않은 저장은 기간 날짜도 앞 값을 두고 가격 표 완료 기준과 다시 쓰기 고칠 것은 그대로다',
+     pre='서버 레포 단위시험(OpportunityAnalysisMcpToolTest, BidPriceServiceTest, AIWorkflowServiceTest)',
+     steps='1. periods 가 있는 공고문에 priceItems 없이 save_opportunity_analysis 를 부른다\n'
+           '2. 기간 수량 불일치 줄이 있고 모든 줄에 단가가 있는 입찰 건의 가격 표를 만든다\n'
+           '3. 서버 CLIN 대조로 FAIL 이 된 절의 1회 다시 쓰기 고칠 것을 만든다',
+     expect='1. 1단계 items 와 periods 가 앞 값 그대로다\n'
+            '2. 2단계 가격 표 status 가 COMPLETE 다\n'
+            '3. 3단계 고칠 것 items 에 X006AF 사유 줄이 있다',
+     judge=['단위', '단위', '단위'],
+     pair={1: [1], 2: [2], 3: [3]},
+     req=['BID-OPP-006'], fc=['BID-OPP-006', 'BID-DOC-008', 'BID-DOC-001'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-213']),
+
+dict(id='IT-10-189', flow='절 사실 검증', kind='예외', title='X 번호는 뒤 다섯 글자로 맞추고 가격 표에 없는 번호와 붙여 쓴 단위는 환각이며 날짜만 바뀐 기간은 불일치로 잡힌다',
+     pre='서버 레포 단위시험(ClinNumberCheckTest, ProposalMcpToolTest, PricePeriodCheckTest)',
+     steps='1. 가격 항목 0005AA, 1005AA 인 입찰 건 절에 X005AA 가 든 본문으로 검증 결과 PASS 를 저장한다\n'
+           '2. 가격 항목 X005AA 인 입찰 건 절에 1005AA 가 든 본문으로 저장한다\n'
+           '3. 가격 항목 0005AF ~ 0005AH 인 입찰 건 절에 X006AF 가 든 본문으로 저장한다\n'
+           '4. 가격 항목 0001AA 인 입찰 건 절에 "1000SF" 가 든 본문으로 저장한다\n'
+           '5. 수량은 11 Months 그대로이고 periods 만 2025-06-15 ~ 2025-12-14 인 가격 항목으로 기간 수량을 센다',
+     expect='1. 1단계 저장된 판정이 PASS 이다\n'
+            '2. 2단계 저장된 판정이 PASS 이다\n'
+            '3. 3단계 저장된 판정이 FAIL 이고 환각 사유에 X006AF 가 있다\n'
+            '4. 4단계 저장된 판정이 FAIL 이고 환각 사유에 1000SF 가 있다\n'
+            '5. 5단계 불일치 줄이 1개이고 months 가 6 이다',
+     judge=['단위', '단위', '단위', '단위', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
+     req=['BID-DOC-001'], fc=['BID-DOC-001', 'BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High', src=['CR-213']),
+
+dict(id='IT-10-190', flow='제출 검사', kind='예외', title='기간의 일부만 쓰는 달 단위 줄은 불일치로 보이고 기간 전체 줄은 불일치가 아니다',
+     pre='서버 레포 단위시험(PricePeriodCheckTest)',
+     steps='1. 2025-01-01 ~ 2025-12-31 기간에 수량 1 MO 인 인수 줄과 수량 12 MO 인 줄로 기간 수량을 센다',
+     expect='1. 1단계 불일치 줄은 1 MO 줄 하나이고 months 가 12 이다\n'
+            '2. 1단계 12 MO 줄은 불일치 줄에 없다',
+     judge=['단위', '단위'],
+     pair={1: [1], 2: [1]},
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Low', src=['CR-213']),
+
+dict(id='IT-10-191', flow='절 사실 검증', kind='정상', title='군산 고정 세트를 다시 돌리면 제안서 본문의 CLIN 번호가 가격 표 번호뿐이다',
+     pre='상용, CR-213 반영과 군산 시험 공고 다시 분석(IT-10-181) 뒤, 군산 고정 세트 회차의 입찰 건',
+     steps='1. 제안서를 다시 작성해 절 검증까지 끝낸다\n'
+           '2. 모든 절 본문의 CLIN 꼴 글자를 뽑아 공고 가격 항목의 clin 과 맞댄다\n'
+           '3. 가격 절 본문을 조회한다',
+     expect='1. 2단계 가격 항목에 없는 번호가 없다\n'
+            '2. 3단계 X006AF, X006AG, X006AH 가 없다\n'
+            '3. 3단계 복구 작업 줄의 번호가 0005AF ~ 0005AH 다',
+     judge=['서버', '서버', '서버'],
+     pair={1: [2], 2: [3], 3: [3]},
+     req=['BID-DOC-001'], fc=['BID-DOC-001', 'BID-DOC-008'], screen='관리자 /bid-requests/{id}', pri='High', src=['CR-213']),
+
 ]
