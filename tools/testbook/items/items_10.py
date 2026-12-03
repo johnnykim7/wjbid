@@ -3341,7 +3341,7 @@ dict(id='IT-10-181', flow='가격 표', kind='정상', title='군산 시험 공�
            '4. 제출 검사를 다시 부른다\n'
            '5. GET /admin/bid-requests/{id}/price-table 을 부른다',
      expect='1. 1단계 응답의 blockers 에 PRICE_PERIOD_MISMATCH 가 없고 price.periodMismatches 가 빈 배열이다\n'
-            '2. 3단계 Base Period 줄 17개의 quantity 가 모두 6 이다\n'
+            '2. 3단계 Base Period 줄 가운데 단위가 달(Months, MO)인 줄의 quantity 가 모두 6 이다. 수정공고 0002 는 기간만 6 Months 로 바꾸고 줄마다 수량을 다시 적지 않았다\n'
             '3. 3단계 Base Period 줄의 sourceRef 가 수정공고 0002 파일이다\n'
             '4. 3단계 periods 의 Base Period 가 start 2025-06-15, end 2025-12-14 이다\n'
             '5. 4단계 응답의 price.periodMismatches 가 빈 배열이다\n'

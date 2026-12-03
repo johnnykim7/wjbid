@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.69 | 최종 수정: 2026-12-04 | 관련 CR: CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.70 | 최종 수정: 2026-12-04 | 관련 CR: CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -741,6 +741,8 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | POST | /bid-documents/{id}/versions | 새 버전 저장 (편집) | 🔒 ADMIN | BID-EDIT-001 |
 | POST | /bid-documents/{id}/lock | 문서 잠금 (DRAFT → LOCKED) | 🔒 ADMIN | BID-EDIT-002 |
 | POST | /bid-documents/{id}/unlock | 잠금 해제 (LOCKED → DRAFT) | 🔒 ADMIN | BID-EDIT-002 |
+| GET | /bid-documents/{id}/translation | 한글 번역 조회 (CR-215). 상세는 CR-215 절 | 🔒 ADMIN | BID-EDIT-004 |
+| POST | /bid-documents/{id}/translation | 한글 번역 시작 (CR-215). 상세는 CR-215 절 | 🔒 ADMIN | BID-EDIT-004 |
 | GET | /bid-documents/{id}/export/pdf | PDF 내보내기. CR-173 2회차: 판 내용의 붙임 노드 자리에서 새 쪽을 열고 고객 서류의 그 쪽을 원본 그대로 잇는다(그림 서류는 한 쪽 PDF 로 감싼다). 붙일 파일이나 쪽을 찾지 못하면 409 와 그 붙임(파일 이름, 쪽)을 준다(BIZ-137). CR-173 4회차: 그 문서의 문서 서식(빈 값은 POL-046 기본값)대로 장 제목, 절 제목, 문단, 목록, 표를 그리고 바닥에 "Page N of M" 을 둔다. 표지 요구가 있으면 첫 쪽이 표지다(BIZ-153). CR-210 7차: 한 PDF 안에서 이미 이은 고객 서류 쪽은 다시 잇지 않고 그 붙임 자리에 앞에 이은 쪽을 가리키는 한 줄을 둔다. 일부만 이미 이었으면 새 쪽만 잇는다(BIZ-137). CR-210 8차: 필수 서류 칸에 매핑된 고객 서류는 처음 붙임 자리에 1쪽부터 끝쪽까지 전체를 잇고, 같은 내용의 다른 올림은 같은 서류로 본다(BIZ-137). CR-210 11차: 평가받는 문서는 표지 요구와 상관없이 첫 쪽이 표지이고, 장 제목이나 절 제목이 있으면 표지 다음이 목차 쪽, 장이 둘 이상이면 장마다 장 앞이 간지다. 쪽수 제한이 있으면 쪽수에서 빼는 것에 적힌 목차 쪽과 간지만 둔다. 쪽 번호는 본문 쪽과 목차 쪽에만 둔다(BIZ-153) | 🔒 ADMIN | BID-EDIT-003 |
 | GET | /bid-documents/{id}/export/docx | Word 파일 다운로드 (CR-173 4회차). PDF 와 같은 버전, 같은 문서 서식, 같은 노드 해석으로 그린다. 붙임 자리에는 파일 이름과 쪽 범위를 한 줄로 적고 원본 쪽은 넣지 않는다. 글꼴은 원래 이름(Times New Roman, Arial, Calibri)을 적는다. 붙일 파일이나 쪽을 찾지 못하면 PDF 와 같은 409 를 준다. 응답 `application/vnd.openxmlformats-officedocument.wordprocessingml.document`, 파일 이름은 PDF 와 같은 꼴에 확장자 docx(BIZ-153). CR-210 11차: PDF 와 같은 표지, 목차, 간지를 둔다. 표지와 간지 쪽 바닥글은 비우고, 목차는 Word 목차 필드로 넣되 필드 안의 줄과 쪽 번호는 PDF 목차 쪽과 같다. 장 제목과 절 제목에 개요 수준 1, 2 를 단다(BIZ-153) | 🔒 ADMIN | BID-EDIT-003 |
 | GET | /admin/proposal-blocks/{blockId}/attachments/{index}/pages | 붙임 쪽 보기 (CR-173 2회차). 증빙 블록의 index 번째 붙임의 쪽만 담은 PDF. 블록이 증빙이 아니거나 index 가 없으면 404, 파일이나 쪽이 없으면 409 | 🔒 ADMIN | BID-DOC-001 |
@@ -1454,3 +1456,53 @@ app.aimbase:
 | proposal-verify-fidelity | 공고 문장 대조에 CLIN 번호 줄(가격 항목에 없으면 requirements 에 있어도 환각) |
 
 - 연결(connection_id)과 단계 구성은 바뀌지 않는다. setup-aimbase 로 올리기 전에 상용 현행 정의와 연결 등 핵심 칸을 대조한다
+
+## CR-215: 제안서 한글 번역 보기
+
+### 한글 번역 조회
+
+`GET /bid-documents/{id}/translation?versionNo={n}`. versionNo 를 주지 않으면 문서의 지금 판이다. 문서가 없으면 404 다.
+
+```json
+{
+  "versionNo": 3,
+  "current": { "versionNo": 3, "status": "RUNNING", "chunkDone": 2, "chunkTotal": 5, "failureReason": null, "contentJson": null, "startedAt": "2026-12-04T09:10:00+09:00", "finishedAt": null },
+  "previous": { "versionNo": 2, "status": "DONE", "chunkDone": 4, "chunkTotal": 4, "failureReason": null, "contentJson": { "type": "doc", "content": [] }, "startedAt": "2026-12-04T08:40:00+09:00", "finishedAt": "2026-12-04T08:46:00+09:00" }
+}
+```
+
+- `current`: 그 판의 번역 줄. 없으면 null 이다. contentJson 은 DONE 일 때만 준다
+- `previous`: current 가 DONE 이 아니면, 그 판보다 앞 판의 번역 가운데 판 번호가 가장 큰 DONE 줄이다. 없거나 current 가 DONE 이면 null 이다. 뒤 판의 번역은 주지 않는다
+- 시각은 Asia/Seoul 오프셋을 붙인다
+
+### 한글 번역 시작
+
+`POST /bid-documents/{id}/translation`, 요청 `{ "versionNo": 3 }`(없으면 지금 판). 응답은 위 current 꼴이다.
+
+| 응답 | 언제 |
+|------|------|
+| 202 | 새로 시작했거나 번역 실패인 판을 다시 시작함(진행 0, 사유 비움). 실행 줄 대기 칸이 가득 차 넣지 못하면 그 줄을 FAILED(사유 "번역 대기가 가득 찼습니다. 잠시 뒤 다시 번역해 주세요.")로 저장해 돌려준다 |
+| 200 | 그 판이 이미 번역 중. 그 줄을 돌려주고 새로 시작하지 않는다. 두 요청이 동시에 줄을 만들려 하면 유니크에 걸린 쪽이 먼저 만든 줄을 받는다 |
+| 404 | 문서나 판이 없음 |
+| 409 `TRANSLATION_ALREADY_DONE` | 그 판은 이미 번역 끝 |
+| 409 `NOTHING_TO_TRANSLATE` | 보낼 글 칸이 없음. 줄을 만들지 않는다 |
+
+### 번역 실행 (서버, BIZ-169)
+
+1. 판 content_json 을 본문 순서대로 훑어 글 칸을 모은다. 글 칸은 heading 과 paragraph(목록 줄, 표 머리와 칸, 인용 안의 문단을 포함)다. 칸의 글은 text 노드 글을 이은 것이고 hardBreak 는 줄바꿈 글자다. 공백만 있는 칸, codeBlock, horizontalRule, evidencePages 는 보내지 않는다. 칸 id 는 본문 순서 번호다
+2. 칸을 본문 순서대로 묶어 조각을 만든다. 조각 글자 수 합이 설정 `app.document-translation.chunk-chars` 를 초과하기 전까지 담고, 한 칸이 그보다 크면 그 칸 혼자 조각이다
+3. 번역 전용 실행 줄(translationExecutor)에 한 번 넣고 그 안에서 조각마다 워크플로우를 하나씩 순서대로 부른다. 조각이 끝날 때마다 chunk_done 을 올린다
+4. 응답 segments 의 id 집합이 보낸 것과 같고 ko 가 모두 비어 있지 않아야 한다. 아니면 FAILED 이고 사유에 맞지 않는 칸 수를 적는다
+5. 모든 조각이 끝나면 판 content_json 을 복사해 글 칸마다 내용을 한글 text 노드 하나로 바꾸고(줄바꿈 글자는 hardBreak 노드) content_json 에 저장한 뒤 DONE
+6. 조각 하나라도 워크플로우 실패나 시한 초과면 FAILED 와 사유이고 다음 조각은 부르지 않는다
+7. 서버가 뜰 때 RUNNING 줄을 모두 FAILED(사유 "서버가 다시 시작되어 번역이 멈췄습니다.")로 바꾼다
+
+### 워크플로우
+
+| 워크플로우 | 서버 설정 키(기본값) | 입력 | 응답 | 연결 |
+|-----------|--------------------|------|------|------|
+| translate-bid-document (신규) | `document-translation`(`translate-bid-document`) | documentType, segments[{id, text}] | structured_data.segments[{id, ko}], response_schema 고정 | cli-runner-bidding-001 |
+
+- 지시: 영문 제안서 글을 한국어 업무 문서체로 옮긴다. 칸마다 따로 옮기고 칸을 합치거나 나누지 않는다. REQ ID, CLIN 번호, FAR, DFARS 조항 번호, 숫자, 금액, 날짜, 회사와 사람 이름, 대괄호 자리표시는 원문 그대로 둔다
+- 설정 키는 `app.aimbase.workflows.document-translation` 이고 조각 글자 수는 `app.document-translation.chunk-chars`(기본 6000)다
+- 정의는 `docs/workflows/translate-bid-document.steps.json` 이다. Aimbase 에 등록하기 전에 상용 현행 번역 워크플로우(translate-opportunity-description)의 연결과 대조한다

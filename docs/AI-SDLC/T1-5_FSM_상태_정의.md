@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform FSM 상태 정의
 
-> 설계 버전: 1.13 | 최종 수정: 2026-11-29 | 관련 CR: CR-212, CR-210, CR-174, CR-172, CR-003, CR-018, CR-132, CR-141, CR-154, CR-162, CR-169, CR-170, CR-171
+> 설계 버전: 1.14 | 최종 수정: 2026-12-04 | 관련 CR: CR-215, CR-212, CR-210, CR-174, CR-172, CR-003, CR-018, CR-132, CR-141, CR-154, CR-162, CR-169, CR-170, CR-171
 
 > 단계: 1. Requirements | 설계
 >
@@ -15,6 +15,7 @@
 | BidRequest (입찰 요청) | CREATED → DOCS_PENDING → DOCS_RECEIVED → ANALYZING → GENERATING → REVIEW → CONFIRMED → SUBMITTED → AWARDED / NOT_AWARDED, (각 단계) → CLOSED (CR-018) |
 | BidDocument (입찰 문서) | DRAFT → LOCKED → ARCHIVED |
 | Inquiry (1:1 문의) | RECEIVED, ANSWERED (CR-132) |
+| BidDocumentTranslation (한글 번역) | RUNNING, DONE, FAILED. 실패한 판을 다시 번역하면 RUNNING (CR-215) |
 
 ---
 
@@ -57,6 +58,34 @@ stateDiagram-v2
 ### ANSWERED | 답변완료
 - **진입**: 답변 메일 발송 성공. 답변 본문, 보낸 시각, 보낸 관리자를 함께 남긴다
 - **금지 전이**: ANSWERED 에서 RECEIVED 로 되돌리기, ANSWERED 에 다시 답변. 요청하면 409
+
+---
+
+## BidDocumentTranslation 한글 번역 상태 (CR-215)
+
+> 문서 판 하나의 한글 번역 한 줄의 상태다. 문서 상태(BidDocument)와 따로 돌고 문서 상태를 바꾸지 않는다(BIZ-169).
+
+```mermaid
+stateDiagram-v2
+    [*] --> RUNNING : 관리자가 한글 번역 만들기
+    RUNNING --> DONE : 모든 조각 번역 끝
+    RUNNING --> FAILED : 조각 실패, 시한 초과, 대기 칸 가득, 서버 재시작
+    FAILED --> RUNNING : 관리자가 다시 번역
+```
+
+### RUNNING | 번역 중
+- **진입**: 그 판의 줄이 없을 때 번역 요청(줄을 만든다), 또는 번역 실패인 판에 다시 번역(진행 0, 사유 비움)
+- **나가는 전이**: DONE(모든 조각을 받아 번역 본문 저장), FAILED(조각 하나라도 실패하거나 시한 초과, 실행 줄 대기 칸 가득, 서버 재시작)
+- **금지 전이**: 번역 중에 같은 판 번역 요청은 새로 시작하지 않고 그 줄을 돌려준다
+
+### DONE | 번역 끝
+- **진입**: 모든 조각의 한글을 받아 원래 짜임대로 다시 지은 번역 본문을 저장
+- **금지 전이**: 같은 판을 다시 번역하기(409). 영문을 고치면 새 판이 생기므로 새 판을 번역한다
+
+### FAILED | 번역 실패
+- **진입**: 위 RUNNING 의 실패 사유. 사유를 남기고 번역 본문은 두지 않는다
+- **나가는 전이**: RUNNING(다시 번역)
+- **금지 전이**: FAILED 에서 DONE 으로 바로 가기
 
 ---
 
