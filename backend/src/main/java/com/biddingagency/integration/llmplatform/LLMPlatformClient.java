@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -101,6 +102,10 @@ public class LLMPlatformClient {
     // CR-022 (재구현): 공고 제목 영→한 번역. 어제부터 Aimbase에 등록되어있던 워크플로우.
     @Value("${app.aimbase.workflows.opportunity-title-translation:translate-opportunity-title}")
     private String opportunityTitleTranslationWorkflowId;
+
+    // CR-215: 문서 판 한글 번역(관리자 검토용). 칸 id 와 영문을 보내고 칸 id 와 한글을 받는다.
+    @Value("${app.aimbase.workflows.document-translation:translate-bid-document}")
+    private String documentTranslationWorkflowId;
 
     @Value("${app.aimbase.polling.interval-ms:3000}")
     private long pollingIntervalMs;
@@ -203,6 +208,49 @@ public class LLMPlatformClient {
             throw new LLMPlatformException("본문 번역 결과가 비어있음: runId=" + response.getId());
         }
         return translated.trim();
+    }
+
+    /**
+     * 문서 판 글 칸 한글 번역 (CR-215, BIZ-169).
+     * 워크플로우 입력: { documentType, segments[{id, text}] }
+     * 워크플로우 출력: stepResults.{step}.structured_data.segments[{id, ko}] (response_schema 고정)
+     */
+    public List<Map<String, Object>> translateDocumentSegments(String documentType, List<Map<String, Object>> segments) {
+        Map<String, Object> input = new HashMap<>();
+        input.put("documentType", documentType);
+        input.put("segments", segments);
+        WorkflowRunResponse response = runWorkflowAndWait(documentTranslationWorkflowId, input);
+        List<Map<String, Object>> translated = extractSegments(response);
+        if (translated == null) {
+            throw new LLMPlatformException("문서 번역 응답에 segments 가 없음: runId=" + response.getId());
+        }
+        return translated;
+    }
+
+    private List<Map<String, Object>> extractSegments(WorkflowRunResponse response) {
+        if (response == null) return null;
+        List<Map<String, Object>> hit = segmentsOf(response.getOutput());
+        if (hit != null) return hit;
+        if (response.getStepResults() != null && !response.getStepResults().isEmpty()) {
+            Object lastValue = null;
+            for (Object v : response.getStepResults().values()) lastValue = v;
+            if (lastValue instanceof Map<?, ?> stepMap) {
+                hit = segmentsOf(stepMap.get("structured_data"));
+                if (hit != null) return hit;
+                return segmentsOf(stepMap);
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> segmentsOf(Object holder) {
+        if (!(holder instanceof Map<?, ?> map) || !(map.get("segments") instanceof List<?> list)) return null;
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> m) out.add((Map<String, Object>) m);
+        }
+        return out;
     }
 
     /**

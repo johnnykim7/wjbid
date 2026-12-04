@@ -1,0 +1,87 @@
+{
+  "_meta": {
+    "wfId": "translate-bid-document",
+    "purpose": "CR-215 BID-EDIT-004 BIZ-169. 관리자 검토용으로 문서 판의 글 칸을 조각 단위로 한글로 번역한다. 서버(DocumentTranslationService)가 조각마다 한 번씩 부르고 응답의 칸 id 와 한글로 판 짜임을 다시 짓는다",
+    "callbackTool": null,
+    "lastUpdatedReason": "2026-12-04 신설. 연결과 응답 꼴은 상용 translate-opportunity-description(LLM_CALL, cli-runner-bidding-001, response_schema)과 같게 맞춤",
+    "putApi": "POST /api/v1/workflows (처음 등록), 고칠 때 PUT /api/v1/workflows/translate-bid-document"
+  },
+  "id": "translate-bid-document",
+  "name": "translate-bid-document",
+  "description": "문서 판 글 칸 한글 번역 (관리자 검토용, CR-215)",
+  "domain": "bidding",
+  "projectId": null,
+  "triggerConfig": {
+    "type": "manual"
+  },
+  "steps": [
+    {
+      "id": "translate",
+      "name": "document-segments-en-to-ko",
+      "type": "LLM_CALL",
+      "config": {
+        "system": "당신은 미국 정부 조달(SAM.gov) 입찰 제안서를 한국 관리자가 검토할 수 있도록 한국어 업무 문서체(합니다체)로 옮기는 번역가입니다. 원칙: (1) 칸마다 따로 옮기고 칸을 합치거나 나누거나 빠뜨리지 않는다. 받은 칸 id 를 그대로 돌려준다 (2) 의미를 바꾸거나 더하거나 줄이지 않는다 (3) REQ ID, CLIN 번호, FAR, DFARS 조항 번호, 숫자, 금액, 날짜, 회사 이름, 사람 이름, 기관 약어(USFK, KAFB, NAICS, RFP, PWS, SOW 등), 대괄호 자리표시([Company Name] 등)는 원문 그대로 둔다 (4) 칸 안의 줄바꿈 글자는 같은 자리에 줄바꿈으로 남긴다 (5) 설명, 따옴표, 접두어 없이 번역만 담는다",
+        "prompt": "문서 종류: {{input.documentType}}\n\n아래 segments 의 칸마다 text 를 한국어로 옮겨 같은 id 와 함께 ko 에 담으세요. 받은 칸 수와 돌려주는 칸 수가 같아야 합니다.\n\nsegments:\n{{input.segments}}",
+        "connection_id": "cli-runner-bidding-001",
+        "response_schema": {
+          "type": "object",
+          "required": ["segments"],
+          "properties": {
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "ko"],
+                "properties": {
+                  "id": { "type": "integer", "description": "받은 칸 id" },
+                  "ko": { "type": "string", "description": "그 칸의 한국어 번역" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "depends_on": []
+    }
+  ],
+  "errorHandling": {
+    "strategy": "stop_on_first",
+    "maxRetries": 1
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": ["segments"],
+    "properties": {
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["id", "ko"],
+          "properties": {
+            "id": { "type": "integer" },
+            "ko": { "type": "string" }
+          }
+        }
+      }
+    }
+  },
+  "inputSchema": {
+    "type": "object",
+    "required": ["segments"],
+    "properties": {
+      "documentType": { "type": "string", "description": "문서 종류(TECHNICAL_PROPOSAL 등, 맥락용)" },
+      "segments": {
+        "type": "array",
+        "description": "본문 순서대로 모은 글 칸. id 는 본문 순서 번호",
+        "items": {
+          "type": "object",
+          "required": ["id", "text"],
+          "properties": {
+            "id": { "type": "integer" },
+            "text": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

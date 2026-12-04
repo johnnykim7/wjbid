@@ -2,11 +2,15 @@ package com.biddingagency.controller;
 
 import com.biddingagency.domain.document.dto.BidDocumentDto;
 import com.biddingagency.domain.document.dto.BidDocumentVersionDto;
+import com.biddingagency.domain.document.dto.DocumentTranslationDto;
+import com.biddingagency.domain.document.dto.DocumentTranslationView;
 import com.biddingagency.domain.document.dto.SaveVersionRequest;
+import com.biddingagency.domain.document.dto.StartTranslationRequest;
 import com.biddingagency.domain.document.entity.BidDocument;
 import com.biddingagency.domain.document.entity.BidDocumentVersion;
 import com.biddingagency.domain.document.service.BidDocumentService;
 import com.biddingagency.domain.document.service.DocumentPdfService;
+import com.biddingagency.domain.document.service.DocumentTranslationService;
 import com.biddingagency.domain.document.service.DocumentVersionService;
 import com.biddingagency.security.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,6 +39,7 @@ public class BidDocumentController {
     private final DocumentVersionService documentVersionService;
     private final DocumentPdfService documentPdfService;
     private final com.biddingagency.domain.document.service.DocumentDocxService documentDocxService;
+    private final DocumentTranslationService documentTranslationService;
 
     @GetMapping
     @Operation(summary = "입찰 요청별 문서 목록")
@@ -128,5 +133,25 @@ public class BidDocumentController {
                         com.biddingagency.domain.document.service.DocumentDocxService.CONTENT_TYPE))
                 .contentLength(docx.content().length)
                 .body(docx.content());
+    }
+
+    @GetMapping("/{id}/translation")
+    @Operation(summary = "한글 번역 조회", description = "그 판의 관리자 검토용 한글 번역과, 번역 끝이 아니면 앞 판의 가장 늦은 번역 끝. versionNo 가 없으면 지금 판 (CR-215)")
+    public ResponseEntity<DocumentTranslationView> getTranslation(
+            @PathVariable UUID id,
+            @RequestParam(required = false) Integer versionNo) {
+        return ResponseEntity.ok(documentTranslationService.view(id, versionNo));
+    }
+
+    @PostMapping("/{id}/translation")
+    @Operation(summary = "한글 번역 시작", description = "202 새로 시작, 200 이미 번역 중, 409 TRANSLATION_ALREADY_DONE, NOTHING_TO_TRANSLATE (CR-215)")
+    public ResponseEntity<DocumentTranslationDto> startTranslation(
+            @PathVariable UUID id,
+            @RequestBody(required = false) StartTranslationRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        DocumentTranslationService.StartResult result = documentTranslationService.start(
+                id, request == null ? null : request.versionNo(), userDetails.getMember().getId());
+        return ResponseEntity.status(result.started() ? HttpStatus.ACCEPTED : HttpStatus.OK)
+                .body(DocumentTranslationDto.from(result.translation()));
     }
 }

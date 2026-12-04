@@ -124,6 +124,9 @@ app:
   async:
     translation:
       queue-capacity: ${TRANSLATION_QUEUE_CAPACITY:1000}
+  # 문서 한글 번역에서 워크플로우 한 번에 보내는 조각의 글자 수 상한 (CR-215, BIZ-169)
+  document-translation:
+    chunk-chars: ${DOCUMENT_TRANSLATION_CHUNK_CHARS:6000}
   # FlowGuard 시나리오 확인용 무인증 조회 통로(/validation). 운영에서는 닫는다 (CR-143)
   validation-api:
     enabled: false
@@ -215,6 +218,8 @@ app:
       opportunity-description-translation: ${AIMBASE_WF_OPP_DESC_TRANSLATION:translate-opportunity-description}
       # CR-022 (재구현): 공고 제목 영→한 번역
       opportunity-title-translation: ${AIMBASE_WF_OPP_TITLE_TRANSLATION:translate-opportunity-title}
+      # CR-215: 문서 판 한글 번역 (관리자 검토용)
+      document-translation: ${AIMBASE_WF_DOCUMENT_TRANSLATION:translate-bid-document}
 
   # AI 설정 (자동화 + Multi-Provider)
   ai:

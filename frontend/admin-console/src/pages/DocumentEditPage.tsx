@@ -2,12 +2,9 @@ import { useState, useEffect, useCallback } from 'react'
 import type { ReactNode } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useEditor, EditorContent } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import Underline from '@tiptap/extension-underline'
-import TextAlign from '@tiptap/extension-text-align'
 import Placeholder from '@tiptap/extension-placeholder'
-import { TableKit } from '@tiptap/extension-table'
-import { EvidencePages } from '../components/evidencePagesNode'
+import { documentContentExtensions } from '../components/documentEditorExtensions'
+import DocumentTranslationPanel from '../components/DocumentTranslationPanel'
 import {
   Bold,
   FileDown,
@@ -40,6 +37,9 @@ import {
   PageHeader,
   Separator,
   Spinner,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   Toggle,
 } from '@therecommerce-develop/ds-ui'
 import {
@@ -59,6 +59,9 @@ import { blobErrorMessage } from '../utils/files'
 import type { StateTone } from '../utils/bidState'
 
 type ExportKind = 'pdf' | 'docx'
+
+// CR-215: 편집기 칸 머리 탭. 고치는 것은 영문이고 한글은 검토용 읽기 화면이다
+type BodyTab = 'en' | 'ko'
 
 // CR-173 4회차: Word 는 PDF 와 같은 버전, 같은 문서 서식으로 그린 고쳐 쓰기용 파일이다
 const EXPORTS: Record<ExportKind, {
@@ -116,16 +119,13 @@ export default function DocumentEditPage() {
   const [changeSummary, setChangeSummary] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [bodyTab, setBodyTab] = useState<BodyTab>('en')
 
   const editor = useEditor({
     extensions: [
-      StarterKit,
-      Underline,
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      Placeholder.configure({ placeholder: 'Start writing...' }),
       // 문서 작성이 만든 판에는 표가 들어 있다. 편집기가 표를 모르면 내용 전체를 오류 없이 빈 문서로 바꾸고 저장 때 빈 판이 생긴다
-      TableKit,
-      EvidencePages,
+      ...documentContentExtensions(),
+      Placeholder.configure({ placeholder: 'Start writing...' }),
     ],
     editorProps: {
       attributes: {
@@ -301,8 +301,15 @@ export default function DocumentEditPage() {
       <div className="flex h-[calc(100vh-9rem)] min-h-[480px] gap-4">
         {/* Main editor area */}
         <Card className="min-w-0 flex-1 overflow-hidden">
+          <Tabs value={bodyTab} onValueChange={(v) => setBodyTab(v as BodyTab)} className="shrink-0 px-4 pt-1">
+            <TabsList variant="line">
+              <TabsTrigger value="en">영문</TabsTrigger>
+              <TabsTrigger value="ko">한글</TabsTrigger>
+            </TabsList>
+          </Tabs>
+
           {/* Toolbar */}
-          {!isLocked && editor && (
+          {bodyTab === 'en' && !isLocked && editor && (
             <CardHeader className="justify-start gap-1 py-1.5">
               <ToolbarButton
                 onClick={() => editor.chain().focus().toggleBold().run()}
@@ -403,13 +410,15 @@ export default function DocumentEditPage() {
             </div>
           )}
 
-          {/* Editor */}
-          <div className="min-h-0 flex-1 overflow-auto">
+          {/* 한글 탭에서도 편집기를 내리지 않아 저장하지 않은 고침이 남는다 */}
+          <div className={bodyTab === 'en' ? 'min-h-0 flex-1 overflow-auto' : 'hidden'}>
             <EditorContent editor={editor} />
           </div>
 
+          {bodyTab === 'ko' && id && <DocumentTranslationPanel documentId={id} versionNo={selectedVersion} />}
+
           {/* Change summary input */}
-          {!isLocked && (
+          {bodyTab === 'en' && !isLocked && (
             <CardFooter className="py-2">
               <Input
                 value={changeSummary}

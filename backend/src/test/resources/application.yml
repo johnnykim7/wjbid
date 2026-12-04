@@ -17,6 +17,8 @@ app:
   async:
     translation:
       queue-capacity: 10
+  document-translation:
+    chunk-chars: 6000
   jwt:
     secret: test-secret-key-for-unit-tests-must-be-at-least-256-bits-long-1234567890
     expiration: 900000

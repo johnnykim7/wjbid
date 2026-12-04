@@ -191,6 +191,13 @@ export const exportDocumentPdf = (id: string) =>
 export const exportDocumentDocx = (id: string) =>
   api.get(`/bid-documents/${id}/export/docx`, { responseType: 'blob' })
 
+// CR-215: 판마다 관리자 검토용 한글 번역
+export const getDocumentTranslation = (id: string, versionNo: number) =>
+  api.get(`/bid-documents/${id}/translation`, { params: { versionNo } })
+
+export const startDocumentTranslation = (id: string, versionNo: number) =>
+  api.post(`/bid-documents/${id}/translation`, { versionNo })
+
 // CR-173 2회차: 증빙 블록의 붙임 쪽만 담은 PDF
 export const getEvidencePages = (blockId: string, index: number) =>
   api.get<Blob>(`/admin/proposal-blocks/${blockId}/attachments/${index}/pages`, { responseType: 'blob' })
