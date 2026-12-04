@@ -38,3 +38,26 @@ python3 tools/simulation/render_docs.py facility   # 한 회사만
 | 10 | 보험 증명 | OTHER |
 
 맥의 Google Chrome 과 Pretendard 글꼴, python3 의 jinja2, PyYAML 이 필요합니다.
+
+## 매일 돌리기
+
+```
+python3 tools/simulation/run_daily.py --list                   # 돌릴 공고만 보기
+python3 tools/simulation/run_daily.py                          # 새 공고 모두
+python3 tools/simulation/run_daily.py --sol W90VN727RA003      # 한 공고만(멈춘 건 다시 이어 하기)
+```
+
+- 상용에 수집된 공고 가운데 마감이 3일 넘게 남고 첨부가 있는 것을 고르고, 장부(state/ledger.json)에 없는 것만 돌립니다
+- 진행 기록은 state/ledger.json, 로그는 state/logs/<날짜>.log 에 남습니다(커밋하지 않음)
+- 가상 고객의 확인 메모는 맥의 claude -p 로 씁니다. 상용 DB 는 tools/testbook/prod_db_cmd.sh 로 읽기만 합니다
+
+맥에서는 launchd 가 매일 01:00 에 돌립니다.
+
+| 순번 | 파일 | 내용 |
+|---|---|---|
+| 1 | ~/Library/LaunchAgents/com.wjbid.sim-daily.plist | 매일 01:00 실행 |
+| 2 | ~/Server/wjbid-sim-daily/run.sh | 답이 되는 Claude 계정을 고른 뒤 run_daily.py 실행 |
+| 3 | ~/Library/Logs/wjbid-sim-daily.log | 실행 로그 |
+
+- 앞 회차가 끝나지 않았으면 launchd 는 다음 회차를 띄우지 않습니다
+- 멈추려면 `launchctl bootout gui/$(id -u)/com.wjbid.sim-daily`, 다시 걸려면 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.wjbid.sim-daily.plist`
