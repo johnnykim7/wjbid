@@ -1,0 +1,36 @@
+{
+ "run": "상용CR215재확인",
+ "results": {
+  "WJBID_10200": {
+   "testId": "WJBID_10200",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "서버 판정 기대결과 3/4개",
+   "date": "2026-12-04",
+   "at": "2026-12-04 22:32:38",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status IN ('DRAFT') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) ORDER BY LENGTH(v.content_json) LIMIT 1\nPOST /api/bid-documents/6a4105be-a221-4ff5-a0ed-4c63b9898657/translation (admin:smoke-admin@example.com) 동시 2회 {}",
+     "r": "1행 [{\"doc\": \"6a4105be-a221-4ff5-a0ed-4c63b9898657\", \"hex\": \"6A4105BEA2214FF5A0ED4C63B9898657\", \"cur\": \"5\", \"dtype\": \"PRICING_SUMMARY\"}]\n상태 [202, 200] [{\"versionNo\": 5, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 2, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T22:32:34.196073875+09:00\", \"finishedAt\": null}, {\"versionNo\": 5, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 2, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T22:32:34+09:00\", \"finishedAt\": null}]\ncheck all(200 <= x['status'] < 300 for x in r[1]) -> True",
+     "at": "2026-12-04 22:32:32"
+    },
+    "1": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status IN ('DRAFT') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) ORDER BY LENGTH(v.content_json) LIMIT 1\nPOST /api/bid-documents/356515e8-0d32-4767-97ff-cf127306108c/translation (admin:smoke-admin@example.com) 동시 2회 {}\nSELECT COUNT(*) AS n FROM bid_document_translations WHERE document_id = UNHEX('356515E80D32476797FFCF127306108C')",
+     "r": "1행 [{\"doc\": \"356515e8-0d32-4767-97ff-cf127306108c\", \"hex\": \"356515E80D32476797FFCF127306108C\", \"cur\": \"2\", \"dtype\": \"GOVERNMENT_FORMS\"}]\n상태 [202, 200] [{\"versionNo\": 2, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 2, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T22:32:35.906890288+09:00\", \"finishedAt\": null}, {\"versionNo\": 2, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 2, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T22:32:35+09:00\", \"finishedAt\": null}]\n1행 [{\"n\": \"1\"}]\ncheck int(r[2][0]['n']) == 1 -> True",
+     "at": "2026-12-04 22:32:32"
+    },
+    "2": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status IN ('DRAFT') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) ORDER BY LENGTH(v.content_json) LIMIT 1\nPOST /api/bid-documents/383e036a-b264-43a2-8793-f1912d45feee/translation (admin:smoke-admin@example.com) {}\nSELECT HEX(id) AS hex, version_no, status FROM bid_document_translations WHERE document_id = UNHEX('383E036AB26443A28793F1912D45FEEE')\nPOST /api/bid-documents/383e036a-b264-43a2-8793-f1912d45feee/translation (admin:smoke-admin@example.com) {}\nSELECT HEX(id) AS hex, version_no, status FROM bid_document_translations WHERE document_id = UNHEX('383E036AB26443A28793F1912D45FEEE')",
+     "r": "1행 [{\"doc\": \"383e036a-b264-43a2-8793-f1912d45feee\", \"hex\": \"383E036AB26443A28793F1912D45FEEE\", \"cur\": \"3\", \"dtype\": \"PRICING_SUMMARY\"}]\n202 {\"versionNo\": 3, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 2, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T22:32:37.666806344+09:00\", \"finishedAt\": null}\n1행 [{\"hex\": \"189A5EE2A9524F6AA6F9D40FFD9C1D7B\", \"version_no\": \"3\", \"status\": \"RUNNING\"}]\n200 {\"versionNo\": 3, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 2, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T22:32:37+09:00\", \"finishedAt\": null}\n1행 [{\"hex\": \"189A5EE2A9524F6AA6F9D40FFD9C1D7B\", \"version_no\": \"3\", \"status\": \"RUNNING\"}]\ncheck r[3]['status'] == 200 and len(r[4]) == 1 and r[4][0]['hex'] == r[2][0]['hex'] -> True",
+     "at": "2026-12-04 22:32:32"
+    }
+   }
+  }
+ }
+}
