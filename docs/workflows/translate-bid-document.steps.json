@@ -3,7 +3,7 @@
     "wfId": "translate-bid-document",
     "purpose": "CR-215 BID-EDIT-004 BIZ-169. 관리자 검토용으로 문서 판의 글 칸을 조각 단위로 한글로 번역한다. 서버(DocumentTranslationService)가 조각마다 한 번씩 부르고 응답의 칸 id 와 한글로 판 짜임을 다시 짓는다",
     "callbackTool": null,
-    "lastUpdatedReason": "2026-12-04 신설. 연결과 응답 꼴은 상용 translate-opportunity-description(LLM_CALL, cli-runner-bidding-001, response_schema)과 같게 맞춤",
+    "lastUpdatedReason": "2026-12-04 신설. 연결과 응답 꼴은 상용 translate-opportunity-description(LLM_CALL, cli-runner-bidding-001, response_schema)과 같게 맞춤. 상용 Aimbase 등록 11:24. 저장 API 가 예전 이름 strategy, maxRetries 를 받지 않아(Aimbase CR-149) 실행 기본값과 같은 retryMaxAttempts 2, retryDelayMs 3000 으로 적음",
     "putApi": "POST /api/v1/workflows (처음 등록), 고칠 때 PUT /api/v1/workflows/translate-bid-document"
   },
   "id": "translate-bid-document",
@@ -25,16 +25,27 @@
         "connection_id": "cli-runner-bidding-001",
         "response_schema": {
           "type": "object",
-          "required": ["segments"],
+          "required": [
+            "segments"
+          ],
           "properties": {
             "segments": {
               "type": "array",
               "items": {
                 "type": "object",
-                "required": ["id", "ko"],
+                "required": [
+                  "id",
+                  "ko"
+                ],
                 "properties": {
-                  "id": { "type": "integer", "description": "받은 칸 id" },
-                  "ko": { "type": "string", "description": "그 칸의 한국어 번역" }
+                  "id": {
+                    "type": "integer",
+                    "description": "받은 칸 id"
+                  },
+                  "ko": {
+                    "type": "string",
+                    "description": "그 칸의 한국어 번역"
+                  }
                 }
               }
             }
@@ -45,21 +56,30 @@
     }
   ],
   "errorHandling": {
-    "strategy": "stop_on_first",
-    "maxRetries": 1
+    "retryMaxAttempts": 2,
+    "retryDelayMs": 3000
   },
   "outputSchema": {
     "type": "object",
-    "required": ["segments"],
+    "required": [
+      "segments"
+    ],
     "properties": {
       "segments": {
         "type": "array",
         "items": {
           "type": "object",
-          "required": ["id", "ko"],
+          "required": [
+            "id",
+            "ko"
+          ],
           "properties": {
-            "id": { "type": "integer" },
-            "ko": { "type": "string" }
+            "id": {
+              "type": "integer"
+            },
+            "ko": {
+              "type": "string"
+            }
           }
         }
       }
@@ -67,18 +87,30 @@
   },
   "inputSchema": {
     "type": "object",
-    "required": ["segments"],
+    "required": [
+      "segments"
+    ],
     "properties": {
-      "documentType": { "type": "string", "description": "문서 종류(TECHNICAL_PROPOSAL 등, 맥락용)" },
+      "documentType": {
+        "type": "string",
+        "description": "문서 종류(TECHNICAL_PROPOSAL 등, 맥락용)"
+      },
       "segments": {
         "type": "array",
         "description": "본문 순서대로 모은 글 칸. id 는 본문 순서 번호",
         "items": {
           "type": "object",
-          "required": ["id", "text"],
+          "required": [
+            "id",
+            "text"
+          ],
           "properties": {
-            "id": { "type": "integer" },
-            "text": { "type": "string" }
+            "id": {
+              "type": "integer"
+            },
+            "text": {
+              "type": "string"
+            }
           }
         }
       }
