@@ -6,6 +6,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '.
 import { LoadingSpinner } from '../components/ui/loading-spinner'
 import { AiProposalModal } from '../components/modals/AiProposalModal'
 import { getMyBookmarks, removeBookmark as removeBookmarkApi } from '../api/client'
+import { targetOf, useGo } from '../components/market/marketUtils'
 import type { Opportunity } from '../types'
 
 function getDeadlineBadgeVariant(deadline: string): 'closing' | 'active' {
@@ -18,6 +19,7 @@ const HEAD = { id: 'Notice ID', title: 'Title / Agency', deadline: 'Deadline', a
 
 export default function BookmarksPage() {
   const navigate = useNavigate()
+  const go = useGo()
   const [bookmarks, setBookmarks] = useState<Opportunity[]>([])
   const [loading, setLoading] = useState(true)
   const [removingId, setRemovingId] = useState<string | null>(null)
@@ -96,7 +98,7 @@ export default function BookmarksPage() {
                 <TableRow
                   key={bid.id}
                   className="cursor-pointer"
-                  onClick={() => navigate(`/search/origin/${bid.id}`)}
+                  onClick={() => go(targetOf(null, bid.id))}
                 >
                   <TableCell className="whitespace-nowrap align-top">
                     <div className="font-bold text-ink text-xs">{bid.solicitationNumber}</div>

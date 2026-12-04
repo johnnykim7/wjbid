@@ -60,10 +60,19 @@ export function targetOf(publicNoticeId: string | null, opportunityId: string | 
 
 export const rowTarget = (row: MarketRow) => targetOf(row.publicNoticeId, row.id)
 
+/**
+ * 이미 그 주소로 옮겨 가는 중인지. 화면 전환은 다음 화면이 그려질 때까지 앞 화면을 두므로,
+ * 빠르게 두 번 누르면 두 번째 누름이 아직 남은 줄에 떨어져 같은 주소가 한 번 더 쌓이고 뒤로 가기 한 번에 목록으로 못 돌아온다.
+ * 라우터의 위치는 전환이 끝나야 바뀌어 브라우저 주소로 견준다
+ */
+export function alreadyAt(target: GoTarget): boolean {
+  return window.location.pathname + window.location.search === target
+}
+
 /** 줄 누름 이동 */
 export function useGo() {
   const navigate = useNavigate()
   return useCallback((target: GoTarget | null) => {
-    if (target) navigate(target)
+    if (target && !alreadyAt(target)) navigate(target)
   }, [navigate])
 }

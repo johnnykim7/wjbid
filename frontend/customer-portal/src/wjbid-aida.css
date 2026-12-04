@@ -396,14 +396,14 @@ footer.wj { font-size: 14px; }
   .wj .gnb .all svg { width: 26px; height: 26px; }
   .wj .gnb .all .lb { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  /* 「전체메뉴」 펼침: 메뉴 띠 아래를 덮고 뒤 화면은 스크롤되지 않는다. 단추는 닫기(X) 모양이 된다 */
+  /* 「전체메뉴」 펼침: 메뉴 띠는 그 자리에 두고 띠 아래를 덮으며 뒤 화면은 스크롤되지 않는다. 단추는 닫기(X) 모양이 된다.
+     띠 아래 위치(--mega-top)는 펼칠 때 머리 영역이 잰다 */
   body:has(.wj.top.menu-open) { overflow: hidden; }
-  .wj.top.menu-open .gnb { position: fixed; top: 0; left: 0; right: 0; z-index: 60; }
   .wj.top.menu-open .gnb .all svg { display: none; }
   .wj.top.menu-open .gnb .all::before,
   .wj.top.menu-open .gnb .all::after { content: ""; position: absolute; left: 16px; top: 27px; width: 24px; height: 2.5px; border-radius: 2px; background: white; transform: rotate(45deg); }
   .wj.top.menu-open .gnb .all::after { transform: rotate(-45deg); }
-  .wj .mega { position: fixed; top: 56px; left: 0; right: 0; bottom: 0; overflow-y: auto; overscroll-behavior: contain; z-index: 59; box-shadow: none; border-top: 1px solid var(--color-line); }
+  .wj .mega { position: fixed; top: var(--mega-top, 56px); left: 0; right: 0; bottom: 0; overflow-y: auto; overscroll-behavior: contain; z-index: 59; box-shadow: none; border-top: 1px solid var(--color-line); }
   .wj .mega .wrap { grid-template-columns: minmax(0, 1fr); padding: 10px 16px 48px; }
   .wj .mega .col, .wj .mega .col:first-child { border-left: 0; padding: 16px 0; border-top: 1px solid var(--color-line-soft); }
   .wj .mega .col:first-child { border-top: 0; }

@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet } from 'react-router-dom'
+import { useScrollRestoration } from '../../hooks/useScrollRestoration'
 import { AppHeader } from './AppHeader'
 import { AppFooter } from './AppFooter'
 import { useMemberSummary } from './useMemberSummary'
@@ -11,13 +11,8 @@ import '../../wjbid-aida.css'
  * 회원 숫자는 머리말과 홈이 같이 쓰므로 여기서 한 번 읽어 Outlet context 로 넘긴다.
  */
 export function AppLayout({ contained = true }: { contained?: boolean }) {
-  const { pathname, hash } = useLocation()
   const member = useMemberSummary()
-
-  // 라우트 전환 시 최상단으로 (해시 스크롤 이동 중이면 제외)
-  useEffect(() => {
-    if (!hash) window.scrollTo(0, 0)
-  }, [pathname, hash])
+  useScrollRestoration()
 
   return (
     <div className={`min-h-screen flex flex-col ${contained ? 'bg-surface' : 'bg-white'}`}>

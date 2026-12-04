@@ -22,8 +22,8 @@ export default function AcademyFormsPage() {
           <tbody>
             {FORMS.map((f) => (
               <tr key={f.no}>
-                <td><b className="mono">{f.no}</b></td>
-                <td data-main>{f.ko}<span className="eng">{f.en}</span></td>
+                <td data-main><b className="mono">{f.no}</b></td>
+                <td>{f.ko}<span className="eng">{f.en}</span></td>
                 <td>{f.when}</td>
                 <td><a href={t.sourceUrl} target="_blank" rel="noopener noreferrer">{t.sourceLabel}<Icon name="ext" /></a></td>
               </tr>

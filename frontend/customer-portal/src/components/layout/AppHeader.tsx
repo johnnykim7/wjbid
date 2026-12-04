@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@therecommerce-develop/ds-ui'
 import { useAuth } from '../../context/AuthContext'
@@ -28,8 +28,21 @@ export function AppHeader({ member }: { member: MemberSummary }) {
   const [keyword, setKeyword] = useState('')
   const recommended = useRecommendedKeywords()
   const rootRef = useRef<HTMLDivElement>(null)
+  const gnbRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => setMenuOpen(false), [pathname, search])
+
+  // 휴대폰 펼침은 메뉴 띠를 옮기지 않고 띠 바로 아래부터 덮는다. 띠가 맨 위로 옮겨 가면 빠른 두 번째 누름이 단추가 아닌 펼침에 떨어져 닫히지 않는다
+  useLayoutEffect(() => {
+    if (!menuOpen) return
+    const place = () => {
+      const bottom = gnbRef.current?.getBoundingClientRect().bottom ?? 0
+      rootRef.current?.style.setProperty('--mega-top', `${Math.max(0, Math.round(bottom))}px`)
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [menuOpen])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -124,7 +137,7 @@ export function AppHeader({ member }: { member: MemberSummary }) {
             <Link to="/documents"><Icon name="folder" />서류함</Link>
           </div>
         </div>
-        <div className="gnb">
+        <div ref={gnbRef} className="gnb">
           <div className="wrap">
             <Button className="wj-reset all" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
               <Icon name="menu" /><span className="lb">전체메뉴</span>

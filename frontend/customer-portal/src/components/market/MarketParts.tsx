@@ -4,7 +4,7 @@ import { Button } from '../ui/button'
 import { Icon, type IconName } from '../layout/Icon'
 import { useAuth } from '../../context/AuthContext'
 import { MARKET_COMMON } from '../../data/marketContent'
-import { daysBetween, fmtDate, useNow, type GoTarget } from './marketUtils'
+import { alreadyAt, daysBetween, fmtDate, useNow, type GoTarget } from './marketUtils'
 import '../../wjbid-market.css'
 
 /**
@@ -75,7 +75,10 @@ export function DeadlineCell({ deadline, label }: { deadline: string | null; lab
 /** 이동 고리. 줄 누름과 같은 곳으로 가며, 글쇠로 고를 수 있게 한다 */
 export function GoLink({ target, children, className }: { target: GoTarget | null; children: ReactNode; className?: string }) {
   if (!target) return null
-  const stop = (e: React.MouseEvent) => e.stopPropagation()
+  const stop = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (alreadyAt(target)) e.preventDefault()
+  }
   return <Link className={className} to={target} onClick={stop} aria-label={MARKET_COMMON.goNotice}>{children}</Link>
 }
 
