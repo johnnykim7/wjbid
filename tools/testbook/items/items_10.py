@@ -3682,4 +3682,117 @@ dict(id='IT-10-205', flow='한글 번역', kind='예외', title='입찰 요청 �
      pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
      req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='', src=['CR-215']),
 
+dict(id='IT-10-206', flow='전체 리뷰 이어 하기', kind='정상', title='GPT 구독 한도로 실패한 회차를 이어 하면 완료된 실행은 다시 부르지 않고 실패한 실행부터 끝까지 돌아 완료된다',
+     pre='관리자 계정(입찰 요청 관리 메뉴), 관리자 검토 상태의 입찰 건 1건, 전체 리뷰 회차가 심사위원 실행에서 USAGE_LIMIT 로 실패해 있음(실행 줄 DONE 이 하나 이상), 서버 레포 단위시험',
+     steps='1. 그 회차의 실행 줄(seq_no, role, round_no, status, started_at, workflow_run_id)을 읽어 둔다\n'
+           '2. POST /api/admin/bid-requests/{입찰 건 id}/review/resume 을 부른다\n'
+           '3. 회차가 끝날 때까지 GET /api/admin/bid-requests/{입찰 건 id}/review 를 10초마다 부른다\n'
+           '4. 실행 줄을 다시 읽는다\n'
+           '5. 완료 실행 13개, 실패 실행 하나인 회차로 실행 순서를 부르는 단위시험을 돌린다',
+     expect='1. 2단계 응답이 200 이고 review.reviewId 가 1단계 회차와 같으며 status 가 RUNNING 이다\n'
+            '2. 3단계 끝에 같은 회차의 status 가 DONE 이다\n'
+            '3. 4단계 1단계에서 DONE 이던 실행 줄은 seq_no, started_at, workflow_run_id 가 그대로다\n'
+            '4. 4단계 실패했던 실행 줄은 같은 seq_no 로 DONE 이고 started_at 이 2단계 뒤다\n'
+            '5. 5단계 워크플로우 호출이 실패했던 실행과 그 뒤 실행만이다',
+     judge=['서버', '서버', '서버', '서버', '단위'],
+     pair={1: [2], 2: [3], 3: [4], 4: [4], 5: [5]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='', pri='High', src=['CR-220']),
+
+dict(id='IT-10-207', flow='전체 리뷰 이어 하기', kind='정상', title='실패 회차의 전체 리뷰 영역에 한도가 풀리는 시각과 이어 하기 단추가 보이고 누르면 리뷰 중이 된다',
+     pre='관리자 계정(입찰 요청 관리 메뉴), 전체 리뷰 회차가 USAGE_LIMIT 로 실패하고 실행 줄 resets_at 이 있는 입찰 건 1건',
+     steps='1. 관리자 /bid-requests/{입찰 건 id} 의 전체 리뷰 탭을 연다\n'
+           '2. 실행 기록 보기를 누른다\n'
+           '3. [실패한 단계부터 이어 하기] 를 누른다',
+     expect='1. 1단계 머리에 [전체 리뷰 시작] 과 [실패한 단계부터 이어 하기] 가 있다\n'
+            '2. 1단계 붉은 알림이 "<실행 이름>: 구독 사용 한도에 도달했습니다. 한도가 풀리는 시각 <MM-DD HH:mm>" 이고 시각이 resets_at 과 같다\n'
+            '3. 1단계 알림 아래 줄이 "완료된 실행 N개는 그대로 두고 실패한 실행부터 다시 부릅니다" 이고 N 이 완료 실행 줄 수다\n'
+            '4. 2단계 실행 기록 표의 실패 줄 상태 칸에 "<MM-DD HH:mm> 풀림" 이 있다\n'
+            '5. 3단계 뒤 회차 꼬리표가 리뷰 중이고 머리에 "이어 하기 <관리자> <시각>" 이 있으며 [실패한 단계부터 이어 하기] 가 없어진다',
+     judge=['가상', '가상', '가상', '가상', '가상'],
+     pair={1: [1], 2: [1], 3: [1], 4: [2], 5: [3]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', pri='High', src=['CR-220']),
+
+dict(id='IT-10-208', flow='전체 리뷰 이어 하기', kind='예외', title='실패가 아니거나 예전 회차이거나 시작 조건이 맞지 않거나 본문이 바뀐 회차는 이어 하지 않는다',
+     pre='관리자 토큰, 지금 회차가 각각 완료, 리뷰 중, 예전 리뷰(phase 없음), 실패이나 입찰 건이 관리자 검토가 아님, 실패이나 리뷰 뒤 절 본문을 고침인 입찰 건 다섯, 서버 레포 단위시험',
+     steps='1. 다섯 건마다 POST /api/admin/bid-requests/{입찰 건 id}/review/resume 을 부른다\n'
+           '2. 다섯 건마다 GET /api/admin/bid-requests/{입찰 건 id}/review 를 부른다\n'
+           '3. 실패 회차를 둔 채 새 회차를 시작한 건으로 이어 하기 단위시험을 돌린다',
+     expect='1. 1단계 다섯 건 모두 409 이고 code 가 REVIEW_NOT_RESUMABLE, reason 이 차례로 RESUME_NOT_FAILED, RESUME_NOT_FAILED, RESUME_LEGACY, REVIEW_NOT_IN_REVIEW, RESUME_BODY_CHANGED 다\n'
+            '2. 1단계 뒤 다섯 건 모두 회차 상태와 실행 줄이 부르기 전과 같다\n'
+            '3. 2단계 resumable 이 false 이고 notResumableReason 이 1단계 reason 과 같다\n'
+            '4. 3단계 지금 회차가 새 회차라 앞 실패 회차는 이어 하지 않는다(RESUME_NOT_FAILED)',
+     judge=['서버', '서버', '서버', '단위'],
+     pair={1: [1], 2: [1], 3: [2], 4: [3]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='', src=['CR-220']),
+
+dict(id='IT-10-209', flow='전체 리뷰 이어 하기', kind='예외', title='회차가 없으면 거부하고 풀리는 시각이 없는 한도 실패는 사유만 보인다',
+     pre='관리자 토큰, 전체 리뷰를 한 적 없는 관리자 검토 입찰 건 1건, USAGE_LIMIT 로 실패하고 resets_at 이 없는 회차의 입찰 건 1건, 서버 레포 단위시험',
+     steps='1. 회차 없는 건에 POST .../review/resume 을 부른다\n'
+           '2. resets_at 없는 건의 관리자 /bid-requests/{입찰 건 id} 전체 리뷰 탭을 연다\n'
+           '3. 실행 오류에 resetsAt 이 없는 경우, "12:43 PM" 처럼 읽을 수 없는 경우, 실패 종류가 TIMEOUT 인데 resetsAt 이 있는 경우의 단위시험을 돌린다\n'
+           '4. 실행 밖에서 실패해 실패한 실행 줄이 없는 회차를 이어 하는 단위시험을 돌린다',
+     expect='1. 1단계 409, reason RESUME_NO_REVIEW 다\n'
+            '2. 2단계 붉은 알림이 "<실행 이름>: 구독 사용 한도에 도달했습니다" 로 끝나고 한도가 풀리는 시각 글이 없다\n'
+            '3. 3단계 세 경우 모두 resets_at 이 NULL 이고 실패 종류는 그대로다\n'
+            '4. 4단계 지운 것 없이 완료된 실행 다음 걸음부터 이어 한다',
+     judge=['서버', '가상', '단위', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-220']),
+
+dict(id='IT-10-210', flow='전체 리뷰 이어 하기', kind='예외', title='두 관리자가 같은 실패 회차를 같이 이어 하면 하나만 받는다',
+     pre='관리자 토큰 둘, 전체 리뷰 회차가 실패한 입찰 건 1건',
+     steps='1. 두 토큰으로 POST .../review/resume 을 동시에 부른다\n'
+           '2. 회차 실행 줄을 읽는다',
+     expect='1. 1단계 하나는 200, 다른 하나는 409 RESUME_NOT_FAILED 다\n'
+            '2. 2단계 실패했던 실행 줄이 하나만 RUNNING 이고 새 실행 줄이 생기지 않았다',
+     judge=['서버', '서버'],
+     pair={1: [1], 2: [2]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='', src=['CR-220']),
+
+dict(id='IT-10-211', flow='전체 리뷰 이어 하기', kind='예외', title='한도가 아직이면 같은 실행이 곧바로 다시 실패하고, 서버 재시작으로 멈춘 회차도 이어 하며, 옛 Aimbase 실행은 중지를 요청한다',
+     pre='서버 레포 단위시험',
+     steps='1. 이어 한 실행이 다시 USAGE_LIMIT 로 실패하는 경우를 돌린다\n'
+           '2. 서버 시작 때 실패로 둔 회차(실행 줄 failure_code 없음)를 이어 한다\n'
+           '3. 실패한 실행 줄에 workflow_run_id 가 있는 회차를 이어 한다\n'
+           '4. 3단계에서 중지 요청이 예외로 끝나는 경우를 돌린다',
+     expect='1. 1단계 회차가 다시 FAILED 이고 그 실행 줄에 새 사유가 남으며 다시 이어 할 수 있다\n'
+            '2. 2단계 이어 하기가 받아지고 그 실행 줄이 RUNNING 이다\n'
+            '3. 3단계 그 workflow_run_id 로 Aimbase 실행 중지를 한 번 요청한 뒤 실행 줄을 되돌린다\n'
+            '4. 4단계 이어 하기가 받아지고 회차가 RUNNING 이다',
+     judge=['단위', '단위', '단위', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='', src=['CR-220']),
+
+dict(id='IT-10-212', flow='전체 리뷰 이어 하기', kind='예외', title='이어 하면 실패한 실행이 저장한 것만 지우고 단계 탭과 제출 검사 리뷰 알림은 리뷰 중으로 보인다',
+     pre='관리자 계정, GPT 검토관이 지적 2건을 저장한 뒤 실패한 회차의 입찰 건 1건(Claude 지적 3건), 서버 레포 단위시험',
+     steps='1. POST .../review/resume 을 부른다\n'
+           '2. 회차의 리뷰 지적과 finding_count 를 읽는다\n'
+           '3. 관리자 /bid-requests/{입찰 건 id} 의 단계 탭 5 전체 리뷰와 제출 검사 영역을 본다\n'
+           '4. 심사위원 실행 실패와 판정관 실행 실패를 이어 하는 단위시험을 돌린다',
+     expect='1. 2단계 GPT 검토관 지적이 0건이고 Claude 지적 3건은 그대로이며 finding_count 가 3 이다\n'
+            '2. 3단계 단계 탭 5 와 제출 검사 리뷰 알림이 리뷰 중으로 보인다\n'
+            '3. 4단계 심사위원은 그 실행 run_id 의 판정만, 판정관은 판정관이 판정한 지적의 판정 칸과 고칠 것 선택만 지워진다',
+     judge=['서버', '가상', '단위'],
+     pair={1: [2], 2: [3], 3: [4]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-220']),
+
+dict(id='IT-10-213', flow='전체 리뷰 이어 하기', kind='예외', title='1280 폭에서 전체 리뷰 머리의 두 단추가 한 줄에 들고 실패 알림은 줄을 바꿔 읽힌다',
+     pre='관리자 계정, 실패 회차의 입찰 건 1건, 브라우저 폭 1280',
+     steps='1. 폭 1280 으로 관리자 /bid-requests/{입찰 건 id} 의 전체 리뷰 탭을 연다',
+     expect='1. 1단계 [전체 리뷰 시작] 과 [실패한 단계부터 이어 하기] 가 같은 줄에 있고 잘리지 않는다\n'
+            '2. 1단계 실패 알림 글이 가로로 넘치지 않고 줄을 바꿔 다 보인다',
+     judge=['가상', '가상'],
+     pair={1: [1], 2: [1]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='관리자 /bid-requests/{id}', src=['CR-220']),
+
+dict(id='IT-10-214', flow='전체 리뷰 이어 하기', kind='예외', title='Aimbase 실행 오류의 resetsAt 은 구독 한도 실패일 때만 서버 시간대 시각으로 남는다',
+     pre='서버 레포 단위시험',
+     steps='1. 실행 오류 kind USAGE_LIMIT, resetsAt "2026-12-03T12:43:00Z" 인 실패를 받는다(서버 Clock Asia/Seoul)\n'
+           '2. 실행 오류 kind USAGE_LIMIT, resetsAt "2026-12-04T13:56:00+09:00" 인 실패를 받는다',
+     expect='1. 1단계 실행 줄 resets_at 이 2026-12-03 21:43:00 이다\n'
+            '2. 2단계 실행 줄 resets_at 이 2026-12-04 13:56:00 이다',
+     judge=['단위', '단위'],
+     pair={1: [1], 2: [2]},
+     req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='', src=['CR-220']),
+
 ]

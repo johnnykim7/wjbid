@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.70 | 최종 수정: 2026-12-04 | 관련 CR: CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.71 | 최종 수정: 2026-12-04 | 관련 CR: CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1416,6 +1416,16 @@ app.aimbase:
 - 넷의 판정이 같다는 것은 넷이 모두 판정을 저장했고 판정 값이 모두 같은 것이다. 판정 없음이 하나라도 있으면 같지 않다
 - 판정관이 맡는 지적은 두 검토관 일치와 토론에서 아무도 바꾸겠다고 하지 않은 지적을 뺀 판정할 지적 전부다. 판정관이 판정하지 않은 지적은 판단 필요(verdict_source NOT_JUDGED)다
 - 실행 하나가 실패하면 회차가 실패하고 뒤 실행을 부르지 않는다. 서버가 뜰 때 RUNNING 인 회차와 실행 줄은 실패다
+
+### 전체 리뷰 이어 하기 (CR-220)
+
+| 메서드 | 경로 | 설명 |
+|--------|------|------|
+| POST | `/admin/bid-requests/{id}/review/resume` | 실패한 지금 회차를 실패한 단계부터 이어 한다(BIZ-147 CR-220). 본문 없음. 같은 회차를 RUNNING 으로 되돌리고 실패 사유와 종료 시각을 비우고 resumedBy, resumedAt 을 남긴다. 실패한 실행 줄은 그 실행이 저장한 것을 지우고, workflowRunId 가 있으면 Aimbase 중지를 요청한 뒤 RUNNING 으로 되돌린다(시작 시각은 다시 부른 시각, 끝과 저장 시각, 실패 칸, workflowRunId, resetsAt 은 비움). 커밋 뒤 실행 순서를 다시 부르고 완료된 실행은 건너뛴다. 막히면 409, code `REVIEW_NOT_RESUMABLE`, reason 은 `RESUME_NO_REVIEW`(회차 없음), `RESUME_NOT_FAILED`(리뷰 중이거나 완료), `RESUME_LEGACY`(CR-212 전 회차), `REVIEW_NOT_IN_REVIEW`, `REVIEW_NO_SECTION`, `REVIEW_SECTION_DRAFTING`, `REVIEW_NOTICE_NOT_READY`(시작 조건과 같음), `RESUME_BODY_CHANGED`(시작 때 본문 지문과 지금 절 본문 지문이 다르거나 절 구성이 다름) 가운데 이 차례로 먼저 걸린 하나다. 응답은 GET 과 같다. 메뉴는 입찰 요청 관리 |
+| GET | `/admin/bid-requests/{id}/review` | `resumable`(지금 회차를 이어 할 수 있음), `notResumableReason`(위 reason, 이어 할 수 있으면 null)을 더한다. `review` 에 resumedBy(id, name), resumedAt(마지막 한 번, 이어 한 적 없으면 null)을, `runs[]` 에 resetsAt(구독 한도로 실패하고 Aimbase 가 풀리는 시각을 주었을 때만, 서버 시간대)을 더한다 |
+
+- 실행 순서는 이어 할 때 완료(DONE)된 실행 줄을 부르지 않고 다음으로 넘어간다. 대조는 판정할 지적이 없을 때만 하고, 있으면 들어 있는 판정할 지적 가운데 두 검토관 일치 밖의 수로 심사를 정한다. 판정 정리(아무도 바꾸지 않은 지적, 판정관이 판정하지 않은 지적)는 다시 해도 같은 결과다
+- Aimbase 워크플로우 실행 오류의 `error.resetsAt`(Aimbase CR-219, ISO-8601 시간대 포함)을 읽어 실패 종류가 USAGE_LIMIT 일 때 실행 줄에 남긴다. 칸이 없거나 읽을 수 없으면 비운다
 
 ### MCP 도구
 

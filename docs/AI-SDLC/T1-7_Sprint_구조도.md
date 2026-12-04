@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform Sprint 구조도
 
-> 설계 버전: 1.27 | 최종 수정: 2026-12-04 | 관련 CR: CR-216, CR-215, CR-213, CR-212, CR-207, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-137, CR-140, CR-141, CR-142, CR-146, CR-147, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186
+> 설계 버전: 1.28 | 최종 수정: 2026-12-04 | 관련 CR: CR-220, CR-216, CR-215, CR-213, CR-212, CR-207, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-137, CR-140, CR-141, CR-142, CR-146, CR-147, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186
 
 > 단계: 1. Requirements | 설계
 
@@ -146,6 +146,8 @@ flowchart LR
 | BID-ADMIN-006 | 관리자 추가와 해제 (CR-207) | BID-ADMIN-005 | 이메일로 찾아 추가, 등급 바꾸기, 해제, 마지막 수퍼관리자 거부, 비밀번호 없는 회원 추가 거부 | BE, FE | 설계중 |
 | 작업 CR-212-1 | 리뷰 실행 표 proposal_review_runs, 판정할 지적 표 proposal_review_issues, 심사 판정 표 proposal_review_judgments, 리뷰 회차 칸 phase, 리뷰 지적 칸 셋과 옮기기, 마이그레이션 V74 (CR-212) | 작업 CR-174-1 | Flyway 로 한 번 돈다, 예전 회차의 지적이 하나마다 판정할 지적 하나로 옮겨지고 상태와 결정이 그대로 | BE | 설계중 |
 | BID-DOC-012 | 전체 리뷰 두 검토관과 네 심사위원 (CR-212) | 작업 CR-212-1, Aimbase CR-210, Aimbase CR-192 | 두 검토관이 하나씩 순서대로 돌고 서로의 지적을 보지 않음, 대조가 자리로 묶어 두 검토관 일치는 심사 없이 문제 맞음, 1차 심사 넷, 의견이 다른 지적만 토론, 바꾸겠다는 지적만 다시 판정, 판정관이 여섯 기준으로 판정, 실행 하나 실패면 회차 실패와 역할 사유, 판정할 지적 단위 반영, 문제 아님 접기 | BE, FE | 설계중 |
+| 작업 CR-220-1 | 리뷰 회차 칸 resumed_by, resumed_at 과 리뷰 실행 칸 resets_at, 마이그레이션 V76 (CR-220) | 작업 CR-212-1 | Flyway 로 한 번 돈다, 있는 줄은 모두 NULL | BE | 설계중 |
+| BID-DOC-012 | 전체 리뷰 실패한 단계부터 이어 하기 (CR-220) | 작업 CR-220-1, Aimbase CR-219 | 실패 회차만 이어 함, 완료된 실행은 다시 부르지 않음, 실패한 실행의 저장분을 지우고 같은 실행 줄로 다시 부름, 옛 Aimbase 실행 중지 요청, 이어 할 수 없는 사유 409, 구독 한도가 풀리는 시각 표시 | BE, FE | 설계중 |
 | 작업 CR-213-1 | 워크플로우 셋 지시문(opportunity-analysis 4-2 와 응답 꼴 priceItems.periods, proposal-write-section 가격 줄, proposal-verify-fidelity 환각 기준)과 Aimbase 반영 (CR-213) | 없음 | 올리기 전 상용 현행 정의와 연결 대조, 군산 시험 공고를 다시 분석하면 기준 기간 17줄이 6 Months 이고 근거가 수정공고 0002, periods 6개 | Aimbase | 설계중 |
 | BID-DOC-001, BID-COMP-004 | 가격 표 수정공고와 CLIN 번호 대조 (CR-213) | 작업 CR-213-1, BID-DOC-008 | X006AF 가 든 절이 실패로 저장되고 고칠 것에 그 번호, X005AA 는 통과, 11 Months 와 6개월 기간이면 막는 이유 17건과 불일치 줄 17개 | BE, FE | 설계중 |
 | 작업 CR-215-1 | 한글 번역 표 bid_document_translations, 마이그레이션 V75, 워크플로우 translate-bid-document 정의와 Aimbase 등록 (CR-215) | 없음 | Flyway 로 한 번 돈다, 올리기 전 상용 번역 워크플로우 연결과 대조, 문단 둘을 보내면 같은 id 둘의 한글이 온다 | BE | 설계중 |
