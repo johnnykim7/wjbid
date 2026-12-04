@@ -287,6 +287,10 @@ export const getProposalReview = (bidRequestId: string) =>
 export const startProposalReview = (bidRequestId: string) =>
   api.post(`/admin/bid-requests/${bidRequestId}/review`)
 
+// CR-220 실패한 회차를 실패한 단계부터 이어 한다
+export const resumeProposalReview = (bidRequestId: string) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/review/resume`)
+
 // CR-212 반영과 받지 않음은 판정할 지적 단위다
 export const applyReviewIssues = (bidRequestId: string, issueIds: string[]) =>
   api.post(`/admin/bid-requests/${bidRequestId}/review/apply`, { issueIds })

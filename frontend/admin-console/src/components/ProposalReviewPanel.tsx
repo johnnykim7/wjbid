@@ -26,7 +26,13 @@ import {
   Textarea,
   toast,
 } from '@therecommerce-develop/ds-ui'
-import { applyReviewIssues, declineReviewIssue, getProposalReview, startProposalReview } from '../api/client'
+import {
+  applyReviewIssues,
+  declineReviewIssue,
+  getProposalReview,
+  resumeProposalReview,
+  startProposalReview,
+} from '../api/client'
 import { docTypeLabel } from '../utils/documentType'
 import { ToneBadge } from './StateBadge'
 import { Loading } from './LoadState'
@@ -50,11 +56,13 @@ import {
   VERDICT,
   applyRejectionLabel,
   currentRun,
+  doneRunCount,
   foldIssues,
   foldNotValid,
   formatServerTime,
   judgeView,
   judgmentOf,
+  resumeBlockerLabel,
   reviewFailureText,
   rewriteTargets,
   runDuration,
@@ -651,6 +659,7 @@ export default function ProposalReviewPanel({
   const [showRuns, setShowRuns] = useState(false)
   const [openedDetails, setOpenedDetails] = useState<Set<string>>(new Set())
   const [starting, setStarting] = useState(false)
+  const [resuming, setResuming] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [applying, setApplying] = useState(false)
   const [declining, setDeclining] = useState<ReviewIssue | null>(null)
@@ -719,6 +728,22 @@ export default function ProposalReviewPanel({
       load(true)
     } finally {
       setStarting(false)
+    }
+  }
+
+  // 완료된 실행은 그대로 두고 실패한 실행부터 다시 부른다(CR-220). 응답이 리뷰 중이라 다시 부르기가 이어진다
+  const resume = async () => {
+    setResuming(true)
+    try {
+      const res = await resumeProposalReview(bidRequestId)
+      setOverview(res.data)
+    } catch (e) {
+      const response = (e as { response?: { status?: number; data?: { reason?: string } } }).response
+      const reason = response?.status === 409 ? resumeBlockerLabel(response.data?.reason) : null
+      toast.error(reason ?? '이어 하기를 요청하지 못했습니다')
+      load(true)
+    } finally {
+      setResuming(false)
     }
   }
 
@@ -816,6 +841,12 @@ export default function ProposalReviewPanel({
     const blocker = overview.startable ? null : startBlockerLabel(overview.notStartableReason)
     const method = review?.evaluationMethod
     const failure = review ? reviewFailureText(review) : null
+    const failed = review?.status === 'FAILED'
+    const resumeNote = !failed
+      ? null
+      : overview.resumable
+        ? `완료된 실행 ${doneRunCount(review)}개는 그대로 두고 실패한 실행부터 다시 부릅니다`
+        : resumeBlockerLabel(overview.notResumableReason)
     return (
       <div className="space-y-4">
         <section className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -825,6 +856,11 @@ export default function ProposalReviewPanel({
               <span>
                 시작 {review.startedBy?.name ?? '-'} {formatDateTime(review.startedAt)}
               </span>
+              {review.resumedAt && (
+                <span>
+                  이어 하기 {review.resumedBy?.name ?? '-'} {formatDateTime(review.resumedAt)}
+                </span>
+              )}
               {review.finishedAt && <span>종료 {formatDateTime(review.finishedAt)}</span>}
               {method && <span>평가 방식 {METHOD_LABEL[method as EvaluationMethod] ?? method}</span>}
             </>
@@ -833,14 +869,22 @@ export default function ProposalReviewPanel({
           )}
           <span className="ml-auto flex items-center gap-2">
             {blocker && <span className="text-xs text-muted-foreground">{blocker}</span>}
-            <Button size="sm" disabled={starting || !overview.startable} onClick={start}>
+            <Button size="sm" disabled={starting || resuming || !overview.startable} onClick={start}>
               전체 리뷰 시작
             </Button>
+            {failed && (
+              <Button size="sm" variant="outline" disabled={starting || resuming || !overview.resumable} onClick={resume}>
+                실패한 단계부터 이어 하기
+              </Button>
+            )}
           </span>
         </section>
-        {failure && (
+        {(failure || resumeNote) && (
           <Alert variant="destructive">
-            <AlertDescription>{failure}</AlertDescription>
+            <AlertDescription>
+              {failure && <p>{failure}</p>}
+              {resumeNote && <p>{resumeNote}</p>}
+            </AlertDescription>
           </Alert>
         )}
         {review && !review.legacy && (

@@ -59,8 +59,20 @@ public class ProposalReviewRun extends BaseEntity {
     @Column(name = "workflow_run_id", length = 64)
     private String workflowRunId;
 
+    /** CR-220: 구독 한도로 실패했을 때 한도가 풀리는 시각(서버 시간대) */
+    @Column(name = "resets_at")
+    private LocalDateTime resetsAt;
+
     public boolean isRunning() {
         return status == ReviewRunStatus.RUNNING;
+    }
+
+    public boolean isDone() {
+        return status == ReviewRunStatus.DONE;
+    }
+
+    public boolean isFailed() {
+        return status == ReviewRunStatus.FAILED;
     }
 
     public String label() {
@@ -83,9 +95,26 @@ public class ProposalReviewRun extends BaseEntity {
     }
 
     public void markFailed(ReviewRunFailure code, String reason, LocalDateTime now) {
+        markFailed(code, reason, null, now);
+    }
+
+    public void markFailed(ReviewRunFailure code, String reason, LocalDateTime resetsAt, LocalDateTime now) {
         this.status = ReviewRunStatus.FAILED;
         this.failureCode = code;
         this.failureReason = reason == null ? null : reason.length() > REASON_MAX ? reason.substring(0, REASON_MAX) : reason;
+        this.resetsAt = resetsAt;
         this.finishedAt = now;
+    }
+
+    /** BIZ-147 CR-220: 실패한 실행을 같은 줄로 다시 부른다. 순서(seq_no)는 그대로다 */
+    public void reopen(LocalDateTime now) {
+        this.status = ReviewRunStatus.RUNNING;
+        this.startedAt = now;
+        this.finishedAt = null;
+        this.savedAt = null;
+        this.failureCode = null;
+        this.failureReason = null;
+        this.workflowRunId = null;
+        this.resetsAt = null;
     }
 }

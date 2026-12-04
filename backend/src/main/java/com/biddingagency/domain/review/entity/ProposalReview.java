@@ -64,6 +64,13 @@ public class ProposalReview extends BaseEntity {
     @Column(name = "phase", length = 20)
     private ReviewPhase phase;
 
+    /** CR-220: 마지막으로 이어 한 관리자와 시각 */
+    @Column(name = "resumed_by", columnDefinition = "BINARY(16)")
+    private UUID resumedBy;
+
+    @Column(name = "resumed_at")
+    private LocalDateTime resumedAt;
+
     public boolean isRunning() {
         return status == ReviewStatus.RUNNING;
     }
@@ -92,6 +99,30 @@ public class ProposalReview extends BaseEntity {
         this.status = ReviewStatus.DONE;
         this.finishedAt = now;
         this.failureReason = null;
+    }
+
+    public boolean isFailed() {
+        return status == ReviewStatus.FAILED;
+    }
+
+    /** BIZ-147 CR-220: 실패한 회차를 같은 회차로 되돌린다. phase 가 null 이면 실패 때 단계를 그대로 둔다 */
+    public void resume(UUID adminId, ReviewPhase phase, LocalDateTime now) {
+        this.status = ReviewStatus.RUNNING;
+        this.failureReason = null;
+        this.finishedAt = null;
+        this.resumedBy = adminId;
+        this.resumedAt = now;
+        if (phase != null) {
+            this.phase = phase;
+        }
+    }
+
+    /** CR-220: 다시 부를 검토관이 저장했던 지적을 지운 만큼 뺀다. Claude 검토관이면 첫 저장 시각도 비운다 */
+    public void forgetFindings(int removed, boolean firstReviewer) {
+        this.findingCount = Math.max(0, this.findingCount - removed);
+        if (firstReviewer) {
+            this.findingsSavedAt = null;
+        }
     }
 
     public void markFailed(String reason, LocalDateTime now) {

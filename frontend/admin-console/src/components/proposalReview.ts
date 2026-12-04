@@ -28,6 +28,8 @@ export interface ReviewRun {
   finishedAt: string | null
   failureCode: RunFailure | null
   failureReason: string | null
+  /** 구독 한도 실패에서 Aimbase 가 알려 준 한도가 풀리는 시각(CR-220). 알려 주지 않았으면 null */
+  resetsAt: string | null
 }
 
 /** legacy 는 CR-212 전 회차다. 단계와 실행 기록이 없다 */
@@ -43,6 +45,8 @@ export interface ReviewRound {
   failureReason: string | null
   findingCount: number
   runs: ReviewRun[]
+  resumedBy: Person | null
+  resumedAt: string | null
 }
 
 /** 판정할 지적 단위다. critical, open, stale 은 문제 아님을 세지 않는다 */
@@ -129,6 +133,8 @@ export interface ReviewOverview {
   review: ReviewRound | null
   startable: boolean
   notStartableReason: string | null
+  resumable: boolean
+  notResumableReason: string | null
   summary: ReviewSummary
   issues: ReviewIssue[]
 }
@@ -220,16 +226,28 @@ const RUN_FAILURE: Record<RunFailure, string> = {
 }
 
 /** 종류가 없는 실패(서버가 다시 시작되어 멈춘 실행)는 서버가 남긴 사유를 그대로 보인다 */
+function runFailureReason(run: ReviewRun): string | null {
+  return (run.failureCode && RUN_FAILURE[run.failureCode]) || run.failureReason
+}
+
+/** 실행 기록 표 상태 칸. 한도가 풀리는 시각을 알면 뒤에 붙인다 */
 export function runFailureText(run: ReviewRun): string | null {
   if (run.status !== 'FAILED') return null
-  return (run.failureCode && RUN_FAILURE[run.failureCode]) || run.failureReason
+  const reason = runFailureReason(run)
+  return run.resetsAt ? `${reason}, ${formatResetTime(run.resetsAt)} 풀림` : reason
 }
 
 /** 머리 아래 실패 알림. 실행이 실패했으면 "<실행 이름>: <사유>", 실행 밖에서 실패했으면 서버 사유 */
 export function reviewFailureText(review: ReviewRound): string | null {
   if (review.status !== 'FAILED') return null
   const failed = [...review.runs].reverse().find((r) => r.status === 'FAILED' && r.failureCode)
-  return failed ? `${runLabel(failed)}: ${runFailureText(failed)}` : review.failureReason
+  if (!failed) return review.failureReason
+  const text = `${runLabel(failed)}: ${runFailureReason(failed)}`
+  return failed.resetsAt ? `${text}. 한도가 풀리는 시각 ${formatResetTime(failed.resetsAt)}` : text
+}
+
+export function doneRunCount(review: ReviewRound): number {
+  return review.runs.filter((r) => r.status === 'DONE').length
 }
 
 export function currentRun(review: ReviewRound): ReviewRun | null {
@@ -307,6 +325,19 @@ const START_BLOCKER: Record<string, string> = {
 export function startBlockerLabel(code: string | null | undefined): string | null {
   if (!code) return null
   return START_BLOCKER[code] ?? code
+}
+
+/** 이어 할 수 없는 사유. 시작 조건이 안 맞아 막힌 것은 시작 단추 옆 사유 글과 같다 */
+const RESUME_BLOCKER: Record<string, string> = {
+  RESUME_NO_REVIEW: '전체 리뷰를 하지 않았습니다',
+  RESUME_NOT_FAILED: '실패한 회차만 이어 할 수 있습니다',
+  RESUME_LEGACY: '예전 리뷰 회차는 이어 할 수 없습니다. 전체 리뷰를 다시 시작하세요',
+  RESUME_BODY_CHANGED: '리뷰를 시작한 뒤 절 본문이 바뀌어 이어 할 수 없습니다. 전체 리뷰를 다시 시작하세요',
+}
+
+export function resumeBlockerLabel(code: string | null | undefined): string | null {
+  if (!code) return null
+  return RESUME_BLOCKER[code] ?? startBlockerLabel(code)
 }
 
 const APPLY_REJECTION: Record<string, string> = {
@@ -434,6 +465,18 @@ export function serverInstant(local: string | null | undefined): number | null {
 export function formatServerTime(local: string | null | undefined): string {
   const t = serverInstant(local)
   return t === null ? '' : new Date(t).toLocaleTimeString('ko-KR', { timeZone: SERVER_ZONE })
+}
+
+const RESET_TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
+  timeZone: SERVER_ZONE, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
+/** 한도가 풀리는 시각은 하루를 넘길 수 있어 월일을 붙인다(MM-DD HH:mm) */
+export function formatResetTime(local: string | null | undefined): string {
+  const t = serverInstant(local)
+  if (t === null) return ''
+  const part = Object.fromEntries(RESET_TIME_FORMAT.formatToParts(new Date(t)).map((p) => [p.type, p.value]))
+  return `${part.month}-${part.day} ${part.hour}:${part.minute}`
 }
 
 export function formatDuration(ms: number): string {

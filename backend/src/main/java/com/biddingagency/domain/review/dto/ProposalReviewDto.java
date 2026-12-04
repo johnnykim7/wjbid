@@ -26,18 +26,20 @@ public final class ProposalReviewDto {
     private ProposalReviewDto() {
     }
 
-    public record Overview(Review review, boolean startable, String notStartableReason, Summary summary,
-                           List<Issue> issues) {
+    /** resumable 과 notResumableReason 은 실패한 단계부터 이어 하기(CR-220)다 */
+    public record Overview(Review review, boolean startable, String notStartableReason, boolean resumable,
+                           String notResumableReason, Summary summary, List<Issue> issues) {
     }
 
     /** legacy 는 CR-212 전 회차다. 그 회차는 단계와 실행 줄이 없다 */
     public record Review(UUID reviewId, ReviewStatus status, ReviewPhase phase, boolean legacy, String evaluationMethod,
                          Person startedBy, LocalDateTime startedAt, LocalDateTime finishedAt, String failureReason,
-                         int findingCount, List<Run> runs) {
+                         int findingCount, List<Run> runs, Person resumedBy, LocalDateTime resumedAt) {
     }
 
     public record Run(ReviewRunRole role, int roundNo, int seqNo, ReviewRunStatus status, LocalDateTime startedAt,
-                      LocalDateTime finishedAt, ReviewRunFailure failureCode, String failureReason) {
+                      LocalDateTime finishedAt, ReviewRunFailure failureCode, String failureReason,
+                      LocalDateTime resetsAt) {
     }
 
     /**

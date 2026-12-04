@@ -51,6 +51,8 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyIterable;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -101,7 +103,8 @@ final class ReviewFixture {
 
     ReviewFixture() {
         Clock clock = Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE);
-        runService = new ProposalReviewRunService(reviewRepository, runRepository, issueRepository, findingRepository, clock);
+        runService = new ProposalReviewRunService(reviewRepository, runRepository, issueRepository, findingRepository,
+                judgmentRepository, clock);
         service = new ProposalReviewService(reviewRepository, findingRepository, issueRepository, runRepository,
                 judgmentRepository, runService, bidRequestRepository, bidDocumentService, proposalService,
                 complianceService, documentCompositionService, winStrategyService, analysisService, aiWorkflowService,
@@ -163,6 +166,12 @@ final class ReviewFixture {
                         .sorted(Comparator.comparingInt(ProposalReviewFinding::getOrderNo)).toList());
         when(findingRepository.countByReviewId(any())).thenAnswer(inv ->
                 (int) findings.stream().filter(f -> f.getReviewId().equals(inv.getArgument(0))).count());
+        doAnswer(inv -> {
+            List<ProposalReviewFinding> gone = new ArrayList<>();
+            inv.<Iterable<ProposalReviewFinding>>getArgument(0).forEach(gone::add);
+            findings.removeAll(gone);
+            return null;
+        }).when(findingRepository).deleteAll(anyIterable());
     }
 
     private void stubIssues() {
@@ -194,6 +203,12 @@ final class ReviewFixture {
             Collection<UUID> ids = inv.getArgument(0);
             return judgments.stream().filter(j -> ids.contains(j.getIssueId())).toList();
         });
+        doAnswer(inv -> {
+            List<ProposalReviewJudgment> gone = new ArrayList<>();
+            inv.<Iterable<ProposalReviewJudgment>>getArgument(0).forEach(gone::add);
+            judgments.removeAll(gone);
+            return null;
+        }).when(judgmentRepository).deleteAll(anyIterable());
         when(judgmentRepository.findByIssueIdAndJudgeAndRoundNo(any(), any(), anyInt())).thenAnswer(inv ->
                 judgments.stream().filter(j -> j.getIssueId().equals(inv.getArgument(0))
                         && j.getJudge() == inv.getArgument(1) && j.getRoundNo() == inv.<Integer>getArgument(2)).findFirst());

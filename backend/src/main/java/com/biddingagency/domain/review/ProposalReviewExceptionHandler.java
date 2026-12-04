@@ -17,6 +17,8 @@ public class ProposalReviewExceptionHandler {
         body.put("message", ex.getMessage());
         if (ex.getReason() != null) {
             body.put("reason", ex.getReason().name());
+        } else if (ex.getResumeBlocker() != null) {
+            body.put("reason", ex.getResumeBlocker());
         }
         if (ex.getRejected() != null) {
             body.put("rejected", ex.getRejected());

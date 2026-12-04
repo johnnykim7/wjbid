@@ -676,7 +676,7 @@ public class LLMPlatformClient {
 
             if (pollResponse.isFailed()) {
                 throw new LLMPlatformException("워크플로우 실행 실패: runId=" + runId + ", error=" + pollResponse.getErrorAsString(),
-                        pollResponse.errorKind());
+                        pollResponse.errorKind(), pollResponse.errorResetsAt());
             }
 
             // run 이 취소(cancelled)되면 completed/failed 가 아니므로 종료 조건에 명시적으로 포함한다.

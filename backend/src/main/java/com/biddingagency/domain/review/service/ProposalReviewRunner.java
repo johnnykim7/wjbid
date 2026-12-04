@@ -13,6 +13,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -34,6 +35,24 @@ public class ProposalReviewRunner {
     /** 회차와 첫 실행 줄은 요청 트랜잭션이 저장한 뒤에 불린다 */
     @Async("llmTaskExecutor")
     public void runAsync(UUID bidRequestId, UUID reviewId) {
+        run(bidRequestId, reviewId);
+    }
+
+    /** BIZ-147 CR-220: 이어 한 회차. 되돌린 실행이 쓰던 Aimbase 실행의 중지를 요청한 뒤 같은 순서로 부르고 완료된 실행은 건너뛴다 */
+    @Async("llmTaskExecutor")
+    public void resumeAsync(UUID bidRequestId, UUID reviewId, List<String> staleWorkflowRunIds) {
+        resume(bidRequestId, reviewId, staleWorkflowRunIds);
+    }
+
+    public void resume(UUID bidRequestId, UUID reviewId, List<String> staleWorkflowRunIds) {
+        for (String workflowRunId : staleWorkflowRunIds) {
+            try {
+                llmPlatformClient.cancelWorkflowRun(workflowRunId);
+            } catch (Exception e) {
+                // 시한이나 서버 재시작으로 멈춘 옛 실행이 끝났거나 Aimbase 가 받지 않아도 이어 하기는 진행한다
+                log.warn("[CR-220] 옛 리뷰 실행 중지 요청 실패: review={}, workflowRun={}, reason={}", reviewId, workflowRunId, e.getMessage());
+            }
+        }
         run(bidRequestId, reviewId);
     }
 
@@ -84,12 +103,16 @@ public class ProposalReviewRunner {
 
     private boolean call(UUID bidRequestId, UUID reviewId, ReviewRunRole role, int roundNo) {
         ProposalReviewRun run = runService.openRun(reviewId, role, roundNo);
+        if (run.isDone()) {
+            return true;
+        }
         UUID runId = run.getId();
         try {
             invoke(role, input(bidRequestId, reviewId, role, roundNo), workflowRunId -> runService.recordWorkflowRun(runId, workflowRunId));
         } catch (LLMPlatformException e) {
-            log.warn("[CR-212] 리뷰 워크플로우 실패: review={}, {}, kind={}", reviewId, run.label(), e.getErrorKind(), e);
-            runService.failRun(runId, failure(e), e.getMessage());
+            log.warn("[CR-212] 리뷰 워크플로우 실패: review={}, {}, kind={}, resetsAt={}", reviewId, run.label(),
+                    e.getErrorKind(), e.getResetsAt(), e);
+            runService.failRun(runId, failure(e), e.getMessage(), e.getResetsAt());
             return false;
         }
         return runService.finishRun(runId);

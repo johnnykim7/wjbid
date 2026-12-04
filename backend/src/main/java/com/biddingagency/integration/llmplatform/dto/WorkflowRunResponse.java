@@ -5,6 +5,9 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import com.biddingagency.integration.llmplatform.WorkflowErrorKind;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 
 /**
@@ -73,6 +76,18 @@ public class WorkflowRunResponse {
     /** CR-212: 실패 종류(Aimbase CR-210 4절의 error.kind). 객체가 아니거나 모르는 값이면 null */
     public WorkflowErrorKind errorKind() {
         return error instanceof Map<?, ?> m ? WorkflowErrorKind.parse(m.get("kind")) : null;
+    }
+
+    /** CR-220: 구독 한도가 풀리는 시각(Aimbase CR-219 의 error.resetsAt, ISO-8601 시간대 포함). 없거나 읽을 수 없으면 null */
+    public Instant errorResetsAt() {
+        if (!(error instanceof Map<?, ?> m) || m.get("resetsAt") == null) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(m.get("resetsAt").toString().trim()).toInstant();
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     @JsonProperty("startedAt")

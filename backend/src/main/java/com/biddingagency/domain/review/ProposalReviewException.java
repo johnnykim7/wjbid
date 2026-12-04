@@ -38,15 +38,28 @@ public class ProposalReviewException extends RuntimeException {
     private final HttpStatus status;
     private final String code;
     private final StartBlocker reason;
+    /** CR-220: 이어 하기를 막는 사유. 시작 조건 사유이거나 RESUME_ 로 시작하는 이어 하기 사유다 */
+    private final String resumeBlocker;
     private final List<Rejection> rejected;
 
     private ProposalReviewException(HttpStatus status, String code, StartBlocker reason, List<Rejection> rejected,
                                     String message) {
+        this(status, code, reason, null, rejected, message);
+    }
+
+    private ProposalReviewException(HttpStatus status, String code, StartBlocker reason, String resumeBlocker,
+                                    List<Rejection> rejected, String message) {
         super(message);
         this.status = status;
         this.code = code;
         this.reason = reason;
+        this.resumeBlocker = resumeBlocker;
         this.rejected = rejected;
+    }
+
+    public static ProposalReviewException notResumable(String blocker) {
+        return new ProposalReviewException(HttpStatus.CONFLICT, "REVIEW_NOT_RESUMABLE", null, blocker, null,
+                "지금은 전체 리뷰를 이어 할 수 없습니다");
     }
 
     public static ProposalReviewException notStartable(StartBlocker reason) {

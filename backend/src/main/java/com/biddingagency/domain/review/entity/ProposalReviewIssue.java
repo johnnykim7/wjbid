@@ -104,6 +104,16 @@ public class ProposalReviewIssue extends BaseEntity {
         this.criteriaJson = criteria;
     }
 
+    /** CR-220: 다시 부를 판정관이 남긴 판정을 지운다 */
+    public void clearArbitration() {
+        this.verdict = null;
+        this.verdictSource = null;
+        this.findingType = null;
+        this.critical = null;
+        this.arbiterReason = null;
+        this.criteriaJson = null;
+    }
+
     /** 판정관을 거치지 않은 판단 필요. 유형과 치명은 들어 있는 지적에서 정한다(BIZ-165) */
     public void needsDecision(ReviewVerdictSource source, ReviewFindingType type, boolean critical) {
         this.verdict = ReviewVerdict.NEEDS_DECISION;

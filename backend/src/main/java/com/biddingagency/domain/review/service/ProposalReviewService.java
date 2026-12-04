@@ -86,6 +86,10 @@ public class ProposalReviewService {
     static final int PROBLEM_MAX = 2000;
     static final int BASIS_MAX = 1000;
     static final String BOTH = "BOTH";
+    static final String RESUME_NO_REVIEW = "RESUME_NO_REVIEW";
+    static final String RESUME_NOT_FAILED = "RESUME_NOT_FAILED";
+    static final String RESUME_LEGACY = "RESUME_LEGACY";
+    static final String RESUME_BODY_CHANGED = "RESUME_BODY_CHANGED";
 
     private final ProposalReviewRepository reviewRepository;
     private final ProposalReviewFindingRepository findingRepository;
@@ -181,6 +185,25 @@ public class ProposalReviewService {
         runService.openRun(reviewId, ReviewRunRole.REVIEWER_CLAUDE, 1);
         afterCommit(() -> runner.runAsync(bidRequestId, reviewId));
         log.info("[CR-212] 전체 리뷰 시작: bidRequest={}, review={}, sections={}", bidRequestId, reviewId, hashes.size());
+        return overviewOf(bidRequest);
+    }
+
+    /**
+     * BIZ-147 CR-220: 실패한 지금 회차를 실패한 단계부터 이어 한다. 조건이 맞지 않으면 바꾸는 것 없이 409 다.
+     * 같은 회차와 실패한 실행 줄을 되돌리고 커밋 뒤에 실행 순서를 다시 부른다.
+     */
+    @Transactional
+    public Overview resume(UUID bidRequestId, UUID adminId) {
+        BidRequest bidRequest = lockedBidRequest(bidRequestId);
+        ProposalReview review = current(bidRequestId);
+        String blocker = resumeBlocker(bidRequest, tree(bidRequest), review);
+        if (blocker != null) {
+            throw ProposalReviewException.notResumable(blocker);
+        }
+        UUID reviewId = review.getId();
+        List<String> stale = runService.reopen(reviewId, adminId);
+        afterCommit(() -> runner.resumeAsync(bidRequestId, reviewId, stale));
+        log.info("[CR-220] 전체 리뷰 이어 하기: bidRequest={}, review={}, staleRuns={}", bidRequestId, reviewId, stale);
         return overviewOf(bidRequest);
     }
 
@@ -530,8 +553,10 @@ public class ProposalReviewService {
         ProposalReview review = current(bidRequestId);
         List<DocumentSections> tree = tree(bidRequest);
         StartBlocker blocker = startBlocker(bidRequest, tree, review);
+        String resumeBlocker = resumeBlocker(bidRequest, tree, review);
         if (review == null) {
-            return new Overview(null, blocker == null, blocker == null ? null : blocker.name(), Summary.EMPTY, List.of());
+            return new Overview(null, blocker == null, blocker == null ? null : blocker.name(), false, resumeBlocker,
+                    Summary.EMPTY, List.of());
         }
         Map<UUID, ProposalSection> sections = sectionsById(tree);
         Map<UUID, BidDocument> sectionDocument = new HashMap<>();
@@ -590,13 +615,14 @@ public class ProposalReviewService {
         }
         List<Run> runs = runRepository.findByReviewIdOrderBySeqNoAsc(review.getId()).stream()
                 .map(r -> new Run(r.getRole(), r.getRoundNo(), r.getSeqNo(), r.getStatus(), r.getStartedAt(),
-                        r.getFinishedAt(), r.getFailureCode(), r.getFailureReason()))
+                        r.getFinishedAt(), r.getFailureCode(), r.getFailureReason(), r.getResetsAt()))
                 .toList();
         Review head = new Review(review.getId(), review.getStatus(), review.getPhase(), review.isLegacy(),
                 review.getEvaluationMethod(), analysisService.person(review.getStartedBy()), review.getStartedAt(),
-                review.getFinishedAt(), review.getFailureReason(), review.getFindingCount(), runs);
-        return new Overview(head, blocker == null, blocker == null ? null : blocker.name(),
-                new Summary(valid, critical, needsDecision, notValid, open, applied, declined, staleCount), views);
+                review.getFinishedAt(), review.getFailureReason(), review.getFindingCount(), runs,
+                review.getResumedBy() == null ? null : analysisService.person(review.getResumedBy()), review.getResumedAt());
+        return new Overview(head, blocker == null, blocker == null ? null : blocker.name(), resumeBlocker == null,
+                resumeBlocker, new Summary(valid, critical, needsDecision, notValid, open, applied, declined, staleCount), views);
     }
 
     private static List<Location> locations(ProposalReviewFinding f, Map<UUID, ProposalSection> sections,
@@ -626,6 +652,37 @@ public class ProposalReviewService {
         notice.put("open", done ? overview.summary().open() : 0);
         notice.put("stale", done ? overview.summary().stale() : 0);
         return notice;
+    }
+
+    /**
+     * BIZ-147 CR-220: 이어 하기를 막는 사유 하나. 회차 없음, 실패가 아님, 예전 회차, 시작 조건, 본문이나 절 구성이 바뀜 차례로 본다.
+     * 본문 지문은 실패 회차에서만 센다.
+     */
+    private String resumeBlocker(BidRequest bidRequest, List<DocumentSections> tree, ProposalReview review) {
+        if (review == null) {
+            return RESUME_NO_REVIEW;
+        }
+        if (!review.isFailed()) {
+            return RESUME_NOT_FAILED;
+        }
+        if (review.isLegacy()) {
+            return RESUME_LEGACY;
+        }
+        StartBlocker start = startBlocker(bidRequest, tree, review);
+        if (start != null) {
+            return start.name();
+        }
+        return bodyChanged(review, tree) ? RESUME_BODY_CHANGED : null;
+    }
+
+    /** 시작 때 남긴 절 지문과 지금 절 구성, 절마다 본문 지문이 하나라도 다르면 true */
+    private boolean bodyChanged(ProposalReview review, List<DocumentSections> tree) {
+        List<ProposalSection> sections = tree.stream().flatMap(d -> d.sections().stream()).toList();
+        if (review.getSectionsJson() == null || review.getSectionsJson().size() != sections.size()) {
+            return true;
+        }
+        Map<UUID, String> now = currentHashes(sections);
+        return sections.stream().anyMatch(s -> !Objects.equals(review.sectionHash(s.getId()), now.get(s.getId())));
     }
 
     /** BIZ-147. 상태가 맞지 않으면 그 사유 하나를 낸다 */

@@ -51,6 +51,13 @@ public class ProposalReviewAdminController {
         return ResponseEntity.ok(reviewService.start(id, userDetails.getMember().getId()));
     }
 
+    @PostMapping("/review/resume")
+    @Operation(summary = "전체 리뷰 이어 하기", description = "실패한 지금 회차를 실패한 단계부터 이어 한다(BIZ-147 CR-220). 막히면 409 와 reason")
+    public ResponseEntity<Overview> resume(@PathVariable UUID id,
+                                           @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(reviewService.resume(id, userDetails.getMember().getId()));
+    }
+
     @PostMapping("/review/apply")
     @Operation(summary = "리뷰 지적 반영", description = "판정할 지적 단위. 거부 조건(BIZ-146)에 하나라도 걸리면 409 와 rejected. 받으면 202 와 다시 쓸 절 목록")
     public ResponseEntity<ApplyResult> apply(@PathVariable UUID id,
