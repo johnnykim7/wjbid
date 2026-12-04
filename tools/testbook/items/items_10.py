@@ -3795,4 +3795,87 @@ dict(id='IT-10-214', flow='전체 리뷰 이어 하기', kind='예외', title='A
      pair={1: [1], 2: [2]},
      req=['BID-DOC-012'], fc=['BID-DOC-012'], screen='', src=['CR-220']),
 
+dict(id='IT-10-215', flow='고객 서류 읽기', kind='정상', title='계열사 보유장비 목록이 들어 있는 서류를 다시 읽으면 장비 줄 사실에 주인이 계열사 이름으로 붙는다',
+     pre='상용, CR-219 서버와 워크플로우 반영 뒤, 군산 고정 세트 3회차 입찰 건(장비표가 들어 있는 고객 서류를 올림)',
+     steps='1. 관리자 고객 서류 다시 읽기를 force 로 장비표가 들어 있는 서류에 부르고 끝날 때까지 기다린다\n'
+           '2. 그 서류의 document_readings.facts_json 에서 EQUIPMENT 사실을 꺼낸다\n'
+           '3. 같은 서류의 COMPANY 사실을 꺼낸다',
+     expect='1. 2단계 장비표 쪽 장비 줄 사실마다 holder 가 있고 그 값이 장비표에 적힌 계열사 이름이다\n'
+            '2. 3단계 신청 회사 상호 사실에는 holder 가 없다',
+     judge=['서버', '서버'],
+     pair={1: [2], 2: [3]},
+     req=['BID-DOC-005'], fc=['BID-DOC-005'], screen='관리자 /bid-requests/{id}', pri='High', src=['CR-219']),
+
+dict(id='IT-10-216', flow='AI 제안서 작성', kind='정상', title='계열사 장비표로 답하는 절의 첫 검증에 제공, 자사 보유, 장비 충족 단정 환각이 없다',
+     pre='상용, IT-10-215 뒤 군산 고정 세트 3회차 입찰 건의 입찰 분석, 수주 전략, 목차 기획, 본문 작성이 끝난 상태',
+     steps='1. 그 건 입찰 분석의 decision_json.conditions 를 본다\n'
+           '2. 장비를 다루는 절(가격, 경험이나 프로그램 관리 등)의 verification_log 첫 LLM 검증(attempt 2)의 hallucinations 를 본다\n'
+           '3. 그 절의 본문 블록에서 계열사 이름이 들어 있는 문장을 본다\n'
+           '4. GET /admin/bid-requests/{id}/submission-check 를 부른다',
+     expect='1. 1단계 조건에 계열사 장비를 이 계약에 제공하는 약정을 확인하라는 줄이 있다\n'
+            '2. 2단계 환각 가운데 계열사 제공, 자사 장비, 장비 충족 단정이 사유인 것이 0건이다\n'
+            '3. 3단계 계열사 장비를 그 회사가 가진 것으로 쓰고 이 계약에 제공한다거나 자사 장비라는 문장이 없다\n'
+            '4. 4단계 계약자 장비 제공 요구 줄은 동등 확인(EQUIVALENCE_CHECK)이다',
+     judge=['서버', '서버', '서버', '서버'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4]},
+     req=['BID-DOC-001'], fc=['BID-DOC-001', 'BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High', src=['CR-219']),
+
+dict(id='IT-10-217', flow='고객 서류 읽기', kind='예외', title='주인 칸이 없는 옛 읽기 결과도 그대로 전달되고 다시 읽기를 해야 주인이 생긴다',
+     pre='서버 레포 단위시험(DocumentReadingServiceTest)',
+     steps='1. holder 없이 저장된 facts_json 의 서류로 sourceDocuments, clientDocuments, designInputDocuments 를 만든다\n'
+           '2. 같은 서류의 다시 읽기 결과로 holder 가 있는 사실을 저장한 뒤 셋을 다시 만든다',
+     expect='1. 1단계 세 목록의 사실에 holder 칸이 없고 나머지 칸은 지금과 같다\n'
+            '2. 2단계 세 목록의 그 사실에 holder 가 저장한 값으로 실린다',
+     judge=['단위', '단위'],
+     pair={1: [1], 2: [2]},
+     req=['BID-DOC-005'], fc=['BID-DOC-005'], screen='없음', pri='Medium', src=['CR-219']),
+
+dict(id='IT-10-218', flow='고객 서류 읽기', kind='예외', title='주인 칸이 비었거나 빈칸뿐이면 저장하지 않는다',
+     pre='서버 레포 단위시험(DocumentReadingServiceTest)',
+     steps='1. holder 가 빈 글인 사실을 저장한다\n'
+           '2. holder 가 빈칸 셋인 사실을 저장한다\n'
+           '3. holder 앞뒤에 빈칸이 있는 사실을 저장한다',
+     expect='1. 1단계 저장된 사실에 holder 칸이 없다\n'
+            '2. 2단계 저장된 사실에 holder 칸이 없다\n'
+            '3. 3단계 holder 가 앞뒤 빈칸을 뺀 값이다',
+     judge=['단위', '단위', '단위'],
+     pair={1: [1], 2: [2], 3: [3]},
+     req=['BID-DOC-005'], fc=['BID-DOC-005'], screen='없음', pri='Medium', src=['CR-219']),
+
+dict(id='IT-10-219', flow='고객 서류 읽기', kind='예외', title='같은 서류의 읽기 결과 저장이 두 번 오면 나중 저장의 주인 칸이 남는다',
+     pre='서버 레포 단위시험(DocumentReadingServiceTest)',
+     steps='1. 같은 읽기 회차에 holder 가 A 인 사실로 저장한다\n'
+           '2. 이어서 holder 가 B 인 사실로 저장한다\n'
+           '3. 읽는 중인 서류에 다시 읽기를 부른다',
+     expect='1. 2단계 뒤 저장된 사실의 holder 가 B 다\n'
+            '2. 3단계 그 서류는 건너뛰고 읽는 중이 아닌 서류만 워크플로우 입력이다',
+     judge=['단위', '단위'],
+     pair={1: [2], 2: [3]},
+     req=['BID-DOC-005'], fc=['BID-DOC-005'], screen='없음', pri='Low', src=['CR-219']),
+
+dict(id='IT-10-220', flow='AI 제안서 작성', kind='예외', title='Aimbase 워크플로우 다섯이 연결을 바꾸지 않고 다른 회사 사실 기준이 든 지시문으로 올라간다',
+     pre='상용 Aimbase, 올리기 전에 받아 둔 상용 현행 정의 다섯',
+     steps='1. 올리기 전과 뒤의 client-document-read, bid-analysis, proposal-section-plan, proposal-write-section, proposal-verify-fidelity 정의의 connection_id 를 맞댄다\n'
+           '2. 올린 client-document-read 의 지시와 응답 꼴을 본다\n'
+           '3. 올린 bid-analysis, proposal-section-plan 지시를 본다\n'
+           '4. 올린 proposal-write-section, proposal-verify-fidelity 지시를 본다',
+     expect='1. 1단계 다섯 정의의 connection_id 가 올리기 전과 같다\n'
+            '2. 2단계 지시에 holder 규칙이 있고 응답 꼴 사실 칸에 holder 가 있다\n'
+            '3. 3단계 다른 회사 자원을 자사 자원으로 쓰지 않는다는 줄과 제공 약정이 없으면 결정 조건을 내라는 줄(bid-analysis)이 있다\n'
+            '4. 4단계 두 지시문에 다른 회사 사실은 그 회사 보유로만 쓰고 제공, 자사 보유, 장비 충족은 고객 확인이 있을 때만이라는 줄과, 섞인 서류, 인력과 실적, 양식 회사 칸, 표기만 다른 같은 회사는 고객 회사로 보는 줄이 있다',
+     judge=['서버', '서버', '서버', '서버'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4]},
+     req=['BID-DOC-001'], fc=['BID-DOC-005', 'BID-DOC-001'], screen='Aimbase 워크플로우', pri='High', src=['CR-219']),
+
+dict(id='IT-10-221', flow='AI 제안서 작성', kind='예외', title='고객 확인에 계열사 장비 제공 약정이 있으면 절이 확인 내용대로 제공을 쓰고 검증이 환각으로 보지 않는다',
+     pre='상용, IT-10-216 의 입찰 건, 입찰 분석 결정 조건에 계열사 장비 제공 약정 확인 줄이 있고 결정이 조건부 Go. 고객 확인 기록은 상용 쓰기라 사용자 승인 뒤',
+     steps='1. 관리자가 수주 전략 화면에서 그 조건에 고객 확인(제공 약정 내용)을 기록하고 수주 전략을 다시 실행해 승인한다\n'
+           '2. 장비를 다루는 절을 다시 작성한다\n'
+           '3. 그 절의 본문 블록과 verification_log 마지막 LLM 검증을 본다',
+     expect='1. 3단계 본문이 확인 내용에 적힌 만큼 계열사 장비 제공을 쓰고, 확인 내용에 없는 수량, 기간, 약정 종류는 그 값 자리만 자리표시다\n'
+            '2. 3단계 검증 환각 가운데 그 제공 문장이 사유인 것이 0건이다',
+     judge=['서버', '서버'],
+     pair={1: [3], 2: [3]},
+     req=['BID-DOC-009'], fc=['BID-DOC-005', 'BID-DOC-009'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-219']),
+
 ]

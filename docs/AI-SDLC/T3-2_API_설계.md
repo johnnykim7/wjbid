@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.71 | 최종 수정: 2026-12-04 | 관련 CR: CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.72 | 최종 수정: 2026-12-04 | 관련 CR: CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1516,3 +1516,26 @@ app.aimbase:
 - 지시: 영문 제안서 글을 한국어 업무 문서체로 옮긴다. 칸마다 따로 옮기고 칸을 합치거나 나누지 않는다. REQ ID, CLIN 번호, FAR, DFARS 조항 번호, 숫자, 금액, 날짜, 회사와 사람 이름, 대괄호 자리표시는 원문 그대로 둔다
 - 설정 키는 `app.aimbase.workflows.document-translation` 이고 조각 글자 수는 `app.document-translation.chunk-chars`(기본 6000)다
 - 정의는 `docs/workflows/translate-bid-document.steps.json` 이다. Aimbase 에 등록하기 전에 상용 현행 번역 워크플로우(translate-opportunity-description)의 연결과 대조한다
+
+## CR-219: 계열사 장비 서류 작성 기준
+
+### MCP 도구 변경
+
+- `save_client_document_facts`: results 의 사실에 holder(사실 주인)가 있으면 앞뒤 빈칸을 빼고 저장한다. 비었거나 빈칸뿐이면 칸을 두지 않는다(BIZ-170). 다른 칸과 저장 규칙은 그대로다
+- `get_proposal_design_input`, `get_section_plan_input`, 입찰 분석과 수주 전략 입력의 clientDocuments: facts 요약 줄에 holder 가 있으면 싣는다. 꼴은 `{category, key, value, holder}` 이고 holder 는 있을 때만 있다
+- `get_section_context`, `get_section_verify_input` 의 clientDocuments: 사실 줄에 holder 가 있으면 싣는다. 꼴은 `{category, key, value, page, holder}` 이다. sourceDocuments 와 증빙 블록 attachments 는 저장된 사실을 그대로 실으므로 holder 가 같이 간다
+- 도구 설명의 사실 꼴에 holder 를 더한다. CR-219 전에 읽은 서류의 사실에는 holder 가 없다
+
+### 워크플로우
+
+| 워크플로우 | 바뀌는 것 |
+|-----------|----------|
+| client-document-read | 지시에 사실 주인 규칙, response_schema 의 facts 줄에 holder |
+| bid-analysis | 리포트와 결정 지시에 다른 회사 자원을 고객 회사 자원으로 채점하지 않는 줄과 제공 약정이 없으면 결정 조건을 내는 줄 |
+| proposal-section-plan | 지킬 것에 다른 회사 사실 줄 |
+| proposal-write-section | 회사 사실 규칙 옆에 다른 회사 사실 기준, 스스로 점검 한 줄 |
+| proposal-verify-fidelity | 회사 사실 대조에 다른 회사 사실 기준(그 회사 보유는 환각 아님, 고객 확인 없는 제공, 고객 회사 보유, 과업 장비 충족은 환각) |
+
+- 연결(connection_id)과 단계 구성은 바뀌지 않는다. 올리기 전에 상용 현행 정의와 연결 등 핵심 칸을 대조한다
+- 수주 전략(win-strategy) 지시는 바꾸지 않는다. 군산 1회차 수주 전략은 장비표를 계열사 소유로 근거 칸에 적었고 2회차는 계열사 장비를 쓰지 않았다(12/04 상용 실측). 입력의 clientDocuments 에는 holder 가 실린다
+

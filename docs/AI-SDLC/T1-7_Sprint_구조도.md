@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform Sprint 구조도
 
-> 설계 버전: 1.28 | 최종 수정: 2026-12-04 | 관련 CR: CR-220, CR-216, CR-215, CR-213, CR-212, CR-207, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-137, CR-140, CR-141, CR-142, CR-146, CR-147, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186
+> 설계 버전: 1.29 | 최종 수정: 2026-12-04 | 관련 CR: CR-219, CR-220, CR-216, CR-215, CR-213, CR-212, CR-207, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-137, CR-140, CR-141, CR-142, CR-146, CR-147, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186
 
 > 단계: 1. Requirements | 설계
 
@@ -152,6 +152,8 @@ flowchart LR
 | BID-DOC-001, BID-COMP-004 | 가격 표 수정공고와 CLIN 번호 대조 (CR-213) | 작업 CR-213-1, BID-DOC-008 | X006AF 가 든 절이 실패로 저장되고 고칠 것에 그 번호, X005AA 는 통과, 11 Months 와 6개월 기간이면 막는 이유 17건과 불일치 줄 17개 | BE, FE | 설계중 |
 | 작업 CR-215-1 | 한글 번역 표 bid_document_translations, 마이그레이션 V75, 워크플로우 translate-bid-document 정의와 Aimbase 등록 (CR-215) | 없음 | Flyway 로 한 번 돈다, 올리기 전 상용 번역 워크플로우 연결과 대조, 문단 둘을 보내면 같은 id 둘의 한글이 온다 | BE | 설계중 |
 | BID-EDIT-004 | 한글 번역 보기 (CR-215) | 작업 CR-215-1, BID-EDIT-001, BID-DOC-003 | 「한글 번역 만들기」 뒤 진행 수가 오르고 번역 끝이면 문서 전체가 같은 짜임의 한글로 보임, 영문 저장 뒤 예전 버전 번역 줄과 「다시 번역」, 문서 PDF 와 Word 파일에 한글 없음 | BE, FE | 설계중 |
+| 작업 CR-219-1 | 워크플로우 다섯 지시문(client-document-read 사실 주인 규칙과 응답 꼴 holder, bid-analysis 다른 회사 자원과 결정 조건, proposal-section-plan, proposal-write-section, proposal-verify-fidelity 다른 회사 사실 기준)과 Aimbase 반영 (CR-219) | 없음 | 올리기 전 상용 현행 정의와 연결 대조, 다섯 정의의 연결이 그대로이고 지시문에 다른 회사 사실 기준이 있음 | BE | 설계중 |
+| BID-DOC-004, BID-DOC-005, BID-DOC-006, BID-DOC-011 | 다른 회사 서류 사실 작성 기준 (CR-219) | 작업 CR-219-1, BID-DOC-009 | 사실 주인 저장과 전달(빈 주인은 저장하지 않음, 옛 읽기 결과는 그대로), 군산 고정 세트 3회차에서 장비표 다시 읽기 뒤 장비 사실에 계열사 주인, 결정 조건에 제공 약정 확인 줄, 장비를 다루는 절 첫 검증에 계열사 제공 단정 환각 0건 | BE | 설계중 |
 | BID-MOBILE-001, BID-MOBILE-002, BID-MOBILE-003 | 고객 사이트 휴대폰 화면 (CR-216) | BID-PAGE-001, 고객 사이트 전 화면 | 휴대폰 폭 360px, 390px, 430px 와 태블릿 폭 768px, 1024px 에서 고객 화면 53개 모두 쪽 가로 스크롤 없음, 1440px PC 화면이 바꾸기 전과 같음, 「전체메뉴」 열기와 닫기, 4 ~ 8칸 표가 카드로 보임 | FE | 설계중 |
 
 ### Sprint 7: 문서 편집 + 서비스 요금
