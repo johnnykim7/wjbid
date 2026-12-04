@@ -35,6 +35,8 @@ const OPEN_QUERY: CollectedQuery = { openOnly: true, latestOnly: true }
 /** 검색어가 있으면 마감 지난 공고와 낙찰 공지까지, 마감 전 공고 먼저 (CR-187, BIZ-098) */
 const SEARCH_QUERY: CollectedQuery = { latestOnly: true, sort: 'OPEN_FIRST' }
 const PAGE_SIZE = 20
+/** 표 머리 이름. 휴대폰 화면 카드에서는 같은 이름이 값 앞에 붙는다(CR-216) */
+const HEAD = { sol: '공고번호 / NAICS', title: '공고명 / 발주처', type: '공고유형', posted: '공고일', deadline: '마감일', bookmark: '관심' } as const
 
 /** 판정할 수 없는 공고(분석 전, 참가 자격 0개)는 - 로 둔다 */
 function VerdictCell({ verdict }: { verdict?: EligibilityVerdict }) {
@@ -176,7 +178,7 @@ export default function SearchPage() {
       />
       <div className="space-y-6">
         {/* Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-4 mb-6">
           <StatCard
             label={T.stat}
             value={openTotal != null ? openTotal.toLocaleString() : '-'}
@@ -213,7 +215,7 @@ export default function SearchPage() {
 
         {/* Filter Bar */}
         <div className="bg-white p-4 rounded-xl border border-line shadow-sm mb-4">
-          <form onSubmit={handleSearch} className="flex flex-col md:flex-row gap-4 items-center">
+          <form onSubmit={handleSearch} className="flex flex-row gap-2 md:gap-4 items-center">
             <div className="flex-1 w-full relative">
               <i className="fa-solid fa-search absolute left-3 top-1/2 -translate-y-1/2 text-ink-mute text-sm z-10" />
               <Input
@@ -224,7 +226,7 @@ export default function SearchPage() {
                 className="w-full pl-10"
               />
             </div>
-            <div className="flex gap-2 w-full md:w-auto flex-wrap">
+            <div className="flex gap-2 flex-none flex-wrap">
               <Button type="submit">
                 <i className="fa-solid fa-search mr-1" /> 검색
               </Button>
@@ -251,16 +253,16 @@ export default function SearchPage() {
           ) : (
             <>
               <div className="overflow-x-auto">
-                <Table>
+                <Table className="mcard">
                   <TableHeader>
                     <tr>
-                      <TableHead className="w-48">공고번호 / NAICS</TableHead>
-                      <TableHead>공고명 / 발주처</TableHead>
-                      <TableHead className="w-28">공고유형</TableHead>
-                      <TableHead className="w-28">공고일</TableHead>
-                      <TableHead className="w-36">마감일</TableHead>
+                      <TableHead className="w-48">{HEAD.sol}</TableHead>
+                      <TableHead>{HEAD.title}</TableHead>
+                      <TableHead className="w-28">{HEAD.type}</TableHead>
+                      <TableHead className="w-28">{HEAD.posted}</TableHead>
+                      <TableHead className="w-36">{HEAD.deadline}</TableHead>
                       <TableHead className="w-32 text-center">{VERDICT_TEXT.cols.verdict}</TableHead>
-                      <TableHead className="w-24 text-center">관심</TableHead>
+                      <TableHead className="w-24 text-center">{HEAD.bookmark}</TableHead>
                     </tr>
                   </TableHeader>
                   <TableBody>
@@ -279,7 +281,7 @@ export default function SearchPage() {
                             <div className="text-xs text-ink-mute mt-1">NAICS: {bid.naicsCode}</div>
                           )}
                         </TableCell>
-                        <TableCell className="align-top">
+                        <TableCell className="align-top" data-main>
                           <div className="font-semibold text-ink text-sm mb-1 line-clamp-2">
                             {bid.titleKo || bid.title}
                           </div>
@@ -288,13 +290,13 @@ export default function SearchPage() {
                             {bid.agencyName}
                           </div>
                         </TableCell>
-                        <TableCell className="align-top text-sm text-ink-sub">
+                        <TableCell className="align-top text-sm text-ink-sub" data-mhide={!(bid.typeKo || bid.type) || undefined}>
                           {bid.typeKo || bid.type || '-'}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap align-top text-sm text-ink-sub">
+                        <TableCell className="whitespace-nowrap align-top text-sm text-ink-sub" data-label={HEAD.posted}>
                           {bid.postedDate || '-'}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap align-top">
+                        <TableCell className="whitespace-nowrap align-top" data-label={HEAD.deadline}>
                           <div className="flex items-center gap-1.5">
                             <span className="text-sm text-ink-sub">{bid.responseDeadline?.slice(0, 10) || '-'}</span>
                             <DdayBadge deadline={bid.responseDeadline?.slice(0, 10)} />

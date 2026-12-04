@@ -40,8 +40,8 @@ export default function DisclaimerPage() {
         </p>
       </div>
 
-      <div className="max-w-3xl mx-auto px-6 py-16">
-        <div className="rounded-xl border border-brand-line bg-brand-softer p-6 mb-8">
+      <div className="max-w-3xl mx-auto px-6 py-16 max-md:px-0 max-md:pt-2 max-md:pb-4">
+        <div className="rounded-xl border border-brand-line bg-brand-softer p-6 mb-8 max-md:px-4 max-md:py-[18px]">
           <p className="text-sm font-semibold text-ink leading-relaxed">
             본 서비스는 낙찰을 보장하지 않으며, 입찰서의 최종 제출 및 서명은 고객의 책임입니다.
           </p>
@@ -49,7 +49,7 @@ export default function DisclaimerPage() {
 
         <div className="space-y-6">
           {SECTIONS.map((s) => (
-            <div key={s.no} className="bg-white rounded-xl border border-line p-6">
+            <div key={s.no} className="bg-white rounded-xl border border-line p-6 max-md:px-4 max-md:py-[18px]">
               <h2 className="text-base font-bold text-ink mb-2">
                 {s.no}. {s.title}
               </h2>

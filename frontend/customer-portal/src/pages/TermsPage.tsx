@@ -50,10 +50,10 @@ export default function TermsPage() {
         </p>
       </div>
 
-      <div className="max-w-3xl mx-auto px-6 py-16">
+      <div className="max-w-3xl mx-auto px-6 py-16 max-md:px-0 max-md:pt-2 max-md:pb-4">
         <div className="space-y-6">
           {ARTICLES.map((a) => (
-            <div key={a.no} className="bg-white rounded-xl border border-line p-6">
+            <div key={a.no} className="bg-white rounded-xl border border-line p-6 max-md:px-4 max-md:py-[18px]">
               <h2 className="text-base font-bold text-ink mb-2">
                 {a.no} ({a.title})
               </h2>

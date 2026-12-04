@@ -171,7 +171,7 @@ export default function ProposalsPage() {
   const activeDoc = documents[activeDocIdx]
 
   return (
-    <div className="p-6">
+    <div className="p-6 max-md:px-0 max-md:pb-0 max-md:pt-2">
       <div className="flex justify-between items-center mb-6">
         <div>
           <h2 className="text-xl font-bold text-ink">내 제안서 관리</h2>
@@ -188,9 +188,9 @@ export default function ProposalsPage() {
           description="입찰 검색 화면에서 제안서 작성 버튼을 눌러 시작하세요."
         />
       ) : (
-        <div className="flex gap-6 h-[calc(100vh-220px)]">
+        <div className="flex gap-6 h-[calc(100vh-220px)] max-md:flex-col max-md:h-auto max-md:gap-3.5">
           {/* Left: List */}
-          <div className="w-80 flex-shrink-0 bg-white border border-line rounded-xl shadow-sm overflow-hidden flex flex-col">
+          <div className="w-80 flex-shrink-0 bg-white border border-line rounded-xl shadow-sm overflow-hidden flex flex-col max-md:w-full max-md:max-h-80">
             <div className="px-4 py-3 border-b border-line bg-surface">
               <p className="text-xs font-bold text-ink-mute uppercase tracking-wider">
                 제안서 목록 ({proposals.length})
@@ -237,7 +237,7 @@ export default function ProposalsPage() {
           </div>
 
           {/* Right: Document Viewer */}
-          <div className="flex-1 bg-surface rounded-xl border border-line overflow-hidden flex flex-col">
+          <div className="flex-1 bg-surface rounded-xl border border-line overflow-hidden flex flex-col max-md:min-h-[70vh]">
             {!selected ? (
               <div className="flex-1 flex items-center justify-center text-ink-mute">
                 <p>좌측 목록에서 제안서를 선택하세요.</p>
@@ -275,7 +275,7 @@ export default function ProposalsPage() {
 
                 {/* Doc tabs (if multiple) */}
                 {documents.length > 1 && (
-                  <div className="bg-white border-b border-line px-6 flex gap-1 flex-shrink-0 overflow-x-auto">
+                  <div className="bg-white border-b border-line px-6 flex gap-1 flex-shrink-0 overflow-x-auto max-md:px-1.5 max-md:gap-0">
                     {documents.map((doc, idx) => (
                       <DsButton
                         key={doc.id}
@@ -283,7 +283,7 @@ export default function ProposalsPage() {
                         size="sm"
                         onClick={() => setActiveDocIdx(idx)}
                         className={cn(
-                          'h-auto rounded-none px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition hover:bg-transparent',
+                          'h-auto rounded-none px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition hover:bg-transparent max-md:flex-none max-md:px-2.5 max-md:py-3',
                           idx === activeDocIdx
                             ? 'border-brand text-brand'
                             : 'border-transparent text-ink-mute hover:text-ink-sub'

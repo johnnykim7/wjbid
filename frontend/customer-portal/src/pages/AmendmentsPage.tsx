@@ -67,7 +67,7 @@ export default function AmendmentsPage() {
             </>
           )}
         </div>
-        <table className="otbl">
+        <table className="otbl mcard">
           <thead>
             <tr>
               <th>{t.head.title}</th>
@@ -110,11 +110,11 @@ function GroupRows({ group: g, open, onToggle }: { group: AmendmentGroup; open: 
           {g.deadlineChanged && <span className="tag2">{t.deadlineChanged}</span>}
           {g.hasAward && <span className="tag2 k">{t.awarded}</span>}
         </TitleCell>
-        <td className="cnt"><b>{t.count(g.count)}</b></td>
-        <td className="dt">{fmtDate(g.firstPostedDate)}</td>
-        <td className="dt">{fmtDate(g.lastPostedDate)}</td>
-        <DeadlineCell deadline={g.lastResponseDeadline} />
-        <td className="go">
+        <td className="cnt" data-label={t.head.count}><b>{t.count(g.count)}</b></td>
+        <td className="dt" data-label={t.head.first}>{fmtDate(g.firstPostedDate)}</td>
+        <td className="dt" data-label={t.head.last}>{fmtDate(g.lastPostedDate)}</td>
+        <DeadlineCell deadline={g.lastResponseDeadline} label={t.head.deadline} />
+        <td className="go" data-mhide>
           <Button className="wj-reset" aria-expanded={open} aria-label={open ? t.collapse : t.expand} onClick={(e) => { e.stopPropagation(); onToggle() }}>
             <Icon name={open ? 'cu' : 'cd'} />
           </Button>
@@ -123,7 +123,7 @@ function GroupRows({ group: g, open, onToggle }: { group: AmendmentGroup; open: 
       {open && (
         <tr className="vers">
           <td colSpan={6}>
-            <table className="vtbl">
+            <table className="vtbl mcard">
               <thead>
                 <tr>
                   <th style={{ width: 70 }}>{t.vhead.no}</th>
@@ -142,9 +142,9 @@ function GroupRows({ group: g, open, onToggle }: { group: AmendmentGroup; open: 
                   return (
                     <tr key={v.id}>
                       <td className="vn">{t.version(i + 1)}</td>
-                      <td>{fmtDate(v.postedDate)}</td>
-                      <td>{v.typeKo ?? '-'}</td>
-                      <td>{changed ? <><b>{deadline}</b><span className="chg">{t.changed}</span></> : deadline}</td>
+                      <td data-label={t.vhead.posted}>{fmtDate(v.postedDate)}</td>
+                      <td data-main>{v.typeKo ?? '-'}</td>
+                      <td data-label={t.vhead.deadline}>{changed ? <><b>{deadline}</b><span className="chg">{t.changed}</span></> : deadline}</td>
                       <td className="vgo">
                         <GoLink target={target}>
                           {t.goNotice}<Icon name="cr" />

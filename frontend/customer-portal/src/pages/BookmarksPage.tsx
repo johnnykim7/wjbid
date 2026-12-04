@@ -13,6 +13,9 @@ function getDeadlineBadgeVariant(deadline: string): 'closing' | 'active' {
   return days <= 14 ? 'closing' : 'active'
 }
 
+/** 표 머리 이름. 휴대폰 화면 카드에서는 같은 이름이 값 앞에 붙는다(CR-216) */
+const HEAD = { id: 'Notice ID', title: 'Title / Agency', deadline: 'Deadline', action: '동작' } as const
+
 export default function BookmarksPage() {
   const navigate = useNavigate()
   const [bookmarks, setBookmarks] = useState<Opportunity[]>([])
@@ -79,13 +82,13 @@ export default function BookmarksPage() {
         </div>
       ) : (
         <div className="bg-white border border-line rounded-xl shadow-sm overflow-hidden">
-          <Table>
+          <Table className="mcard">
             <TableHeader>
               <tr>
-                <TableHead className="w-48">Notice ID</TableHead>
-                <TableHead>Title / Agency</TableHead>
-                <TableHead className="w-32">Deadline</TableHead>
-                <TableHead className="w-32 text-center">동작</TableHead>
+                <TableHead className="w-48">{HEAD.id}</TableHead>
+                <TableHead>{HEAD.title}</TableHead>
+                <TableHead className="w-32">{HEAD.deadline}</TableHead>
+                <TableHead className="w-32 text-center">{HEAD.action}</TableHead>
               </tr>
             </TableHeader>
             <TableBody>
@@ -101,14 +104,14 @@ export default function BookmarksPage() {
                       <Badge variant="active" size="sm">Active</Badge>
                     </div>
                   </TableCell>
-                  <TableCell className="align-top">
+                  <TableCell className="align-top" data-main>
                     <div className="font-semibold text-ink text-sm mb-1 line-clamp-2">{bid.title}</div>
                     <div className="text-xs text-ink-mute flex items-center gap-1">
                       <i className="fa-solid fa-building-columns text-ink-mute" />
                       {bid.agencyName}
                     </div>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap align-top">
+                  <TableCell className="whitespace-nowrap align-top" data-label={HEAD.deadline}>
                     <Badge variant={getDeadlineBadgeVariant(bid.responseDeadline)}>
                       {bid.responseDeadline}
                     </Badge>

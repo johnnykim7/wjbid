@@ -19,21 +19,21 @@ const SORTS: AwardeeSort[] = ['COUNT', 'AMOUNT']
 const TOP_RANKS = 3
 const RECENT_AWARDS_PATH = '/awards/recent'
 
-function AmountCell({ value, children }: { value: number | null; children?: ReactNode }) {
-  if (value == null) return <td className="am na">{MARKET_COMMON.notDisclosed}</td>
-  return <td className="am">{money(value)}{children}</td>
+function AmountCell({ value, label, children }: { value: number | null; label?: string; children?: ReactNode }) {
+  if (value == null) return <td className="am na" data-label={label}>{MARKET_COMMON.notDisclosed}</td>
+  return <td className="am" data-label={label}>{money(value)}{children}</td>
 }
 
 function AwardLines({ awards }: { awards: AwardeeAward[] }) {
   return (
-    <table>
+    <table className="mcard">
       <tbody>
         {awards.map((w) => {
           const target = rowTarget(w)
           return (
             <tr key={w.id}>
               <td className="dt">{fmtDate(w.postedDate)}</td>
-              <td className="ttl"><b>{w.titleKo ?? w.title}</b><span>{w.solicitationNumber ?? '-'}</span></td>
+              <td className="ttl" data-main><b>{w.titleKo ?? w.title}</b><span>{w.solicitationNumber ?? '-'}</span></td>
               <AmountCell value={w.awardAmountUsd} />
               <td className="go">
                 <GoLink className="ext" target={target}>
@@ -54,11 +54,11 @@ function AwardeeRows({ a, open, onToggle }: { a: Awardee; open: boolean; onToggl
   return (
     <>
       <tr className={`row${open ? ' opn' : ''}`} onClick={onToggle}>
-        <td className="c"><span className={`rk${a.rank <= TOP_RANKS ? ' t' : ''}`}>{a.rank}</span></td>
-        <td className="co"><b>{a.name}</b>{a.uei && <small>{T.uei(a.uei)}</small>}</td>
-        <td className="cnt"><span className="num">{a.awardCount}</span>{T.unit}</td>
-        <AmountCell value={a.amountSum}>{partial && <small>{T.amountPart(a.amountCount)}</small>}</AmountCell>
-        <td className="dt c">{fmtDate(a.lastPostedDate)}</td>
+        <td className="c" data-label={T.head.rank}><span className={`rk${a.rank <= TOP_RANKS ? ' t' : ''}`}>{a.rank}</span></td>
+        <td className="co" data-main><b>{a.name}</b>{a.uei && <small>{T.uei(a.uei)}</small>}</td>
+        <td className="cnt" data-label={T.head.count}><span className="num">{a.awardCount}</span>{T.unit}</td>
+        <AmountCell value={a.amountSum} label={T.head.sum}>{partial && <small>{T.amountPart(a.amountCount)}</small>}</AmountCell>
+        <td className="dt c" data-label={T.head.last}>{fmtDate(a.lastPostedDate)}</td>
         <td className="tog">
           <Button
             className="wj-reset"
@@ -159,7 +159,7 @@ export default function AwardeesPage() {
                 <Button className="wj-reset bigb o retry" onClick={clear}>{T.clear}</Button>
               </div>
             ) : (
-              <table className="otbl">
+              <table className="otbl mcard">
                 <thead>
                   <tr>
                     <th className="c w-rank">{T.head.rank}</th>

@@ -85,7 +85,7 @@ export default function BaseMapPage() {
             </section>
             <section className="cbx btbl">
               <h3>{T.tableTitle(bases.length)}</h3>
-              <table className="otbl">
+              <table className="otbl mcard">
                 <thead>
                   <tr>
                     <th>{T.head.name}</th>
@@ -98,7 +98,7 @@ export default function BaseMapPage() {
                 <tbody>
                   {bases.map((b) => (
                     <tr key={b.id} className={`row${b.id === selectedId ? ' on' : ''}`} onClick={() => select(b.id)}>
-                      <td>
+                      <td data-main>
                         <Button
                           className="wj-reset pick"
                           aria-pressed={b.id === selectedId}
@@ -112,10 +112,10 @@ export default function BaseMapPage() {
                         {!hasPosition(b) && <span className="nopos">{T.noPosition}</span>}
                         <span className="eng">{b.nameEn}</span>
                       </td>
-                      <td>{b.region ?? '-'}</td>
-                      <td className="r"><Num value={b.opportunityCount} /></td>
-                      <td className="r"><Num value={b.awardCount} /></td>
-                      <td className="r"><Num value={b.openCount} /></td>
+                      <td data-mhide={!b.region || undefined}>{b.region ?? '-'}</td>
+                      <td className="r" data-label={T.head.opp}><Num value={b.opportunityCount} /></td>
+                      <td className="r" data-label={T.head.award}><Num value={b.awardCount} /></td>
+                      <td className="r" data-label={T.head.open}><Num value={b.openCount} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -135,7 +135,7 @@ export default function BaseMapPage() {
                 <p className="none">{T.recentEmpty}</p>
               ) : (
                 <>
-                  <table className="otbl">
+                  <table className="otbl mcard">
                     <thead>
                       <tr>
                         <th className="w-type">{T.recentHead.type}</th>
@@ -150,8 +150,8 @@ export default function BaseMapPage() {
                         <tr key={r.id} className="row" onClick={() => go(rowTarget(r))}>
                           <td><TypeTag label={r.typeKo} /></td>
                           <TitleCell title={r.title} titleKo={r.titleKo} sol={r.solicitationNumber} />
-                          <td className="dt">{fmtDate(r.postedDate)}</td>
-                          <DeadlineCell deadline={r.responseDeadline} />
+                          <td className="dt" data-label={T.recentHead.posted}>{fmtDate(r.postedDate)}</td>
+                          <DeadlineCell deadline={r.responseDeadline} label={T.recentHead.deadline} />
                           <GoCell target={rowTarget(r)} />
                         </tr>
                       ))}

@@ -118,3 +118,23 @@
 .vd-dlg .vd-dempty a { display:inline-block; margin-top:10px; color:var(--color-brand); font-weight:700; }
 .vd-dlg .vd-dfl { margin-right:auto; display:inline-flex; align-items:center; gap:6px; font-size:14.5px; font-weight:700; color:var(--color-brand); white-space:nowrap; }
 .vd-dlg svg.i { width:17px; height:17px; fill:none; stroke:currentcolor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:0 0 auto; }
+
+/* 휴대폰 화면(CR-216, T3-3 「고객 화면 휴대폰 배치」). 판정 상자의 걸린 자격 표는 한 줄을 카드 한 장으로 보인다 */
+@media screen and (max-width: 767px) {
+  .wj .vd-legend, .wj .vd-nums, .wj .eq-nums.vd-n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wj .vd-legend > div, .wj .vd-nums > [data-slot=toggle-group-item] { padding: 14px 16px; border-left: 0 !important; border-radius: 0; }
+  .wj .vd-legend > :nth-child(even), .wj .vd-nums > :nth-child(even) { border-left: 1px solid var(--color-line-soft) !important; }
+  .wj .vd-legend > :nth-child(n+3), .wj .vd-nums > :nth-child(n+3) { border-top: 1px solid var(--color-line-soft); }
+  .wj .vd-nums b { font-size: 24px; }
+  .wj .eq-nums.vd-n5 > :first-child { grid-column: 1 / -1; }
+  .wj .eq-nums.vd-n5 > :nth-child(odd):not(:first-child) { border-left: 1px solid var(--color-line-soft) !important; }
+  .wj .eq-nums.vd-n5 > :nth-child(n+2) { border-top: 1px solid var(--color-line-soft); }
+  .wj .vd-bhd { flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 16px 12px; }
+  .wj .vd-bhd .eq-obtn { justify-content: center; }
+  .wj .vd-bt { width: calc(100% - 32px) !important; margin: 0 16px; }
+  .wj .vd-bt tr { padding: 12px 0; }
+  .wj .vd-bt [data-main] { font-weight: 700; font-size: 15px !important; }
+  .wj .vd-foot { padding: 12px 16px 16px; }
+  /* 값이 없다는 표시(-)만 든 칸은 카드에서 뺀다 */
+  .wj table.mcard td:has(> .vd-dash:only-child) { display: none; }
+}

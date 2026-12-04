@@ -219,8 +219,8 @@ function DataTable({
 }) {
   if (rows.length === 0) return null
   return (
-    <div className="mb-4">
-      <table className={`w-full text-sm border ${SECTION_BORDER}`}>
+    <div className="mb-4 overflow-x-auto">
+      <table className={`w-full min-w-[560px] md:min-w-0 text-sm border ${SECTION_BORDER}`}>
         <thead>
           <tr className={`${NAVY}`}>
             {headers.map((h, i) => (

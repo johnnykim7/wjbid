@@ -17,13 +17,13 @@ export default function AcademyFormsPage() {
       <PageHead title={t.title} desc={t.desc} />
       <section className="cbx pad">
         <h2 className="h2">{t.formsTitle} <small>{t.formsNote}</small></h2>
-        <table className="tbl frm">
+        <table className="tbl frm mcard">
           <thead><tr>{t.head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>
             {FORMS.map((f) => (
               <tr key={f.no}>
                 <td><b className="mono">{f.no}</b></td>
-                <td>{f.ko}<span className="eng">{f.en}</span></td>
+                <td data-main>{f.ko}<span className="eng">{f.en}</span></td>
                 <td>{f.when}</td>
                 <td><a href={t.sourceUrl} target="_blank" rel="noopener noreferrer">{t.sourceLabel}<Icon name="ext" /></a></td>
               </tr>

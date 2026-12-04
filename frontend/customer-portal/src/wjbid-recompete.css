@@ -81,7 +81,8 @@
 .wj-npop .nm .tx { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .wj-npop .nm .ct { font-size:13px; color:var(--color-ink-mute); }
 
-@media (max-width: 900px) {
+/* 태블릿 화면과 휴대폰 화면(CR-216 폭 기준) */
+@media screen and (max-width: 1199px) {
   .wj .rc-st { grid-template-columns:repeat(3,1fr); }
   .wj .rc-rgs { grid-template-columns:1fr; }
   .wj .rc-sel { min-width:0; width:100%; }

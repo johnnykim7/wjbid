@@ -145,7 +145,7 @@ function NoticeSections({ rows, onOpen, onLink }: { rows: EligibilityNoticeRow[]
 
 function NoticeTable({ rows, onOpen, onLink }: { rows: EligibilityNoticeRow[]; onOpen: (id: string) => void; onLink: () => void }) {
   return (
-    <table className="tbl">
+    <table className="tbl mcard">
       <thead>
         <tr>
           <th>{T.cols.notice}</th>
@@ -157,14 +157,14 @@ function NoticeTable({ rows, onOpen, onLink }: { rows: EligibilityNoticeRow[]; o
       <tbody>
         {rows.map((r) => (
           <tr key={r.noticeId} className="eq-lnk" onClick={() => onOpen(r.noticeId)}>
-            <td>
+            <td data-main>
               <Link to={eligibilityHref(r.noticeId)} onClick={(e) => { e.stopPropagation(); onLink() }}>
                 {r.koreanTitle ?? r.solicitationNumber}
               </Link>
               <span className="eng mono">{r.solicitationNumber}</span>
             </td>
-            <td className="eq-c">{dotDate(r.responseDeadline)}</td>
-            <td className="eq-c">{T.count(r.itemCount)}</td>
+            <td className="eq-c" data-label={T.cols.deadline}>{dotDate(r.responseDeadline)}</td>
+            <td className="eq-c" data-label={T.cols.items}>{T.count(r.itemCount)}</td>
             <td><Progress answered={r.answeredCount} total={r.itemCount} /></td>
           </tr>
         ))}

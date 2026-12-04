@@ -77,7 +77,7 @@ export default function RecentAwardsPage() {
             ))}
           </div>
         </div>
-        <table className="otbl">
+        <table className="otbl mcard">
           <thead>
             <tr>
               <th style={{ width: 118 }}>{t.head.date}</th>
@@ -94,16 +94,16 @@ export default function RecentAwardsPage() {
                 const original = r.originalId ? targetOf(r.originalPublicNoticeId, r.originalId) : null
                 return (
                   <tr key={r.id} className="row" onClick={() => go(rowTarget(r))}>
-                    <td className="dt">{fmtDate(r.postedDate)}</td>
+                    <td className="dt" data-label={t.head.date}>{fmtDate(r.postedDate)}</td>
                     <TitleCell title={r.title} titleKo={r.titleKo} sol={r.solicitationNumber}>
                       {r.awardeeName && <span className="tag2">{t.awardee(r.awardeeName)}</span>}
                     </TitleCell>
-                    {amount != null ? <td className="am">{money(amount)}</td> : <td className="am na">{MARKET_COMMON.notDisclosed}</td>}
+                    {amount != null ? <td className="am" data-label={t.head.amount}>{money(amount)}</td> : <td className="am na" data-label={t.head.amount}>{MARKET_COMMON.notDisclosed}</td>}
                     {original ? (
                       <td className="og">
                         <GoLink target={original}>{t.original}<Icon name="cr" /></GoLink>
                       </td>
-                    ) : <td className="og na">-</td>}
+                    ) : <td className="og na" data-mhide>-</td>}
                     <GoCell target={rowTarget(r)} />
                   </tr>
                 )

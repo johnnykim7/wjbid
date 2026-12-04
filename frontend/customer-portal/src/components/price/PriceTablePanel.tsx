@@ -34,6 +34,10 @@ function errorMessage(error: unknown, fallback: string): string {
   return response?.data?.message ?? fallback
 }
 
+
+/** 표 머리 이름. 휴대폰 화면 카드에서는 같은 이름이 값 앞에 붙는다(CR-216) */
+const HEAD = { clin: 'CLIN', item: '품목', quantity: '수량', unit: '단위', unitPrice: '단가', amount: '금액' } as const
+
 export function PriceTablePanel({ bidRequestId }: { bidRequestId: string }) {
   const [table, setTable] = useState<PriceTable | null>(null)
   const [inputs, setInputs] = useState<Record<string, string>>({})
@@ -103,7 +107,7 @@ export function PriceTablePanel({ bidRequestId }: { bidRequestId: string }) {
 
   if (loadError) {
     return (
-      <div className="p-6 max-w-5xl mx-auto">
+      <div className="p-6 max-w-5xl mx-auto max-md:px-0 max-md:py-3.5">
         <div className="rounded-xl border border-danger/30 bg-danger-soft p-4 text-sm text-danger">
           가격 표를 불러오지 못했습니다.
         </div>
@@ -126,7 +130,7 @@ export function PriceTablePanel({ bidRequestId }: { bidRequestId: string }) {
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
+    <div className="p-6 max-w-5xl mx-auto space-y-6 max-md:px-0 max-md:py-3.5">
       <div className="rounded-xl border border-line bg-white p-4">
         <p className="text-sm text-ink">공고의 가격 항목으로 만든 표입니다. 줄마다 단가를 넣고 저장하면 금액과 합계가 계산됩니다.</p>
         <p className="mt-1 text-sm font-semibold text-ink">
@@ -141,15 +145,15 @@ export function PriceTablePanel({ bidRequestId }: { bidRequestId: string }) {
       {table.periods.map((period) => (
         <section key={period.period} className="rounded-xl border border-line bg-white">
           <h3 className="border-b border-line-soft px-4 py-3 text-sm font-semibold text-ink">{period.period}</h3>
-          <Table>
+          <Table className="mcard">
             <TableHeader>
               <TableRow>
-                <TableHead>CLIN</TableHead>
-                <TableHead>품목</TableHead>
-                <TableHead className="text-right">수량</TableHead>
-                <TableHead>단위</TableHead>
-                <TableHead className="w-44 text-right">단가</TableHead>
-                <TableHead className="text-right">금액</TableHead>
+                <TableHead>{HEAD.clin}</TableHead>
+                <TableHead>{HEAD.item}</TableHead>
+                <TableHead className="text-right">{HEAD.quantity}</TableHead>
+                <TableHead>{HEAD.unit}</TableHead>
+                <TableHead className="w-44 text-right">{HEAD.unitPrice}</TableHead>
+                <TableHead className="text-right">{HEAD.amount}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -159,11 +163,11 @@ export function PriceTablePanel({ bidRequestId }: { bidRequestId: string }) {
                 const wrong = value.trim() !== '' && !UNIT_PRICE_PATTERN.test(value.trim())
                 return (
                   <TableRow key={key}>
-                    <TableCell className="whitespace-nowrap">{line.clin}</TableCell>
-                    <TableCell className="whitespace-normal">{line.description ?? '-'}</TableCell>
-                    <TableCell className="text-right">{formatNumber(line.quantity)}</TableCell>
-                    <TableCell>{line.unit ?? '-'}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="whitespace-nowrap" data-label={HEAD.clin}>{line.clin}</TableCell>
+                    <TableCell className="whitespace-normal" data-main>{line.description ?? '-'}</TableCell>
+                    <TableCell className="text-right" data-label={HEAD.quantity}>{formatNumber(line.quantity)}</TableCell>
+                    <TableCell data-mhide={!line.unit || undefined}>{line.unit ?? '-'}</TableCell>
+                    <TableCell className="text-right" data-label={HEAD.unitPrice}>
                       <Input
                         aria-label={`${line.clin} 단가`}
                         className="text-right"
@@ -174,7 +178,7 @@ export function PriceTablePanel({ bidRequestId }: { bidRequestId: string }) {
                       />
                       {wrong && <p className="mt-1 text-xs text-danger">0 이상의 숫자만 넣을 수 있습니다</p>}
                     </TableCell>
-                    <TableCell className="text-right whitespace-nowrap">{formatNumber(line.amount)}</TableCell>
+                    <TableCell className="text-right whitespace-nowrap" data-label={HEAD.amount}>{formatNumber(line.amount)}</TableCell>
                   </TableRow>
                 )
               })}

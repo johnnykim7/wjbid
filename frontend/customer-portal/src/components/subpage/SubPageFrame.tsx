@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../layout/Icon'
 import { isReady, menuHref, type MenuGroup, type MenuItem } from '../layout/menu'
@@ -11,12 +11,24 @@ import '../../wjbid-sub.css'
  * 묶음 메뉴는 메뉴 정의를 그대로 읽어 메뉴 띠·전체메뉴와 같은 목적지로 보낸다.
  */
 export function SubPageFrame({ group, item, children }: { group: MenuGroup; item: MenuItem; children: ReactNode }) {
+  const tabsRef = useRef<HTMLUListElement>(null)
+
+  // 휴대폰 화면에서는 묶음 메뉴가 가로로 넘기는 탭이라 지금 화면의 탭을 가운데로 옮긴다.
+  // scrollIntoView 는 쪽 전체를 세로로도 움직이므로 탭 줄의 가로 위치만 바꾼다. 넘칠 것이 없는 PC 화면에서는 아무 일도 없다.
+  useLayoutEffect(() => {
+    const ul = tabsRef.current
+    const on = ul?.querySelector<HTMLElement>('a.on')
+    if (!ul || !on || ul.scrollWidth <= ul.clientWidth) return
+    const offset = on.getBoundingClientRect().left - ul.getBoundingClientRect().left
+    ul.scrollLeft += offset - (ul.clientWidth - on.offsetWidth) / 2
+  }, [item.key])
+
   return (
     <div className="wj sbp">
       <div className="spg">
         <aside className="lnb">
           <h2>{group.label}</h2>
-          <ul>
+          <ul ref={tabsRef}>
             {group.items.map((i) => (
               <li key={i.key}>
                 <Link className={i.key === item.key ? 'on' : undefined} to={menuHref(i)} aria-current={i.key === item.key ? 'page' : undefined}>

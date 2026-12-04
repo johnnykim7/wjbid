@@ -110,7 +110,7 @@ export default function ProfilePage() {
           </div>
         )}
 
-        <div className="bg-white border border-line rounded-xl shadow-sm p-8 space-y-8">
+        <div className="bg-white border border-line rounded-xl shadow-sm p-8 space-y-8 max-md:px-4 max-md:py-5">
           {/* 계정 정보 (읽기 전용) */}
           <section>
             <h3 className="text-lg font-bold text-ink border-b border-line pb-2 mb-4">

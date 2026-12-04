@@ -149,7 +149,7 @@ export default function DocumentExpiryPage() {
                 {filter && <Button className="wj-reset all" onClick={() => setFilter(null)}>{T.showAll}</Button>}
               </h2>
               {data.summary.noDate === data.summary.total && <p className="nodate">{T.noDateYet}</p>}
-              <table className="tbl">
+              <table className="tbl mcard">
                 <thead>
                   <tr>
                     <th>{T.cols.name}</th>
@@ -164,9 +164,9 @@ export default function DocumentExpiryPage() {
                     const name = d.displayName || d.fileName
                     return (
                       <tr key={d.id}>
-                        <td><b>{name}</b></td>
+                        <td data-main><b>{name}</b></td>
                         <td>{d.categoryLabel}</td>
-                        <td>
+                        <td data-label={T.cols.expiresOn}>
                           <DatePick
                             value={d.expiresOn}
                             busy={busyId === d.id}
@@ -185,8 +185,8 @@ export default function DocumentExpiryPage() {
                           )}
                           {rowError[d.id] && <p className="ferr">{rowError[d.id]}</p>}
                         </td>
-                        <td className="c"><LeftTag doc={d} /></td>
-                        <td className={`c${d.lastAlertedAt ? '' : ' mute'}`}>{d.lastAlertedAt?.slice(0, 10) ?? T.noAlert}</td>
+                        <td className="c" data-label={T.cols.left}><LeftTag doc={d} /></td>
+                        <td className={`c${d.lastAlertedAt ? '' : ' mute'}`} data-label={T.cols.lastAlert}>{d.lastAlertedAt?.slice(0, 10) ?? T.noAlert}</td>
                       </tr>
                     )
                   })}

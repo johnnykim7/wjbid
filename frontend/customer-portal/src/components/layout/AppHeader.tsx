@@ -127,7 +127,7 @@ export function AppHeader({ member }: { member: MemberSummary }) {
         <div className="gnb">
           <div className="wrap">
             <Button className="wj-reset all" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
-              <Icon name="menu" />전체메뉴
+              <Icon name="menu" /><span className="lb">전체메뉴</span>
             </Button>
             <nav>
               {MENU.map((g) => (

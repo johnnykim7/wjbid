@@ -113,13 +113,16 @@
 .pc-dlg .pc-dempty { padding:28px 8px; text-align:center; font-size:15.5px; color:var(--color-ink-sub); }
 .pc-dlg .pc-dempty a { color:var(--color-brand); font-weight:700; }
 
-@media (max-width:760px) {
-  .wj .pc-nums { grid-template-columns:repeat(2,1fr); }
-  .wj .pc-nums > div + div { border-left:0; }
+/* 휴대폰 화면(CR-216, T3-3 「고객 화면 휴대폰 배치」). 공고 표는 한 줄을 카드 한 장으로 보인다 */
+@media screen and (max-width: 767px) {
+  .wj .pc-nums { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .wj .pc-nums > div { padding:14px 16px; border-left:0 !important; border-radius:0; }
+  .wj .pc-nums > :nth-child(even) { border-left:1px solid var(--color-line-soft) !important; }
+  .wj .pc-nums > :nth-child(n+3) { border-top:1px solid var(--color-line-soft); }
+  .wj .pc-nums b { font-size:24px; }
   .wj .pc-list > li { grid-template-columns:34px minmax(0,1fr); gap:14px; }
   .wj .pc-list .pc-vd { grid-column:2; }
   .wj .pc-file { flex-wrap:wrap; }
   .wj .pc-file .act { margin-left:0; width:100%; flex-wrap:wrap; }
   .wj .pc-sub { flex-direction:column; align-items:stretch; }
-  .wj .pc-tbl { display:block; overflow-x:auto; }
 }

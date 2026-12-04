@@ -197,7 +197,7 @@ function Verdicts({ rows, filter, onFilter, onOpen, onLink }: {
 
 function VerdictTable({ rows, onOpen, onLink }: { rows: EligibilityNoticeRow[]; onOpen: (id: string) => void; onLink: () => void }) {
   return (
-    <table className="tbl">
+    <table className="tbl mcard">
       <thead>
         <tr>
           <th style={{ width: 132 }}>{T.cols.verdict}</th>
@@ -212,14 +212,14 @@ function VerdictTable({ rows, onOpen, onLink }: { rows: EligibilityNoticeRow[]; 
         ) : rows.map((r) => (
           <tr key={r.noticeId} className="eq-lnk" onClick={() => onOpen(r.noticeId)}>
             <td className="vd-tc"><VerdictTag verdict={r.verdict} /></td>
-            <td>
+            <td data-main>
               <Link to={eligibilityHref(r.noticeId)} onClick={(e) => { e.stopPropagation(); onLink() }}>
                 {r.koreanTitle ?? r.solicitationNumber}
               </Link>
               <span className="eng mono">{r.solicitationNumber}</span>
             </td>
             <td><span className="vd-why"><VerdictWhy verdict={r.verdict} blockers={r.blockers} gateCount={r.gateCount} /></span></td>
-            <td className="eq-c">{dotDate(r.responseDeadline)}</td>
+            <td className="eq-c" data-label={T.cols.deadline}>{dotDate(r.responseDeadline)}</td>
           </tr>
         ))}
       </tbody>

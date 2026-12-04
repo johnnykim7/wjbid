@@ -99,3 +99,25 @@
 .wj .eq-gbox > b { display:block; margin-top:16px; font-size:22px; font-weight:800; letter-spacing:-.03em; }
 .wj .eq-gbox > span { display:block; margin-top:6px; font-size:16.5px; color:var(--color-ink-sub); }
 .wj .eq-gbox .eq-bb { display:flex; justify-content:center; gap:10px; margin-top:20px; }
+
+/* 휴대폰 화면(CR-216, T3-3 「고객 화면 휴대폰 배치」) */
+@media screen and (max-width: 767px) {
+  .wj .eq-steps { grid-template-columns: minmax(0, 1fr); }
+  .wj .eq-steps > div + div { border-left: 0; border-top: 1px solid var(--color-line-soft); }
+  .wj .eq-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wj .eq-nums > div { padding: 14px 16px; border-left: 0 !important; border-radius: 0; }
+  .wj .eq-nums:not(.vd-n5) > :nth-child(even) { border-left: 1px solid var(--color-line-soft) !important; }
+  .wj .eq-nums:not(.vd-n5) > :nth-child(n+3) { border-top: 1px solid var(--color-line-soft); }
+  .wj .eq-nums b { font-size: 24px; }
+  .wj .eq-nhd { flex-direction: column; padding: 20px 18px; gap: 14px; }
+  .wj .eq-nhd h2 { font-size: 21px; }
+  .wj .eq-nhd .eq-obtn { align-self: stretch; justify-content: center; }
+  .wj .eq-nhd .eq-meta { flex-direction: column; gap: 4px; }
+  .wj .eq-sumcap { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .wj .eq-elist > li { grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 18px 0; }
+  .wj .eq-answ { grid-column: 1 / -1; align-items: stretch; }
+  .wj .eq-ans { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wj .eq-ans > [data-slot=toggle-group-item] { min-width: 0; padding: 0 6px; height: 44px; }
+  .wj .eq-elist .eq-kv { grid-template-columns: auto minmax(0, 1fr); }
+  .wj .eq-vlt { flex-wrap: wrap; }
+}

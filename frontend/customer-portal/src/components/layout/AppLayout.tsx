@@ -24,7 +24,7 @@ export function AppLayout({ contained = true }: { contained?: boolean }) {
       <AppHeader member={member} />
       <main className="flex-1">
         {contained ? (
-          <div className="max-w-[1200px] mx-auto py-7">
+          <div className="max-w-[1200px] mx-auto px-4 pt-3.5 pb-2 md:px-5 md:py-7 pc:px-0">
             <Outlet context={member} />
           </div>
         ) : (

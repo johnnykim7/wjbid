@@ -54,22 +54,22 @@ export function TypeTag({ label }: { label: string | null }) {
 /** 제목 칸. 한글 제목이 없으면 원문 제목만 보인다 */
 export function TitleCell({ title, titleKo, sol, children }: { title: string | null; titleKo: string | null; sol: string | null; children?: ReactNode }) {
   return (
-    <td className="xtt">
+    <td className="xtt" data-main>
       {titleKo ? (<><b>{titleKo}</b><span className="en">{title}</span></>) : <b>{title}</b>}
       <div className="meta"><span className="no">{sol || '-'}</span>{children}</div>
     </td>
   )
 }
 
-/** 마감일 칸. 남은 날은 KST 날짜끼리 센다 */
-export function DeadlineCell({ deadline }: { deadline: string | null }) {
+/** 마감일 칸. 남은 날은 KST 날짜끼리 센다. label 은 휴대폰 화면 카드에서 값 앞에 붙는 머리 이름이다(CR-216) */
+export function DeadlineCell({ deadline, label }: { deadline: string | null; label?: string }) {
   const now = useNow()
-  if (!deadline) return <td className="dl over">{MARKET_COMMON.noDeadline}</td>
+  if (!deadline) return <td className="dl over" data-label={label}>{MARKET_COMMON.noDeadline}</td>
   if (new Date(deadline).getTime() <= now.ms) {
-    return <td className="dl over">{MARKET_COMMON.closed}<span className="d">{fmtDate(deadline)}</span></td>
+    return <td className="dl over" data-label={label}>{MARKET_COMMON.closed}<span className="d">{fmtDate(deadline)}</span></td>
   }
   const left = daysBetween(now.today, deadline)
-  return <td className={`dl${left <= URGENT_DAYS ? ' urg' : ''}`}>D-{left}<span className="d">{fmtDate(deadline)}</span></td>
+  return <td className={`dl${left <= URGENT_DAYS ? ' urg' : ''}`} data-label={label}>D-{left}<span className="d">{fmtDate(deadline)}</span></td>
 }
 
 /** 이동 고리. 줄 누름과 같은 곳으로 가며, 글쇠로 고를 수 있게 한다 */
@@ -81,7 +81,7 @@ export function GoLink({ target, children, className }: { target: GoTarget | nul
 
 export function GoCell({ target }: { target: GoTarget | null }) {
   return (
-    <td className="go" title={MARKET_COMMON.goNotice}>
+    <td className="go" title={MARKET_COMMON.goNotice} data-mhide>
       <GoLink target={target}><Icon name="cr" /></GoLink>
     </td>
   )

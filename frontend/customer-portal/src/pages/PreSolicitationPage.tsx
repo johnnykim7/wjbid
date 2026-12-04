@@ -75,7 +75,7 @@ export default function PreSolicitationPage() {
             {t.openOnly}
           </label>
         </div>
-        <table className="otbl">
+        <table className="otbl mcard">
           <thead>
             <tr>
               <th style={{ width: 132 }}>{t.head.type}</th>
@@ -97,8 +97,8 @@ export default function PreSolicitationPage() {
                       </Link>
                     )}
                   </TitleCell>
-                  <td className="dt">{fmtDate(r.postedDate)}</td>
-                  <DeadlineCell deadline={r.responseDeadline} />
+                  <td className="dt" data-label={t.head.posted}>{fmtDate(r.postedDate)}</td>
+                  <DeadlineCell deadline={r.responseDeadline} label={t.head.deadline} />
                   <GoCell target={rowTarget(r)} />
                 </tr>
               ))}

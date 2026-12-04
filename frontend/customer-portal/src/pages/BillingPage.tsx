@@ -29,6 +29,9 @@ interface BillingRow {
 
 const rows: BillingRow[] = []
 
+/** 표 머리 이름. 휴대폰 화면 카드에서는 같은 이름이 값 앞에 붙는다(CR-216) */
+const HEAD = { date: '일자', kind: '항목', description: '내용', amount: '금액' } as const
+
 export default function BillingPage() {
   const { total, membershipCount, serviceCount } = useMemo(() => {
     return {
@@ -98,26 +101,26 @@ export default function BillingPage() {
             description="회원 결제나 대행·컨설팅 결제를 하면 내역이 표시됩니다."
           />
         ) : (
-          <Table>
+          <Table className="mcard">
             <TableHeader>
               <tr>
-                <TableHead className="w-36">일자</TableHead>
-                <TableHead className="w-36">항목</TableHead>
-                <TableHead>내용</TableHead>
-                <TableHead className="w-36 text-right">금액</TableHead>
+                <TableHead className="w-36">{HEAD.date}</TableHead>
+                <TableHead className="w-36">{HEAD.kind}</TableHead>
+                <TableHead>{HEAD.description}</TableHead>
+                <TableHead className="w-36 text-right">{HEAD.amount}</TableHead>
               </tr>
             </TableHeader>
             <TableBody>
               {rows.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="whitespace-nowrap text-ink-mute">{r.date}</TableCell>
+                  <TableCell className="whitespace-nowrap text-ink-mute" data-label={HEAD.date}>{r.date}</TableCell>
                   <TableCell>
                     <Badge variant={r.kind === 'MEMBERSHIP' ? 'info' : 'final'} size="sm">
                       {KIND_LABEL[r.kind]}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-ink-sub">{r.description}</TableCell>
-                  <TableCell className="text-right font-semibold text-ink">{formatWon(r.amount)}</TableCell>
+                  <TableCell className="text-ink-sub" data-main>{r.description}</TableCell>
+                  <TableCell className="text-right font-semibold text-ink" data-label={HEAD.amount}>{formatWon(r.amount)}</TableCell>
                 </TableRow>
               ))}
               <TableRow className="hover:bg-transparent bg-surface">

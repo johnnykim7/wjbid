@@ -47,6 +47,7 @@
 .wj .bmp .sech .w-go { width:44px; }
 .wj .bmp .sech .none { margin:16px 0 0; padding:28px 0; text-align:center; font-size:16.5px; color:var(--color-ink-sub); }
 
-@media (max-width: 960px) {
+/* 태블릿 화면과 휴대폰 화면에서는 지도 아래에 목록을 둔다(CR-216 폭 기준) */
+@media screen and (max-width: 1199px) {
   .wj .bmp .mapw { grid-template-columns:minmax(0,1fr); }
 }

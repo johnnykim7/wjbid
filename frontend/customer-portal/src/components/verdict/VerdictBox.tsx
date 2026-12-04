@@ -37,7 +37,7 @@ export function VerdictBox({ detail }: { detail: EligibilityDetail }) {
           <Link className="eq-obtn" to={eligibilityHref(notice.noticeId)}>{T.answer}<Icon name="cr" /></Link>
         </div>
         {rows.length > 0 && (
-          <table className="vd-bt">
+          <table className="vd-bt mcard">
             <thead>
               <tr>
                 <th>{verdict === 'ELIGIBLE' ? T.colAll : T.colBlocked}</th>
@@ -49,7 +49,7 @@ export function VerdictBox({ detail }: { detail: EligibilityDetail }) {
             <tbody>
               {rows.map(({ item, blocker }) => (
                 <tr key={item.itemNo}>
-                  <td><b>{item.title}</b></td>
+                  <td data-main><b>{item.title}</b></td>
                   <td className="mono">{item.sourceRef}</td>
                   <td><AnswerCell item={item} blocker={blocker} /></td>
                   <td><DocumentCell item={item} blocker={blocker} /></td>

@@ -103,7 +103,7 @@ export function AttachmentList({ opportunityId, resourceLinks, samUrl }: Props) 
                 <i className={`${fileIcon(name)} text-xl`} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="text-sm font-bold text-ink truncate" title={name}>{name}</div>
+                <div className="text-sm font-bold text-ink truncate max-md:whitespace-normal max-md:break-all max-md:line-clamp-2" title={name}>{name}</div>
                 <div className="text-xs text-ink-mute mt-1 flex items-center gap-2">
                   {tag && <Badge variant="secondary" size="sm">{tag}</Badge>}
                   {f.fileSize != null && <span>{formatSize(f.fileSize)}</span>}

@@ -151,3 +151,26 @@
 .wj .dtbl { margin-top:0; }
 .wj .dtbl td .en { display:block; margin-top:3px; font-size:14.5px; color:var(--color-ink-sub); line-height:1.55; }
 .wj .empty2 .retry { margin-top:18px; height:48px; font-size:16px; }
+
+/* 태블릿 화면과 휴대폰 화면(CR-216, T3-3 「고객 화면 휴대폰 배치」) */
+@media screen and (max-width: 1199px) {
+  /* 긴 공고번호와 영문 이름표가 칸 밖으로 나가지 않게 줄을 바꾼다 */
+  .wj .tag2 { white-space: normal; max-width: 100%; height: auto; min-height: 26px; padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
+}
+
+@media screen and (max-width: 767px) {
+  .wj .nsel, .wj .nsec.two2 { grid-template-columns: minmax(0, 1fr); }
+  .wj .facts.f4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wj .nbars > .nb { grid-template-columns: minmax(0, 1fr) 48px; }
+  .wj .nbars > .nb > :first-child { grid-column: 1 / -1; }
+  .wj .nums3 { grid-template-columns: minmax(0, 1fr); }
+  .wj .nums3 div { padding: 14px 18px; }
+  .wj .nums3 div + div { border-left: 0; border-top: 1px solid var(--color-line); }
+  .wj .nums3 b { font-size: 24px; }
+  .wj .tbar { flex-wrap: wrap; }
+  .wj .tbar .chips { flex-wrap: nowrap; }
+  .wj .lgd { flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; }
+  .wj .lgd span { white-space: nowrap; }
+  .wj :has(> .lgd) { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .wj .pgn { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+}

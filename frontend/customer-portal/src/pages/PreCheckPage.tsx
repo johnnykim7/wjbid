@@ -124,7 +124,7 @@ export default function PreCheckPage() {
 
 function RowTable({ rows, onOpen, onLink }: { rows: PreCheckRow[]; onOpen: (id: string) => void; onLink: () => void }) {
   return (
-    <table className="tbl pc-tbl">
+    <table className="tbl pc-tbl mcard">
       <thead>
         <tr>
           <th>{T.cols.notice}</th>
@@ -139,23 +139,23 @@ function RowTable({ rows, onOpen, onLink }: { rows: PreCheckRow[]; onOpen: (id: 
       <tbody>
         {rows.map((r) => (
           <tr key={r.bidRequestId} className="eq-lnk" onClick={() => onOpen(r.bidRequestId)}>
-            <td>
+            <td data-main>
               <Link to={preCheckHref(r.bidRequestId)} onClick={(e) => { e.stopPropagation(); onLink() }}>
                 {r.titleKo ?? r.title ?? r.solicitationNumber}
               </Link>
               {r.solicitationNumber && <span className="eng mono">{r.solicitationNumber}</span>}
             </td>
-            <td className="eq-c">
+            <td className="eq-c" data-label={T.cols.deadline}>
               {dotDate(r.responseDeadline) || '-'}
               {isPast(r.responseDeadline) && <span className="eq-tag eq-past">{T.past}</span>}
             </td>
             <td className="eq-c"><span className="pc-st">{STATE_LABEL[r.state] ?? r.state}</span></td>
             {r.analysisReady && r.summary ? (
               <>
-                <td className="eq-c"><span className="pc-n">{r.summary.uploaded}<small>/ {r.summary.required}</small></span></td>
-                <td className="eq-c"><Count n={r.summary.missing} tone="pc-r" /></td>
-                <td className="eq-c"><Count n={r.summary.mismatch} tone="pc-a" /></td>
-                <td className="eq-c"><Count n={r.summary.needsHuman} tone="pc-h" /></td>
+                <td className="eq-c" data-label={T.cols.uploaded}><span className="pc-n">{r.summary.uploaded}<small>/ {r.summary.required}</small></span></td>
+                <td className="eq-c" data-label={T.cols.missing}><Count n={r.summary.missing} tone="pc-r" /></td>
+                <td className="eq-c" data-label={T.cols.mismatch}><Count n={r.summary.mismatch} tone="pc-a" /></td>
+                <td className="eq-c" data-label={T.cols.needsHuman}><Count n={r.summary.needsHuman} tone="pc-h" /></td>
               </>
             ) : (
               <td colSpan={4} className="pc-na">{T.notReady}</td>

@@ -125,15 +125,15 @@ export default function ProposalDetailPage() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="sticky top-0 bg-white border-b border-line px-6 py-4 flex justify-between items-center shadow-sm z-10">
-        <div className="flex items-center gap-4">
+      <div className="sticky top-0 bg-white border-b border-line px-6 py-4 flex justify-between items-center shadow-sm z-10 max-md:px-3.5">
+        <div className="flex items-center gap-4 min-w-0 max-md:gap-2">
           <DsButton variant="ghost" size="icon" onClick={() => navigate('/proposals')}>
             <i className="fa-solid fa-arrow-left text-xl" />
           </DsButton>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-lg font-bold text-ink line-clamp-1">{proposal.displayTitle || proposal.opportunityTitle}</h3>
             <div className="flex items-center gap-2 mt-0.5">
-              <span className="text-xs text-ink-mute">{proposal.solicitationNumber ?? proposal.opportunityId}</span>
+              <span className="text-xs text-ink-mute min-w-0 truncate">{proposal.solicitationNumber ?? proposal.opportunityId}</span>
               <Badge variant={STATE_BADGE[proposal.state] ?? 'active'} size="sm">
                 {STATE_LABEL[proposal.state] ?? proposal.state}
               </Badge>
@@ -143,7 +143,7 @@ export default function ProposalDetailPage() {
       </div>
 
       {/* Tabs */}
-      <div className="bg-white border-b border-line px-6 flex gap-1">
+      <div className="bg-white border-b border-line px-6 flex gap-1 max-md:px-1.5 max-md:gap-0 max-md:overflow-x-auto max-md:[scrollbar-width:none]">
         {([
           { key: 'uploads', label: '제출 서류', icon: 'fa-solid fa-cloud-arrow-up', count: preCheck?.clientItems.length ?? 0 },
           { key: 'documents', label: '작성 문서', icon: 'fa-solid fa-file-lines', count: documents.length },
@@ -153,7 +153,7 @@ export default function ProposalDetailPage() {
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
-            className={`px-4 py-3 text-sm font-medium border-b-2 transition ${
+            className={`px-4 py-3 text-sm font-medium border-b-2 transition max-md:flex-none max-md:whitespace-nowrap max-md:px-2.5 ${
               activeTab === tab.key
                 ? 'border-brand text-brand'
                 : 'border-transparent text-ink-mute hover:text-ink-sub'
@@ -183,9 +183,9 @@ export default function ProposalDetailPage() {
               </p>
             </div>
           ) : (
-            <div className="flex h-full">
+            <div className="flex h-full max-md:flex-col">
               {/* Doc list sidebar */}
-              <div className="w-64 border-r border-line bg-surface flex-shrink-0 overflow-y-auto">
+              <div className="w-64 border-r border-line bg-surface flex-shrink-0 overflow-y-auto max-md:w-full max-md:max-h-60 max-md:border-r-0 max-md:border-b">
                 {documents.map((doc, idx) => (
                   <button
                     key={doc.id}
@@ -204,9 +204,9 @@ export default function ProposalDetailPage() {
                 ))}
               </div>
               {/* Doc viewer */}
-              <div className="flex-1 p-8 overflow-y-auto">
+              <div className="flex-1 p-8 overflow-y-auto max-md:px-0 max-md:py-3.5">
                 {activeDoc?.contentJson ? (
-                  <div className="max-w-3xl mx-auto bg-white rounded-xl shadow-sm border border-line p-8">
+                  <div className="max-w-3xl mx-auto bg-white rounded-xl shadow-sm border border-line p-8 max-md:px-4 max-md:py-5">
                     <h1 className="text-xl font-bold text-center uppercase tracking-wider border-b-2 border-ink pb-4 mb-6">
                       {DOC_TYPE_LABELS[activeDoc.documentType] ?? activeDoc.documentType}
                     </h1>
@@ -231,7 +231,7 @@ export default function ProposalDetailPage() {
 
         {/* 제출 서류 탭: 제출 전 검사와 같은 요구 서류 목록 (CR-141) */}
         {activeTab === 'uploads' && (
-          <div className="p-6 max-w-5xl mx-auto space-y-4">
+          <div className="p-6 max-w-5xl mx-auto space-y-4 max-md:px-0 max-md:py-3.5">
             {/* 관리자 첨부 반려 사유 — 재업로드 안내 */}
             {rejectionReason && (
               <div className="bg-warning-soft border border-warning/30 rounded-xl p-4">
@@ -263,7 +263,7 @@ export default function ProposalDetailPage() {
 
         {/* History Tab */}
         {activeTab === 'history' && (
-          <div className="p-6 max-w-3xl mx-auto">
+          <div className="p-6 max-w-3xl mx-auto max-md:px-0 max-md:py-3.5">
             {history.length === 0 ? (
               <div className="text-center py-12 text-ink-mute">
                 <i className="fa-solid fa-clock-rotate-left text-4xl mb-3" />

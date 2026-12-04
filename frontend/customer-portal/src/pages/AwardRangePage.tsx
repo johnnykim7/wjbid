@@ -85,7 +85,7 @@ function Evidence({ rows }: { rows: ContractRow[] }) {
   return (
     <section className="cbx pad">
       <h2 className="h2">{e.title}<small>{e.sub(rows.length)}</small></h2>
-      <table className="tbl rc-ev">
+      <table className="tbl rc-ev mcard">
         <thead>
           <tr>
             <th className="c" style={{ width: 120 }}>{e.head.start}</th>
@@ -98,13 +98,13 @@ function Evidence({ rows }: { rows: ContractRow[] }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className="row" onClick={() => openAward(r)}>
-              <td className="c mono">{r.startDate ?? '-'}</td>
-              <td className="ttl">
+              <td className="c mono" data-label={e.head.start}>{r.startDate ?? '-'}</td>
+              <td className="ttl" data-main>
                 <b>{r.description || r.piid}</b>
                 <span><span className="mono">{r.piid}</span>{r.recipientName && <span>{r.recipientName}</span>}</span>
               </td>
               <td>{C.type[r.awardType]}</td>
-              <td className="r">{r.amountUsd != null ? <span className="amt">{money(r.amountUsd)}</span> : '-'}</td>
+              <td className="r" data-label={e.head.amount}>{r.amountUsd != null ? <span className="amt">{money(r.amountUsd)}</span> : '-'}</td>
               <td className="c">
                 <a className="ext" href={r.usaspendingUrl} target="_blank" rel="noopener noreferrer" onClick={(ev) => ev.stopPropagation()} aria-label={C.awardPage}>
                   <Icon name="ext" />

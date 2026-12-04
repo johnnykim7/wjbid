@@ -145,17 +145,17 @@ export default function BidDetailPage({ origin = false }: { origin?: boolean }) 
   return (
     <div className="flex flex-col h-full">
       {/* Sticky Header */}
-      <div className="sticky top-0 bg-white border-b border-line px-6 py-4 flex justify-between items-center shadow-sm z-10">
-        <div className="flex items-center gap-4">
+      <div className="sticky top-0 bg-white border-b border-line px-6 py-4 flex justify-between items-center shadow-sm z-10 max-md:px-3.5 max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-2.5">
+        <div className="flex items-center gap-4 min-w-0 max-md:gap-2 max-md:basis-full">
           {/* 모은 공고 화면에서도 들어오므로 온 곳으로 돌아간다. 주소로 바로 열었으면 마감 전 공고로 */}
           <DsButton variant="ghost" size="icon" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/search'))}>
             <i className="fa-solid fa-arrow-left text-xl" />
           </DsButton>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-lg font-bold text-ink">입찰 공고 상세 내역</h3>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-md:basis-full max-md:*:flex-1 max-md:*:justify-center">
           {bid.samUrl && (
             <Button variant="outline" onClick={() => window.open(bid.samUrl, '_blank', 'noopener,noreferrer')}>
               <i className="fa-solid fa-arrow-up-right-from-square mr-1" /> SAM.gov 원문 보기
@@ -184,9 +184,9 @@ export default function BidDetailPage({ origin = false }: { origin?: boolean }) 
       </div>
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto p-6 md:p-8">
+      <div className="flex-1 overflow-y-auto pt-3 md:p-8">
         <div className="max-w-5xl mx-auto">
-          <div className="bg-white rounded-xl shadow-sm border border-line p-8">
+          <div className="bg-white rounded-xl shadow-sm border border-line p-8 max-md:px-4 max-md:py-5">
             {/* Title & Badges */}
             <div className="mb-6">
               <div className="flex items-center gap-2 mb-3">
@@ -336,7 +336,7 @@ export default function BidDetailPage({ origin = false }: { origin?: boolean }) 
                       <i className="fa-solid fa-calendar-days text-brand" /> 주요 일정
                     </h3>
                     <div className="bg-white border border-line rounded-lg overflow-hidden">
-                      <table className="w-full text-sm">
+                      <table className="w-full text-sm mcard">
                         <thead>
                           <tr className="bg-surface border-b border-line">
                             <th className="text-left px-4 py-2.5 text-xs font-semibold text-ink-mute uppercase">항목</th>
@@ -344,12 +344,12 @@ export default function BidDetailPage({ origin = false }: { origin?: boolean }) 
                             <th className="text-left px-4 py-2.5 text-xs font-semibold text-ink-mute uppercase">비고</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-line-soft">
+                        <tbody className="divide-y divide-line-soft max-md:divide-y-0 max-md:[&>tr:last-child]:border-b-0">
                           {bid.analysis.summary.keyDates.map((d, i) => (
                             <tr key={i} className="hover:bg-surface">
-                              <td className="px-4 py-2.5 font-medium text-ink">{d.label}</td>
+                              <td data-main className="px-4 py-2.5 font-medium text-ink">{d.label}</td>
                               <td className="px-4 py-2.5 text-ink-sub">{d.date}</td>
-                              <td className="px-4 py-2.5 text-ink-mute">{d.note || '-'}</td>
+                              <td data-mhide={d.note ? undefined : ''} className="px-4 py-2.5 text-ink-mute max-md:basis-full">{d.note || '-'}</td>
                             </tr>
                           ))}
                         </tbody>

@@ -108,3 +108,16 @@
 .wj .au .fixed .by svg { width: 16px; height: 16px; stroke-width: 2.4; }
 .wj .au .fixed .tlnk { margin-left: auto; }
 .wj.au-pg .sns-wait { margin: 80px 0px; text-align: center; font-size: 18px; font-weight: 700; color: var(--color-ink-sub); }
+
+/* 태블릿 화면과 휴대폰 화면(CR-216, T3-3 「고객 화면 휴대폰 배치」). 회원가입은 입력 상자 아래에 소개를 둔다 */
+@media screen and (max-width: 1199px) {
+  .wj .au.r { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media screen and (max-width: 767px) {
+  .wj .au.l, .wj .au .cols2 { grid-template-columns: minmax(0, 1fr); }
+  .wj .au.one { max-width: none; }
+  .wj .au .lgn, .wj .au .reg { padding: 26px 20px 24px; }
+  .wj .au .card h1 { font-size: 27px; }
+  .wj .au .card .lead { font-size: 16px; }
+}

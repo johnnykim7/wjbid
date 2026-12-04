@@ -111,7 +111,7 @@ export default function GuidePage() {
       {/* FAQ */}
       <div className="bg-surface px-6 py-16">
         <div className="max-w-3xl mx-auto">
-          <h2 className="text-2xl font-extrabold text-ink text-center mb-10">자주 묻는 질문</h2>
+          <h2 className="text-2xl font-extrabold text-ink text-center mb-10 max-md:mb-5">자주 묻는 질문</h2>
           <Accordion type="single" collapsible className="space-y-4">
             {FAQS.map((faq, idx) => (
               <AccordionItem key={idx} value={`faq-${idx}`} className="bg-white rounded-xl border border-line px-5">

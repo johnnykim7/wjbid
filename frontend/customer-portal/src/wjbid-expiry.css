@@ -47,3 +47,12 @@
 /* 날짜 고르기 창은 문서 끝에 그려져 .wj 밖이다 */
 .wj-dpop { width:auto; padding:12px 12px 10px; border-radius:12px; box-shadow:0 12px 32px color-mix(in srgb, var(--color-ink) 16%, transparent); }
 .wj-dpop .ft { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
+
+/* 휴대폰 화면(CR-216, T3-3 「고객 화면 휴대폰 배치」) */
+@media screen and (max-width: 767px) {
+  .wj .exp .xsum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wj .exp .xsum > .wj-reset { padding: 14px 16px; border-left: 0 !important; border-radius: 0; }
+  .wj .exp .xsum > :nth-child(even) { border-left: 1px solid var(--color-line-soft) !important; }
+  .wj .exp .xsum > :nth-child(n+3) { border-top: 1px solid var(--color-line-soft); }
+  .wj .exp .xsum b { font-size: 24px; }
+}

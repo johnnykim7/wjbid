@@ -264,3 +264,65 @@
 .wj .plan .cur { align-self:flex-start; margin-top:20px; height:30px; padding:0 12px; border-radius:6px; background:var(--color-success-soft); color:var(--color-success); font-size:15px; font-weight:700; display:inline-flex; align-items:center; }
 .wj .prnote { margin-top:16px; font-size:15px; color:var(--color-ink-mute); line-height:1.6; }
 .wj .cmpt th:not(:first-child) { width:18%; }
+
+/* 태블릿 화면과 휴대폰 화면(CR-216, T3-3 「고객 화면 휴대폰 배치」). 왼쪽 묶음 메뉴는 본문 위 가로로 넘기는 탭이 되고, 상담 안내는 본문 아래로 간다 */
+@media screen and (max-width: 1199px) {
+  .wj .spg { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .wj .lnb { display: contents; }
+  .wj .lnb h2 { display: none; }
+  .wj .lnb ul { order: 0; display: flex; gap: 6px; overflow-x: auto; margin: 0 -20px; padding: 0 20px 2px; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  .wj .lnb ul::-webkit-scrollbar { display: none; }
+  .wj .lnb li { flex: none; }
+  .wj .lnb li a { height: 40px; padding: 0 15px; font-size: 15.5px; border: 1px solid var(--color-line); border-radius: 999px; background: white; white-space: nowrap; }
+  .wj .lnb li a.on { background: var(--color-brand); color: white; border-color: var(--color-brand); }
+  .wj .lnb li a.on::before, .wj .lnb li a.on svg { display: none; }
+  .wj .lnb li a small { display: none; }
+  .wj .spg > :not(.lnb) { order: 1; min-width: 0; }
+  .wj .lnb .call { order: 2; margin: 6px 0 0; background: white; border: 1px solid var(--color-line); }
+}
+
+@media screen and (max-width: 767px) {
+  .wj .spg { gap: 14px; }
+  .wj .lnb ul { margin: 0 -16px; padding: 0 16px 2px; }
+  .wj .crumb { display: none; }
+  .wj .pad { padding: 22px 18px; }
+  .wj .h1 { font-size: 26px; }
+  .wj .hero { grid-template-columns: minmax(0, 1fr); }
+  .wj .hero .tx { padding: 22px 18px; }
+  .wj .hero .im { min-height: 170px; order: -1; }
+  .wj .wh, .wj .rel3, .wj .alt3, .wj .gls > div, .wj .sup, .wj .sup .cols2, .wj .pls, .wj .svc { grid-template-columns: minmax(0, 1fr); }
+  .wj .facts, .wj .steptab { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wj .facts div { padding: 12px 14px; border-left: 0 !important; }
+  .wj .facts > :nth-child(even) { border-left: 1px solid var(--color-line) !important; }
+  .wj .facts > :nth-child(n+3) { border-top: 1px solid var(--color-line); }
+  .wj .facts small { font-size: 13px; }
+  .wj .facts b { font-size: 15.5px; overflow-wrap: anywhere; }
+  .wj .apply { flex-direction: column; align-items: flex-start; gap: 14px; padding: 20px 18px; }
+  .wj .apply .bigb { width: 100%; }
+  .wj .chips { gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  .wj .chips > * { flex: none; }
+  .wj .idx { flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+
+  .wj .ph2 { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 16px; }
+  .wj .ph2 h1 { font-size: 26px; }
+  .wj .ph2 p { font-size: 15.5px; }
+  .wj .h2 { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 20px; }
+  .wj .h2 small { font-size: 14.5px; line-height: 1.5; }
+
+  /* 서비스 안내 머리의 단추는 한 줄에 하나씩 */
+  .wj .acts { flex-direction: column; align-items: stretch; padding-top: 20px; }
+  .wj .acts > * { width: 100%; justify-content: center; text-align: center; overflow-wrap: anywhere; }
+  .wj .acts .bigb { height: 52px; font-size: 16.5px; padding: 0 18px; }
+
+  /* 진행 순서는 번호와 이름을 한 줄에 두고 세로로 잇는다 */
+  .wj .stp { grid-template-columns: minmax(0, 1fr); row-gap: 14px; }
+  .wj .stp:before { left: 17px; right: auto; top: 18px; bottom: 18px; width: 2px; height: auto; }
+  .wj .stp li { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 14px; align-items: center; padding-right: 0; }
+  .wj .stp li > :not(i) { grid-column: 2; }
+  .wj .stp i { width: 36px; height: 36px; font-size: 16px; grid-row: span 2; align-self: start; }
+  .wj .stp b { margin-top: 0; font-size: 16px; }
+
+  .wj .cost b.big { font-size: 22px; }
+  .wj .art h3 { font-size: 21px; }
+  .wj .plan .prc2 { font-size: 28px; }
+}

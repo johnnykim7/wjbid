@@ -151,32 +151,34 @@ export default function MonthlyTrendPage() {
               {tip && <div className="ctip" style={{ left: `${tip.x}%`, top: `${tip.y}%` }}>{tip.text}</div>}
             </div>
             <p className="chn">{t.chartNote}</p>
-            <table className="mtbl">
-              <thead>
-                <tr><th>{t.head.type}</th>{months.map((m) => <th key={m.month}>{label(m.month)}</th>)}<th className="sum">{t.head.sum}</th></tr>
-              </thead>
-              <tbody>
-                {ORDER.map((p) => (
-                  <tr key={p}>
-                    <th><i className={`sw ${p}`} />{t.groups[PART_GROUP[p]]}</th>
-                    {months.map((m) => <td key={m.month} className={m[p] === 0 ? 'z' : undefined}>{m[p]}</td>)}
-                    <td className="sum">{months.reduce((n, m) => n + m[p as Part], 0)}</td>
+            <div className="mscroll">
+              <table className="mtbl">
+                <thead>
+                  <tr><th>{t.head.type}</th>{months.map((m) => <th key={m.month}>{label(m.month)}</th>)}<th className="sum">{t.head.sum}</th></tr>
+                </thead>
+                <tbody>
+                  {ORDER.map((p) => (
+                    <tr key={p}>
+                      <th><i className={`sw ${p}`} />{t.groups[PART_GROUP[p]]}</th>
+                      {months.map((m) => <td key={m.month} className={m[p] === 0 ? 'z' : undefined}>{m[p]}</td>)}
+                      <td className="sum">{months.reduce((n, m) => n + m[p as Part], 0)}</td>
+                    </tr>
+                  ))}
+                  <tr className="tot">
+                    <th>{t.total}</th>
+                    {months.map((m) => <td key={m.month}>{m.total}</td>)}
+                    <td className="sum">{d?.total ?? 0}</td>
                   </tr>
-                ))}
-                <tr className="tot">
-                  <th>{t.total}</th>
-                  {months.map((m) => <td key={m.month}>{m.total}</td>)}
-                  <td className="sum">{d?.total ?? 0}</td>
-                </tr>
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
           </>
         )}
       </section>
       {sel && (
         <section className="cbx pad">
           <h2 className="h2">{t.monthTitle(label(sel))} <small>{t.monthSub(selStat?.total ?? list.data?.totalElements ?? 0)}</small></h2>
-          <table className="otbl">
+          <table className="otbl mcard">
             <thead>
               <tr>
                 <th style={{ width: 150 }}>{t.listHead.type}</th>
@@ -191,7 +193,7 @@ export default function MonthlyTrendPage() {
                   <tr key={r.id} className="row" onClick={() => go(rowTarget(r))}>
                     <td><TypeTag label={r.typeKo} /></td>
                     <TitleCell title={r.title} titleKo={r.titleKo} sol={r.solicitationNumber} />
-                    <td className="dt">{fmtDate(r.postedDate)}</td>
+                    <td className="dt" data-label={t.listHead.posted}>{fmtDate(r.postedDate)}</td>
                     <GoCell target={rowTarget(r)} />
                   </tr>
                 ))}
