@@ -27,7 +27,8 @@ public class DocumentReadingMcpTool {
             "name", "save_client_document_facts",
             "description", "고객 서류 읽기 결과를 저장합니다. results 원소의 index 로 targets 의 같은 순번 서류를 찾고, "
                 + "사실에 sourceFile 이 있으면 그 경로(targetPath)의 서류로 보냅니다. 결과가 온 서류는 사실이 0개여도 읽음입니다. "
-                + "targets 에 없는 경로와 이 입찰 건의 고객 서류가 아닌 readingId 는 버리고 ignored 로 셉니다.",
+                + "targets 에 없는 경로와 이 입찰 건의 고객 서류가 아닌 readingId 는 버리고 ignored 로 셉니다. "
+                + "CR-219: 사실의 holder(사실 주인, 그 사실이 다른 회사 것일 때 그 회사 이름)는 앞뒤 빈칸을 빼고 저장하고, 비었으면 두지 않습니다.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(

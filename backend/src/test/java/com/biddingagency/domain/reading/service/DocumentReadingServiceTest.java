@@ -57,7 +57,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 
-/** TC-DOC-210~213, 217, 218, 220~225, 227~235: 고객 서류 읽기 (CR-169) */
+/** TC-DOC-210~213, 217, 218, 220~225, 227~235: 고객 서류 읽기 (CR-169). TC-DOC-724~733: 사실 주인 (CR-219) */
 @ExtendWith(MockitoExtension.class)
 class DocumentReadingServiceTest {
 
@@ -500,6 +500,154 @@ class DocumentReadingServiceTest {
         assertThat(facts.get(0)).containsOnlyKeys("category", "key", "value", "page").containsEntry("value", "15톤");
         assertThat(service.otherClientDocuments(bid.getId(), List.of())).extracting(m -> m.get("readingId"))
                 .containsExactly(r1.getId().toString(), r2.getId().toString());
+    }
+
+    // ─── 사실 주인 (CR-219, BIZ-170) ─────────────────────────────────────
+
+    private static Map<String, Object> held(String key, String value, String holder) {
+        Map<String, Object> f = fact(key, value);
+        f.put("category", "EQUIPMENT");
+        f.put("holder", holder);
+        return f;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> stored(DocumentReading r) throws Exception {
+        return objectMapper.readValue(r.getFactsJson(), List.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> factsOf(Map<String, Object> doc) {
+        return (List<Map<String, Object>>) doc.get("facts");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-724 사실저장_주인_남김")
+    void 사실저장_주인_남김() throws Exception {
+        bidDocument("a.pdf", "a");
+        DocumentReading a = reading("a", "a.pdf", ReadingStatus.READING, NOW);
+
+        service.saveFacts(bid.getId(), List.of(target(a, "docs/a.pdf")),
+                List.of(element(0, List.of(held("고소작업차", "2대", "ABC Facility Co. (계열사)")))));
+
+        assertThat(stored(a).get(0)).containsEntry("holder", "ABC Facility Co. (계열사)");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-725 사실저장_주인빈글과빈칸_칸없음")
+    void 사실저장_주인빈글과빈칸_칸없음() throws Exception {
+        bidDocument("a.pdf", "a");
+        DocumentReading a = reading("a", "a.pdf", ReadingStatus.READING, NOW);
+
+        service.saveFacts(bid.getId(), List.of(target(a, "docs/a.pdf")),
+                List.of(element(0, List.of(held("청소차", "1대", ""), held("살수차", "1대", "   ")))));
+
+        assertThat(stored(a)).hasSize(2).allSatisfy(f -> assertThat(f).doesNotContainKey("holder"));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-726 사실저장_주인앞뒤빈칸_다듬음")
+    void 사실저장_주인앞뒤빈칸_다듬음() throws Exception {
+        bidDocument("a.pdf", "a");
+        DocumentReading a = reading("a", "a.pdf", ReadingStatus.READING, NOW);
+
+        service.saveFacts(bid.getId(), List.of(target(a, "docs/a.pdf")),
+                List.of(element(0, List.of(held("청소차", "1대", "  ABC  ")))));
+
+        assertThat(stored(a).get(0)).containsEntry("holder", "ABC");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-727 사실저장_주인없음_칸그대로")
+    void 사실저장_주인없음_칸그대로() throws Exception {
+        bidDocument("a.pdf", "a");
+        DocumentReading a = reading("a", "a.pdf", ReadingStatus.READING, NOW);
+
+        service.saveFacts(bid.getId(), List.of(target(a, "docs/a.pdf")),
+                List.of(element(0, List.of(fact("상호", "우진")))));
+
+        assertThat(stored(a).get(0)).containsOnlyKeys("category", "key", "value", "page", "anchor", "confidence", "readMode");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-728 설계입력_사실요약에주인")
+    void 설계입력_사실요약에주인() throws Exception {
+        bidDocument("a.pdf", "a");
+        done("a", "a.pdf", List.of(fact("상호", "우진"), held("고소작업차", "2대", "ABC")));
+
+        List<Map<String, Object>> facts = factsOf(service.designInputDocuments(bid.getId()).get(0));
+
+        assertThat(facts.get(0)).containsOnlyKeys("category", "key", "value");
+        assertThat(facts.get(1)).containsOnlyKeys("category", "key", "value", "holder").containsEntry("holder", "ABC");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-729 다른고객서류_사실에주인")
+    void 다른고객서류_사실에주인() throws Exception {
+        bidDocument("r1.pdf", "r1");
+        bidDocument("r2.pdf", "r2");
+        DocumentReading r1 = done("r1", "r1.pdf", List.of(fact("상호", "우진")));
+        done("r2", "r2.pdf", List.of(fact("허용 보관량", "15톤"), held("고소작업차", "2대", "ABC")));
+
+        List<Map<String, Object>> facts = factsOf(
+                service.otherClientDocuments(bid.getId(), List.of(r1.getId().toString())).get(0));
+
+        assertThat(facts.get(0)).containsOnlyKeys("category", "key", "value", "page");
+        assertThat(facts.get(1)).containsOnlyKeys("category", "key", "value", "page", "holder").containsEntry("holder", "ABC");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-730 근거서류_사실주인그대로")
+    void 근거서류_사실주인그대로() throws Exception {
+        bidDocument("a.pdf", "a");
+        DocumentReading a = done("a", "a.pdf", List.of(held("고소작업차", "2대", "ABC")));
+
+        List<Map<String, Object>> facts = factsOf(service.sourceDocuments(bid.getId(), List.of(a.getId().toString())).get(0));
+
+        assertThat(facts.get(0)).containsEntry("holder", "ABC").containsEntry("anchor", "표 1");
+    }
+
+    @Test
+    @DisplayName("IT-10-217 1 TC-DOC-731 옛읽기결과_주인없이그대로")
+    void 옛읽기결과_주인없이그대로() throws Exception {
+        bidDocument("a.pdf", "a");
+        bidDocument("b.pdf", "b");
+        DocumentReading a = done("a", "a.pdf", List.of(fact("상호", "우진")));
+        DocumentReading b = done("b", "b.pdf", List.of(fact("대표", "김")));
+
+        Map<String, Object> source = factsOf(service.sourceDocuments(bid.getId(), List.of(a.getId().toString())).get(0)).get(0);
+        Map<String, Object> other = factsOf(service.otherClientDocuments(bid.getId(), List.of(a.getId().toString())).get(0)).get(0);
+        Map<String, Object> design = factsOf(service.designInputDocuments(bid.getId()).get(1)).get(0);
+
+        assertThat(source).containsOnlyKeys("category", "key", "value", "page", "anchor", "confidence", "readMode");
+        assertThat(other).containsOnlyKeys("category", "key", "value", "page").containsEntry("value", "김");
+        assertThat(design).containsOnlyKeys("category", "key", "value").containsEntry("value", "김");
+        assertThat(b.getFactCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-732 같은서류저장두번_나중주인")
+    void 같은서류저장두번_나중주인() throws Exception {
+        bidDocument("a.pdf", "a");
+        DocumentReading a = reading("a", "a.pdf", ReadingStatus.READING, NOW);
+
+        service.saveFacts(bid.getId(), List.of(target(a, "docs/a.pdf")), List.of(element(0, List.of(held("청소차", "1대", "A")))));
+        service.saveFacts(bid.getId(), List.of(target(a, "docs/a.pdf")), List.of(element(0, List.of(held("청소차", "1대", "B")))));
+
+        assertThat(stored(a)).singleElement().satisfies(f -> assertThat(f).containsEntry("holder", "B"));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-733 다시읽기_읽는중서류_건너뜀")
+    void 다시읽기_읽는중서류_건너뜀() {
+        bidDocument("a.pdf", "a");
+        bidDocument("b.pdf", "b");
+        reading("a", "a.pdf", ReadingStatus.READING, NOW.minusMinutes(5));
+        DocumentReading failed = reading("b", "b.pdf", ReadingStatus.FAILED, NOW);
+
+        service.rerun(bid.getId(), null, true);
+
+        then(aiWorkflowService).should().readClientDocumentsAsync(bid.getId(), List.of(failed.getId()));
     }
 
     @Test

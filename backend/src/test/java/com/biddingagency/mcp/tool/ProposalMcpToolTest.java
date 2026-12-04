@@ -1401,4 +1401,14 @@ class ProposalMcpToolTest {
                 eq(com.biddingagency.domain.proposal.entity.Verdict.FAIL),
                 org.mockito.ArgumentMatchers.argThat(list -> list.size() == 1), any(), any(), eq(1), any());
     }
+
+    @Test
+    @DisplayName("TC-DOC-734 도구설명_사실주인")
+    void 도구설명_사실주인() {
+        for (String name : List.of("get_proposal_design_input", "get_section_context")) {
+            Map<String, Object> definition = ProposalMcpTool.TOOL_DEFINITIONS.stream()
+                    .filter(t -> name.equals(t.get("name"))).findFirst().orElseThrow();
+            assertThat((String) definition.get("description")).as(name).contains("holder");
+        }
+    }
 }

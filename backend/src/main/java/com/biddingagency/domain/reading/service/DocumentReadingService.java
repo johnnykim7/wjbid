@@ -68,7 +68,7 @@ public class DocumentReadingService {
 
     public static final String TIMEOUT_REASON = "읽기 시간 초과";
     private static final int DESIGN_VALUE_LIMIT = 300;
-    private static final List<String> COMPACT_FACT_KEYS = List.of("category", "key", "value", "page");
+    private static final List<String> COMPACT_FACT_KEYS = List.of("category", "key", "value", "page", "holder");
     private static final Set<BidRequestState> BEFORE_ANALYSIS = EnumSet.of(
             BidRequestState.CREATED, BidRequestState.DOCS_PENDING, BidRequestState.DOCS_RECEIVED);
     private static final Set<String> CATEGORIES = Set.of(
@@ -398,6 +398,7 @@ public class DocumentReadingService {
                     s.put("category", f.get("category"));
                     s.put("key", f.get("key"));
                     s.put("value", truncate(str(f.get("value")), DESIGN_VALUE_LIMIT));
+                    if (f.get("holder") != null) s.put("holder", f.get("holder"));
                     summary.add(s);
                 }
                 m.put("facts", summary);
@@ -469,7 +470,8 @@ public class DocumentReadingService {
     /**
      * get_section_context, get_section_verify_input 의 clientDocuments (CR-210 4차, BIZ-089). 이 건의 읽음인 고객 서류 가운데
      * 근거 서류가 아닌 것이다. 섹션 기획과 수주 전략이 고객 서류의 사실을 파일 이름 없이 쓰는 일이 있어 절 작성과 검증이
-     * 회사 사실을 대조하는 범위를 이 건의 읽음 서류 전체로 넓히되, 크기를 줄이려고 사실은 종류, 이름, 값, 쪽만 싣는다
+     * 회사 사실을 대조하는 범위를 이 건의 읽음 서류 전체로 넓히되, 크기를 줄이려고 사실은 종류, 이름, 값, 쪽만 싣는다.
+     * 사실 주인(holder)은 다른 회사 사실을 고객 회사 것으로 쓰지 않게 하는 근거라 있으면 같이 싣는다(CR-219, BIZ-170)
      */
     @Transactional
     public List<Map<String, Object>> otherClientDocuments(UUID bidRequestId, List<String> sourceReadingIds) {
@@ -781,7 +783,10 @@ public class DocumentReadingService {
         return out;
     }
 
-    /** 저장할 칸만 남긴다. 분류와 확신도는 정한 값이 아니면 OTHER, 비움으로 둔다 */
+    /**
+     * 저장할 칸만 남긴다. 분류와 확신도는 정한 값이 아니면 OTHER, 비움으로 둔다.
+     * holder(사실 주인, BIZ-170)는 다른 회사 사실에만 있으므로 값이 있을 때만 칸을 둔다. 고객 회사 사실의 꼴과 절 작성 입력 크기를 CR-219 전과 같게 두려는 것이다
+     */
     private Map<String, Object> normalize(Map<String, Object> fact) {
         String category = upper(fact.get("category"));
         String confidence = upper(fact.get("confidence"));
@@ -793,6 +798,8 @@ public class DocumentReadingService {
         m.put("anchor", str(fact.get("anchor")));
         m.put("confidence", confidence != null && CONFIDENCES.contains(confidence) ? confidence : null);
         m.put("readMode", VISION.equals(upper(fact.get("readMode"))) ? VISION : "TEXT");
+        String holder = str(fact.get("holder"));
+        if (holder != null) m.put("holder", holder.strip());
         return m;
     }
 

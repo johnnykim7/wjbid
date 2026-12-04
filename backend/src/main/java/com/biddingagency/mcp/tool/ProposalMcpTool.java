@@ -86,7 +86,8 @@ public class ProposalMcpTool {
                     "factorTree 가 있으면 그대로 chapter/section 으로 복사·검증하고, 없으면(null) 공고 본문(noticeContent/opportunityText)의 Section L/M 에서 FACTOR/Subfactor 를 직접 발췌하세요. " +
                     "CR-159: complianceMatrix(컴플라이언스 매트릭스 줄 [{reqId, level, text, verb, fulfillmentParty, factorId, factorTitle}])가 있으면 " +
                     "section 마다 답할 reqId 를 requirementRefs 로 정하세요. level=SHALL 이면서 fulfillmentParty=PLATFORM_GENERATED 인 줄은 빠짐없이 어느 section 엔가 걸어야 합니다. " +
-                    "CR-169: clientDocuments(고객 서류 [{readingId, fileName, origin, category, fulfills, status, factCount, facts[{category, key, value}]}])를 보고 " +
+                    "CR-169: clientDocuments(고객 서류 [{readingId, fileName, origin, category, fulfills, status, factCount, facts[{category, key, value, holder}]}])를 보고 " +
+                    "CR-219: facts 의 holder(사실 주인)는 그 사실이 다른 회사 것일 때 그 회사 이름이고, 다른 회사 사실은 그 회사 보유로만 씁니다(BIZ-170). " +
                     "section 마다 쓸 근거 서류의 readingId 를 sourceReadingIds 로 정하세요. status=DONE 인 서류만 쓸 수 있습니다. " +
                     "CR-180: factorTree, complianceMatrix, priceItems 는 이 문서가 담을 평가 항목의 것만 옵니다. " +
                     "CR-210: fulfillmentParty=SYSTEM_FORM 인 정부 양식 줄은 정부 양식 문서만 맡아 formRequirements 로 받고, 평가받는 문서의 complianceMatrix 에는 오지 않습니다. " +
@@ -171,13 +172,15 @@ public class ProposalMcpTool {
                     "section 의 scope(작성 지침)·title·minWords·requirementRefs 와, 소속 공고유형(industryType)에 매칭되는 참조 샘플 파일 목록(referenceSamples)을 반환합니다. " +
                     "CR-159: requirements 에 대응 REQ ID 마다 원문(text), 번역, 요구 동사(verb), 구분(level), 평가항목을 줍니다. 요구 동사가 정하는 형태로 답하세요. " +
                     "referenceSamples 의 downloadUrl 을 parse_document(url=...)로 읽어 few-shot 으로 참조하되, 사실(회사명·실적·수치)은 복붙하지 마세요. " +
-                    "CR-169: sourceDocuments(이 section 의 근거 고객 서류 [{readingId, fileName, category, facts[{category, key, value, page, anchor, confidence, readMode}]}])가 있으면 " +
+                    "CR-169: sourceDocuments(이 section 의 근거 고객 서류 [{readingId, fileName, category, facts[{category, key, value, page, anchor, confidence, readMode, holder}]}])가 있으면 " +
                     "회사명·실적·인력·면허·수치는 이 facts 에서만 가져오고, 쓴 사실의 readingId 와 page 를 block 의 sourceEvidence 에 남기세요. " +
                     "CR-189: documentType, noticeFacts(공고 분석 사실 [{key, value, sourceFile, anchor, page, confidence}]), " +
                     "priceItems(이 문서가 가격 항목을 받는 문서일 때만, 아니면 null), company(회원 회사 칸)를 줍니다. " +
                     "공고에 관한 수치, 장소, 기간, 가격 줄은 noticeFacts 와 priceItems 에서만 쓰고, 회사 칸은 company 와 sourceDocuments 에서만 쓰세요. " +
                     "CR-213: CLIN 번호는 priceItems.items 의 clin 만 쓰고, requirements 에 다른 번호가 있어도 쓰지 마세요. priceItems 가 null 이면 CLIN 번호를 쓰지 않고 과업 이름으로 씁니다. " +
-                    "CR-210 4차: clientDocuments(이 입찰의 다른 읽은 고객 서류 [{readingId, fileName, category, facts[{category, key, value, page}]}], 근거 서류는 빠짐)를 줍니다. " +
+                    "CR-210 4차: clientDocuments(이 입찰의 다른 읽은 고객 서류 [{readingId, fileName, category, facts[{category, key, value, page, holder}]}], 근거 서류는 빠짐)를 줍니다. " +
+                    "CR-219: holder(사실 주인)가 있는 사실과 값이나 같은 서류의 다른 사실이 다른 회사 것으로 적은 사실은 다른 회사 사실입니다. 그 회사 이름을 주어로 그 회사가 가진 것으로만 쓰고, " +
+                    "이 계약에 제공, 투입한다거나 고객 회사 보유, 과업 장비 충족은 conditionConfirmations 에 그 회사의 제공 약정이 있을 때만 확인 내용대로 씁니다(BIZ-170). " +
                     "섹션 기획이나 수주 전략이 고객 회사의 자원, 수치, 인력을 재료로 들었는데 sourceDocuments 에 없으면 clientDocuments 의 facts 에서 그 값을 그대로 씁니다. " +
                     "어디에도 없는 회사 사실은 쓰지 마세요. 증빙으로 붙이는 서류는 그대로 sourceDocuments 입니다. " +
                     "CR-172: outline(목차 전략표 줄)과 plan(섹션 기획서, 없으면 null)을 줍니다. requirements 줄마다 answerForm(NARRATIVE, EVIDENCE, FORM, PRICE, NOT_ANSWERED)을 붙입니다. " +
