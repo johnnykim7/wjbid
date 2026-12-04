@@ -859,7 +859,7 @@ TR_SETTLED = "x['status'] == 200 and (x['body'].get('current') or {}).get('statu
 def hangul_in(expr):
     return f"any('\\uac00' <= ch <= '\\ud7a3' for ch in str({expr}))"
 # 입찰 요청 관리 메뉴가 없는 관리자 시험 계정. 상용에 아직 없어 그 줄은 재료 없음으로 남는다
-NO_MENU_EMAIL = 'qa-cs-admin@example.com'
+NO_MENU_EMAIL = 'seed.10-19.cs@example.com'
 NO_MENU = f'admin:{NO_MENU_EMAIL}'
 NO_MENU_DOC = (f"SELECT {DOC_COLS} {QA_DOCS} AND EXISTS (SELECT 1 FROM members a WHERE a.email = '{NO_MENU_EMAIL}' "
                f"AND a.role = 'ADMIN' AND a.admin_grade_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM admin_grade_menus gm "
