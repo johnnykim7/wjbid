@@ -22,6 +22,16 @@ function remember(key: string, y: number) {
   } catch { /* 저장소를 못 쓰면 돌아올 때 맨 위에서 보인다 */ }
 }
 
+/**
+ * 주소를 새로 연 방문 기록 칸에는 라우터가 이름을 붙이지 않아 모두 같은 이름(default)이 된다.
+ * 그대로 두면 다른 주소를 새로 열 때 앞서 새로 연 칸의 위치가 돌아오므로, 라우터가 뜨기 전에 고유 이름을 붙인다
+ */
+export function ensureHistoryKey() {
+  const state = window.history.state as { key?: string } | null
+  if (state?.key) return
+  window.history.replaceState({ ...state, key: Math.random().toString(36).slice(2, 10) }, '')
+}
+
 /** 쪽이 그 위치까지 자랄 때까지 따라가며 옮긴다. 사람이 먼저 굴리거나 누르면 그만둔다 */
 function restoreTo(y: number): () => void {
   const reach = () => {
@@ -39,12 +49,12 @@ function restoreTo(y: number): () => void {
     observer.disconnect()
     window.clearTimeout(timer)
     window.removeEventListener('wheel', stop)
-    window.removeEventListener('touchstart', stop)
+    window.removeEventListener('pointerdown', stop)
     window.removeEventListener('keydown', stop)
   }
   observer.observe(document.body)
   window.addEventListener('wheel', stop, { passive: true })
-  window.addEventListener('touchstart', stop, { passive: true })
+  window.addEventListener('pointerdown', stop, { passive: true })
   window.addEventListener('keydown', stop)
   return stop
 }
