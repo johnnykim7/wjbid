@@ -1,0 +1,208 @@
+{
+ "run": "상용CR215",
+ "results": {
+  "WJBID_10192": {
+   "testId": "WJBID_10192",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/8개",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:12:11",
+   "tester": "SERVER",
+   "evidence": {
+    "7": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype, HEX(t.id) AS tid, v.updated_at <= t.started_at AS untouched FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_document_translations t ON t.document_id = d.id AND t.version_no = d.current_version_no AND t.status = 'DONE' JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com')  ORDER BY t.finished_at DESC LIMIT 1\nGET /api/bid-documents/dcf2ed65-8e64-4d12-911c-1f2e7f108fe6/translation (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"doc\": \"dcf2ed65-8e64-4d12-911c-1f2e7f108fe6\", \"hex\": \"DCF2ED658E644D12911C1F2E7F108FE6\", \"cur\": \"3\", \"dtype\": \"TECHNICAL_PROPOSAL\", \"tid\": \"80AD471DB9EE45F5953DCFE2A932FE01\", \"untouched\": \"1\"}]\n200 {\"versionNo\": 3, \"current\": {\"versionNo\": 3, \"status\": \"DONE\", \"chunkDone\": 6, \"chunkTotal\": 6, \"failureReason\": null, \"contentJson\": {\"type\": \"doc\", \"content\": [{\"content\": [{\"type\": \"text\", \"text\": \"F1. 기술 부문\"}], \"attrs\": {\"level\": 1}, \"type\": \"heading\"}, {\"content\": [{\"type\": \"text\", \"text\": \"F1.1 경험\"}], \"attrs\": {\"level\": 2}, \"type\": \"heading\"}, {\"type\": \"paragraph\", \"content\": [{\"type\": \"text\ncheck r[1]['status'] == 200 and r[1]['body']['current']['versionNo'] == int(r[0][0]['cur']) and r[1]['body']['current']['status'] == 'DONE' and r[1]['body']['current']['chunkDone'] == r[1]['body']['current']['chunkTotal'] -> True",
+     "at": "2026-12-04 18:12:09"
+    }
+   }
+  },
+  "WJBID_10194": {
+   "testId": "WJBID_10194",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "comment": "서버 판정 기대결과 0/5개. 기대결과 5번 재료 없음",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:12:11",
+   "tester": "SERVER",
+   "evidence": {
+    "4": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype, HEX(t.id) AS tid, v.updated_at <= t.started_at AS untouched FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_document_translations t ON t.document_id = d.id AND t.version_no = d.current_version_no AND t.status = 'DONE' JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND EXISTS (SELECT 1 FROM bid_document_translations p WHERE p.document_id = d.id AND p.version_no < d.current_version_no AND p.status = 'DONE') ORDER BY t.finished_at DESC LIMIT 1",
+     "r": "0행 []\n{val:0:doc} 가 찾은 값이 없다",
+     "at": "2026-12-04 18:12:09"
+    }
+   }
+  },
+  "WJBID_10198": {
+   "testId": "WJBID_10198",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/4개. 기대결과 2번 재료 없음 / 기대결과 3번 재료 없음",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:12:14",
+   "tester": "SERVER",
+   "evidence": {
+    "1": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status IN ('LOCKED') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) ORDER BY LENGTH(v.content_json) LIMIT 1\nSELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status IN ('ARCHIVED') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) ORDER BY LENGTH(v.content_json) LIMIT 1",
+     "r": "0행 []\n0행 []\n{val:0:doc} 가 찾은 값이 없다",
+     "at": "2026-12-04 18:12:09"
+    },
+    "2": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status = 'LOCKED' AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL LIMIT 1\nSELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status = 'ARCHIVED' AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL LIMIT 1",
+     "r": "0행 []\n0행 []\n{val:0:doc} 가 찾은 값이 없다",
+     "at": "2026-12-04 18:12:09"
+    },
+    "3": {
+     "q": "SELECT * FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'fk_bid_document_translations_document'",
+     "r": "1행 [{\"CONSTRAINT_CATALOG\": \"def\", \"CONSTRAINT_SCHEMA\": \"bidding_agency\", \"CONSTRAINT_NAME\": \"fk_bid_document_translations_document\", \"UNIQUE_CONSTRAINT_CATALOG\": \"def\", \"UNIQUE_CONSTRAINT_SCHEMA\": \"bidding_agency\", \"UNIQUE_CONSTRAINT_NAME\": \"PRIMARY\", \"MATCH_OPTION\": \"NONE\", \"UPDATE_RULE\": \"RESTRICT\", \"DELETE_RULE\": \"CASCADE\", \"TABLE_NAME\": \"bid_document_translations\", \"REFERENCED_TABLE_NAME\": \"bid_documents\"}]\ncheck len(r[0]) == 1 and r[0][0]['DELETE_RULE'] == 'CASCADE' and r[0][0]['REFERENCED_TABLE_NAME'] == 'bid_documents' -> True",
+     "at": "2026-12-04 18:12:09"
+    }
+   }
+  },
+  "WJBID_10199": {
+   "testId": "WJBID_10199",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 1/4개. 기대결과 1번 재료 없음 / 기대결과 2번 재료 없음",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:12:16",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NULL LIMIT 1",
+     "r": "0행 []\n{val:0:doc} 가 찾은 값이 없다",
+     "at": "2026-12-04 18:12:09"
+    },
+    "1": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NULL LIMIT 1",
+     "r": "0행 []\n{val:0:doc} 가 찾은 값이 없다",
+     "at": "2026-12-04 18:12:09"
+    },
+    "3": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') ORDER BY JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NULL DESC, d.updated_at DESC LIMIT 1\nGET /api/bid-documents/8cce93e9-ef7a-4c3e-8de4-055ab31b7f1f/translation (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"doc\": \"8cce93e9-ef7a-4c3e-8de4-055ab31b7f1f\", \"hex\": \"8CCE93E9EF7A4C3E8DE4055AB31B7F1F\", \"cur\": \"3\", \"dtype\": \"PRICING_SUMMARY\"}]\n200 {\"versionNo\": 3, \"current\": null, \"previous\": null}\ncheck r[1]['status'] == 200 and r[1]['body']['versionNo'] == int(r[0][0]['cur']) -> True",
+     "at": "2026-12-04 18:12:09"
+    }
+   }
+  },
+  "WJBID_10200": {
+   "testId": "WJBID_10200",
+   "result": "NG",
+   "steps": [
+    "fail",
+    "pass",
+    "pass",
+    ""
+   ],
+   "comment": "서버 판정 기대결과 3/4개. 미충족 1번",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:12:21",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status IN ('DRAFT') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) ORDER BY LENGTH(v.content_json) LIMIT 1\nPOST /api/bid-documents/9a97fbe5-2192-4a2d-bada-5d0efa38056f/translation (admin:smoke-admin@example.com) 동시 2회 {}",
+     "r": "1행 [{\"doc\": \"9a97fbe5-2192-4a2d-bada-5d0efa38056f\", \"hex\": \"9A97FBE521924A2DBADA5D0EFA38056F\", \"cur\": \"4\", \"dtype\": \"PAST_PERFORMANCE\"}]\n상태 [202, 500] [{\"versionNo\": 4, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 1, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T18:12:16.860691164+09:00\", \"finishedAt\": null}, {\"message\": \"일시적인 서버 오류입니다. 잠시 후 다시 시도해 주세요.\", \"error\": \"Internal Server Error\", \"status\": 500, \"path\": \"/api/bid-documents/9a97fbe5-2192-4a2d-bada-5d0efa38056f/translation\"}]\ncheck all(200 <= x['status'] < 300 for x in r[1]) -> False",
+     "at": "2026-12-04 18:12:09"
+    },
+    "1": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status IN ('DRAFT') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) ORDER BY LENGTH(v.content_json) LIMIT 1\nPOST /api/bid-documents/ab11f469-52d1-474e-8f76-96798fd92988/translation (admin:smoke-admin@example.com) 동시 2회 {}\nSELECT COUNT(*) AS n FROM bid_document_translations WHERE document_id = UNHEX('AB11F46952D1474E8F7696798FD92988')",
+     "r": "1행 [{\"doc\": \"ab11f469-52d1-474e-8f76-96798fd92988\", \"hex\": \"AB11F46952D1474E8F7696798FD92988\", \"cur\": \"3\", \"dtype\": \"PAST_PERFORMANCE\"}]\n상태 [500, 202] [{\"message\": \"일시적인 서버 오류입니다. 잠시 후 다시 시도해 주세요.\", \"error\": \"Internal Server Error\", \"status\": 500, \"path\": \"/api/bid-documents/ab11f469-52d1-474e-8f76-96798fd92988/translation\"}, {\"versionNo\": 3, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 1, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T18:12:18.833285968+09:00\", \"finishedAt\": null}]\n1행 [{\"n\": \"1\"}]\ncheck int(r[2][0]['n']) == 1 -> True",
+     "at": "2026-12-04 18:12:09"
+    },
+    "2": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status IN ('DRAFT') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) ORDER BY LENGTH(v.content_json) LIMIT 1\nPOST /api/bid-documents/e3e0b3a4-4a52-4558-b240-be65ada3acf3/translation (admin:smoke-admin@example.com) {}\nSELECT HEX(id) AS hex, version_no, status FROM bid_document_translations WHERE document_id = UNHEX('E3E0B3A44A524558B240BE65ADA3ACF3')\nPOST /api/bid-documents/e3e0b3a4-4a52-4558-b240-be65ada3acf3/translation (admin:smoke-admin@example.com) {}\nSELECT HEX(id) AS hex, version_no, status FROM bid_document_translations WHERE document_id = UNHEX('E3E0B3A44A524558B240BE65ADA3ACF3')",
+     "r": "1행 [{\"doc\": \"e3e0b3a4-4a52-4558-b240-be65ada3acf3\", \"hex\": \"E3E0B3A44A524558B240BE65ADA3ACF3\", \"cur\": \"7\", \"dtype\": \"PRICING_SUMMARY\"}]\n202 {\"versionNo\": 7, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 1, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T18:12:20.319677947+09:00\", \"finishedAt\": null}\n1행 [{\"hex\": \"5596E9277E4847569A6F8FC4C99B7B54\", \"version_no\": \"7\", \"status\": \"RUNNING\"}]\n200 {\"versionNo\": 7, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 1, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T18:12:20+09:00\", \"finishedAt\": null}\n1행 [{\"hex\": \"5596E9277E4847569A6F8FC4C99B7B54\", \"version_no\": \"7\", \"status\": \"RUNNING\"}]\ncheck r[3]['status'] == 200 and len(r[4]) == 1 and r[4][0]['hex'] == r[2][0]['hex'] -> True",
+     "at": "2026-12-04 18:12:09"
+    }
+   }
+  },
+  "WJBID_10202": {
+   "testId": "WJBID_10202",
+   "result": "NG",
+   "steps": [
+    "fail",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "서버 판정 기대결과 2/4개. 미충족 1번",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:12:43",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype, HEX(t.id) AS tid, v.updated_at <= t.started_at AS untouched FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_document_translations t ON t.document_id = d.id AND t.version_no = d.current_version_no AND t.status = 'DONE' JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com')  ORDER BY t.finished_at DESC LIMIT 1\nGET /api/bid-documents/dcf2ed65-8e64-4d12-911c-1f2e7f108fe6/versions/3 (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"doc\": \"dcf2ed65-8e64-4d12-911c-1f2e7f108fe6\", \"hex\": \"DCF2ED658E644D12911C1F2E7F108FE6\", \"cur\": \"3\", \"dtype\": \"TECHNICAL_PROPOSAL\", \"tid\": \"80AD471DB9EE45F5953DCFE2A932FE01\", \"untouched\": \"1\"}]\n200 {\"id\": \"6bc3b386-7fba-438d-95ea-651fec1f8ca9\", \"versionNo\": 3, \"versionLabel\": \"v3\", \"contentJson\": {\"type\": \"doc\", \"content\": [{\"content\": [{\"type\": \"text\", \"text\": \"F1. Technical\"}], \"attrs\": {\"level\": 1}, \"type\": \"heading\"}, {\"content\": [{\"type\": \"text\", \"text\": \"F1.1 Experience\"}], \"attrs\": {\"level\": 2}, \"type\": \"heading\"}, {\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"DOING C&S \ncheck r[1]['status'] == 200 and not any('\\uac00' <= ch <= '\\ud7a3' for ch in str(r[1]['body'].get('contentJson'))) and int(r[0][0]['untouched']) == 1 -> False",
+     "at": "2026-12-04 18:12:09"
+    },
+    "3": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(br.id),1,8), SUBSTR(HEX(br.id),9,4), SUBSTR(HEX(br.id),13,4), SUBSTR(HEX(br.id),17,4), SUBSTR(HEX(br.id),21,12))) AS id, LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype, HEX(t.id) AS tid, v.updated_at <= t.started_at AS untouched FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_document_translations t ON t.document_id = d.id AND t.version_no = d.current_version_no AND t.status = 'DONE' JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND br.state = 'REVIEW' ORDER BY t.finished_at DESC LIMIT 1\nPOST /api/admin/bid-requests/c316927d-8b57-442c-90ac-b742895f7bb1/final-check (admin:smoke-admin@example.com) {}\nGET /api/admin/bid-requests/c316927d-8b57-442c-90ac-b742895f7bb1/submission-check (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"id\": \"c316927d-8b57-442c-90ac-b742895f7bb1\", \"doc\": \"dcf2ed65-8e64-4d12-911c-1f2e7f108fe6\", \"hex\": \"DCF2ED658E644D12911C1F2E7F108FE6\", \"cur\": \"3\", \"dtype\": \"TECHNICAL_PROPOSAL\", \"tid\": \"80AD471DB9EE45F5953DCFE2A932FE01\", \"untouched\": \"1\"}]\n200 {\"finalCheck\": {\"finalCheckId\": \"d86ab329-077c-4a2f-88fb-501c7390c05a\", \"status\": \"DONE\", \"checkedBy\": {\"id\": \"2b69b53b-c832-11f1-aa2e-96ab4b598673\", \"name\": \"smoke\"}, \"checkedAt\": \"2026-12-04T18:12:42.323005155\", \"stale\": false, \"failureReason\": null, \"files\": [{\"fileKind\": \"DOCUMENT_PDF\", \"documentType\": \"TECHNICAL_PROPOSAL\", \"fileName\": \"technical_proposal_v3.pdf\", \"counts\": {\"FINAL_PLACEHOLDER\n200 {\"submittable\": false, \"blockers\": [{\"code\": \"LINE_NOT_MET\", \"count\": 12}, {\"code\": \"LINE_EQUIVALENCE_CHECK\", \"count\": 1}, {\"code\": \"SECTION_NOT_PASSED\", \"count\": 1}, {\"code\": \"PRICE_INCOMPLETE\", \"count\": 86}, {\"code\": \"FINAL_PLACEHOLDER\", \"count\": 66}, {\"code\": \"FINAL_MARKER\", \"count\": 4}], \"sections\": [{\"documentId\": \"8cce93e9-ef7a-4c3e-8de4-055ab31b7f1f\", \"sectionId\": \"10002cb2-243e-4ec0-b534-2\ncheck not any(h.get('code') == 'FINAL_MARKER' and any('\\uac00' <= ch <= '\\ud7a3' for ch in str(h.get('quote'))) for f in r[2]['body']['finalCheck']['files'] if f['fileKind'] == 'DOCUMENT_PDF' and f['documentType'] == r[0][0]['dtype'] for h in (f.get('hits') or [])) -> True",
+     "at": "2026-12-04 18:12:09"
+    }
+   }
+  },
+  "WJBID_10205": {
+   "testId": "WJBID_10205",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "",
+    "",
+    ""
+   ],
+   "comment": "서버 판정 기대결과 2/5개. 기대결과 3번 재료 없음 / 기대결과 4번 재료 없음",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:12:47",
+   "tester": "SERVER",
+   "evidence": {
+    "0": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') ORDER BY d.updated_at DESC LIMIT 1\nGET /api/bid-documents/8cce93e9-ef7a-4c3e-8de4-055ab31b7f1f/translation (user:qa-cr143@example.com)",
+     "r": "1행 [{\"doc\": \"8cce93e9-ef7a-4c3e-8de4-055ab31b7f1f\", \"hex\": \"8CCE93E9EF7A4C3E8DE4055AB31B7F1F\", \"cur\": \"3\", \"dtype\": \"PRICING_SUMMARY\"}]\n403 {\"timestamp\": \"2026-12-04T09:12:44.108+00:00\", \"status\": 403, \"error\": \"Forbidden\", \"message\": \"Forbidden\", \"path\": \"/api/bid-documents/8cce93e9-ef7a-4c3e-8de4-055ab31b7f1f/translation\"}\ncheck r[1]['status'] == 403 -> True",
+     "at": "2026-12-04 18:12:09"
+    },
+    "1": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') ORDER BY d.updated_at DESC LIMIT 1\nSELECT COUNT(*) AS n FROM bid_document_translations WHERE document_id = UNHEX('8CCE93E9EF7A4C3E8DE4055AB31B7F1F')\nPOST /api/bid-documents/8cce93e9-ef7a-4c3e-8de4-055ab31b7f1f/translation (user:qa-cr143@example.com) {}\nSELECT COUNT(*) AS n FROM bid_document_translations WHERE document_id = UNHEX('8CCE93E9EF7A4C3E8DE4055AB31B7F1F')",
+     "r": "1행 [{\"doc\": \"8cce93e9-ef7a-4c3e-8de4-055ab31b7f1f\", \"hex\": \"8CCE93E9EF7A4C3E8DE4055AB31B7F1F\", \"cur\": \"3\", \"dtype\": \"PRICING_SUMMARY\"}]\n1행 [{\"n\": \"0\"}]\n403 {\"timestamp\": \"2026-12-04T09:12:45.660+00:00\", \"status\": 403, \"error\": \"Forbidden\", \"message\": \"Forbidden\", \"path\": \"/api/bid-documents/8cce93e9-ef7a-4c3e-8de4-055ab31b7f1f/translation\"}\n1행 [{\"n\": \"0\"}]\ncheck r[2]['status'] == 403 and r[3][0]['n'] == r[1][0]['n'] -> True",
+     "at": "2026-12-04 18:12:09"
+    },
+    "2": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND EXISTS (SELECT 1 FROM members a WHERE a.email = 'qa-cs-admin@example.com' AND a.role = 'ADMIN' AND a.admin_grade_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM admin_grade_menus gm WHERE gm.grade_id = a.admin_grade_id AND gm.menu = 'BID_REQUESTS')) LIMIT 1",
+     "r": "0행 []\n{val:0:doc} 가 찾은 값이 없다",
+     "at": "2026-12-04 18:12:09"
+    },
+    "3": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND EXISTS (SELECT 1 FROM members a WHERE a.email = 'qa-cs-admin@example.com' AND a.role = 'ADMIN' AND a.admin_grade_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM admin_grade_menus gm WHERE gm.grade_id = a.admin_grade_id AND gm.menu = 'BID_REQUESTS')) LIMIT 1",
+     "r": "0행 []\n{val:0:hex} 가 찾은 값이 없다",
+     "at": "2026-12-04 18:12:09"
+    }
+   }
+  }
+ }
+}

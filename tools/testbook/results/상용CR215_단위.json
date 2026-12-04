@@ -1,0 +1,145 @@
+{
+ "run": "상용CR215",
+ "results": {
+  "WJBID_10193": {
+   "testId": "WJBID_10193",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 7/7개",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:14:26",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "TranslationSegmentsTest IT-10-193 1 TC-DOC-703 글칸모으기_제목문단목록표칸",
+     "r": "통과",
+     "at": "2026-12-04 18:14:26"
+    },
+    "1": {
+     "q": "TranslationSegmentsTest IT-10-193 2 TC-DOC-704 글칸모으기_붙임빈칸코드제외",
+     "r": "통과",
+     "at": "2026-12-04 18:14:26"
+    },
+    "2": {
+     "q": "TranslationSegmentsTest IT-10-193 3 TC-DOC-705 조각묶기_설정글자수",
+     "r": "통과",
+     "at": "2026-12-04 18:14:26"
+    },
+    "3": {
+     "q": "TranslationSegmentsTest IT-10-193 4 TC-DOC-706 조각묶기_큰칸혼자",
+     "r": "통과",
+     "at": "2026-12-04 18:14:26"
+    },
+    "4": {
+     "q": "TranslationSegmentsTest IT-10-193 5,6,7 TC-DOC-707 다시짓기_짜임그대로꾸밈없음",
+     "r": "통과",
+     "at": "2026-12-04 18:14:26"
+    },
+    "5": {
+     "q": "TranslationSegmentsTest IT-10-193 5,6,7 TC-DOC-707 다시짓기_짜임그대로꾸밈없음",
+     "r": "통과",
+     "at": "2026-12-04 18:14:26"
+    },
+    "6": {
+     "q": "TranslationSegmentsTest IT-10-193 5,6,7 TC-DOC-707 다시짓기_짜임그대로꾸밈없음",
+     "r": "통과",
+     "at": "2026-12-04 18:14:26"
+    }
+   }
+  },
+  "WJBID_10201": {
+   "testId": "WJBID_10201",
+   "result": "N/T",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "",
+    ""
+   ],
+   "comment": "단위시험 판정 기대결과 4/6개",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:14:25",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "DocumentTranslationServiceTest IT-10-201 1 TC-DOC-716 실행_둘째조각실패_번역실패",
+     "r": "통과",
+     "at": "2026-12-04 18:14:25"
+    },
+    "1": {
+     "q": "DocumentTranslationServiceTest IT-10-201 2 TC-DOC-713 시작_실패한판다시번역",
+     "r": "통과",
+     "at": "2026-12-04 18:14:25"
+    },
+    "2": {
+     "q": "DocumentTranslationServiceTest IT-10-201 3 TC-DOC-717 시작_대기칸가득_번역실패",
+     "r": "통과",
+     "at": "2026-12-04 18:14:25"
+    },
+    "3": {
+     "q": "DocumentTranslationServiceTest IT-10-201 4 TC-DOC-718 서버시작_번역중을실패로",
+     "r": "통과",
+     "at": "2026-12-04 18:14:25"
+    }
+   }
+  },
+  "WJBID_10204": {
+   "testId": "WJBID_10204",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "pass",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 2/4개",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:14:25",
+   "tester": "단위시험",
+   "evidence": {
+    "2": {
+     "q": "DocumentTranslationServiceTest IT-10-204 3 TC-DOC-708 응답대조_칸빠짐_실패",
+     "r": "통과",
+     "at": "2026-12-04 18:14:25"
+    },
+    "3": {
+     "q": "DocumentTranslationServiceTest IT-10-204 4 TC-DOC-709 응답대조_빈한글_실패",
+     "r": "통과",
+     "at": "2026-12-04 18:14:25"
+    }
+   }
+  },
+  "WJBID_10205": {
+   "testId": "WJBID_10205",
+   "result": "N/T",
+   "steps": [
+    "",
+    "",
+    "",
+    "",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 1/5개",
+   "date": "2026-12-04",
+   "at": "2026-12-04 18:14:25",
+   "tester": "단위시험",
+   "evidence": {
+    "4": {
+     "q": "DocumentTranslationServiceTest IT-10-205 5 TC-DOC-715 실행_조각순서대로_번역끝",
+     "r": "통과",
+     "at": "2026-12-04 18:14:25"
+    }
+   }
+  }
+ }
+}

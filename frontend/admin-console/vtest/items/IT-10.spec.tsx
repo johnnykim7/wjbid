@@ -3074,3 +3074,484 @@ test('IT-10-177 실행이 실패하면 실패 사유 종류마다 다른 글이 
       `빨간 상자 ${boxed.join(', ') || '없음'}${n === 1 ? ` / [전체 리뷰 시작] ${start ? (start.disabled ? '비활성' : '활성') : '없음'}` : ''}`)
   }
 })
+
+// CR-215 한글 번역(BID-EDIT-004, BIZ-169). 번역을 시작하고 영문을 저장하는 조작은 시험 고객 세 계정의 문서에만 한다.
+// 번역은 상용 Aimbase 를 실제로 부른다. 시험 차례가 재료를 잇는다: 192 가 시작한 번역 중 문서를 197 이 보고,
+// 194 가 새 판으로 다시 번역한 문서를 195, 196 이 쓴다
+interface TrRow { versionNo: number; status: 'RUNNING' | 'DONE' | 'FAILED'; chunkDone: number; chunkTotal: number; failureReason: string | null; contentJson: unknown }
+interface TrView { versionNo: number; current: TrRow | null; previous: TrRow | null }
+interface VerRow { versionNo: number; versionLabel: string }
+
+const TR = {
+  guide: '저장한 버전을 번역합니다. 고치는 것은 「영문」 탭입니다.',
+  empty: '아직 한글 번역이 없습니다.',
+  waiting: '번역이 끝나면 여기에 문서 전체가 한글로 보입니다.',
+  loadFailed: '한글 번역을 불러오지 못했습니다.',
+  nothing: '번역할 글이 없습니다.',
+}
+const trHead = (v: number) => `v${v} 한글 번역`
+const trPrevious = (prev: number, shown: number) => `예전 영문(v${prev}) 기준 번역입니다. 지금 보는 영문은 v${shown} 입니다.`
+const RUNNING_RE = /번역 중입니다 \((\d+)\/(\d+)\)/
+
+const trOf = (doc: string, v?: number) => apiGet<TrView>(`/bid-documents/${doc}/translation${v ? `?versionNo=${v}` : ''}`)
+const versionsOf = async (doc: string) => (await apiGet<VerRow[]>(`/bid-documents/${doc}/versions`)) ?? []
+
+async function trStart(doc: string): Promise<number> {
+  const res = await fetch(`${API}/bid-documents/${doc}/translation`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('adminToken') ?? ''}` },
+    body: '{}',
+  })
+  return res.status
+}
+
+let qaDocCache: DocFull[] | null = null
+
+/** 시험 고객 세 계정의 문서 전부. 번역을 시작한 뒤에도 문서 자체는 그대로라 한 번만 모은다 */
+async function qaDocs(): Promise<DocFull[]> {
+  if (qaDocCache) return qaDocCache
+  const out: DocFull[] = []
+  for (const b of await qaBids()) {
+    for (const d of await docsOf(b.id)) {
+      const full = await docOf(d.id)
+      if (full) out.push(full)
+    }
+  }
+  qaDocCache = out
+  return out
+}
+
+const docSize = (d: DocFull) => JSON.stringify(d.latestVersion?.contentJson ?? '').length
+
+/** 번역이 하나도 없고 보낼 글이 있는 DRAFT 기술 문서. 큰 것부터 고른다(번역 중이 오래 가야 197 이 본다) */
+async function untranslatedTechDoc(skip: string[] = []): Promise<DocFull | null> {
+  const docs = (await qaDocs())
+    .filter((d) => d.documentType === 'TECHNICAL_PROPOSAL' && d.status === 'DRAFT' && hasNode(d, 'text') && !skip.includes(d.id))
+    .sort((a, b) => docSize(b) - docSize(a))
+  for (const d of docs) {
+    const tr = await trOf(d.id)
+    if (tr && !tr.current && !tr.previous) return d
+  }
+  return null
+}
+
+/** 지금 판이 번역 끝인 DRAFT 문서. 앞 시험이 새 판을 저장했을 수 있어 문서는 다시 읽는다 */
+async function translatedDoc(): Promise<{ doc: DocFull; tr: TrRow } | null> {
+  for (const d of (await qaDocs()).filter((x) => x.status === 'DRAFT')) {
+    const tr = await trOf(d.id)
+    if (tr?.current?.status !== 'DONE') continue
+    const fresh = await docOf(d.id)
+    if (fresh?.currentVersionNo === tr.versionNo) return { doc: fresh, tr: tr.current }
+  }
+  return null
+}
+
+function textPieces(json: unknown): string[] {
+  let c = json
+  if (typeof c === 'string') {
+    try {
+      c = JSON.parse(c)
+    } catch {
+      c = null
+    }
+  }
+  const out: string[] = []
+  const walk = (n: unknown) => {
+    if (!n || typeof n !== 'object') return
+    const node = n as { type?: string; text?: string; content?: unknown[] }
+    if (node.type === 'text' && typeof node.text === 'string') out.push(node.text)
+    for (const k of node.content ?? []) walk(k)
+  }
+  walk(c)
+  return out
+}
+
+/** 화면 글이 그 번역 본문의 글 칸을 차례대로 다 담는지. 공백은 빼고 견준다 */
+function showsAll(shown: string, json: unknown): boolean {
+  const flat = shown.replace(/\s+/g, '')
+  const pieces = textPieces(json).map((t) => t.replace(/\s+/g, '')).filter(Boolean)
+  if (pieces.length === 0) return false
+  let at = 0
+  for (const p of pieces) {
+    const i = flat.indexOf(p, at)
+    if (i < 0) return false
+    at = i + p.length
+  }
+  return true
+}
+
+const tabOf = (name: string) => screen.queryAllByRole('tab').find((t) => text(t) === name)
+/** 「한글」 탭의 번역 본문. 「영문」 편집기는 숨긴 칸 안에 남아 있어 숨긴 칸 밖의 것을 고른다 */
+const koBody = () => Array.from(document.querySelectorAll('.ProseMirror')).find((el) => !el.closest('.hidden')) ?? null
+/** 「영문」 편집기. 탭을 바꿔도 내려가지 않는다 */
+const enEditor = () => (document.querySelector('.ProseMirror') as (HTMLElement & { editor?: EnEditor }) | null)?.editor ?? null
+interface PmNode { type: { name: string }; nodeSize: number; textContent: string }
+interface EnEditor {
+  getJSON(): unknown
+  state: { doc: { descendants(f: (n: PmNode, pos: number) => boolean | void): void } }
+  commands: { insertContentAt(pos: number, value: string): boolean }
+}
+
+/** 첫 문단 끝에 글을 덧붙인다. 사람이 그 자리를 눌러 치는 것에 해당한다 */
+async function appendToFirstParagraph(words: string): Promise<boolean> {
+  const ed = enEditor()
+  if (!ed) return false
+  let end = -1
+  ed.state.doc.descendants((n, pos) => {
+    if (end >= 0) return false
+    if (n.type.name === 'paragraph' && n.textContent.trim()) {
+      end = pos + n.nodeSize - 1
+      return false
+    }
+    return true
+  })
+  if (end < 0) return false
+  await act(async () => {
+    ed.commands.insertContentAt(end, words)
+  })
+  await settled()
+  return true
+}
+
+function firstParagraphText(): string {
+  const ed = enEditor()
+  let got = ''
+  ed?.state.doc.descendants((n) => {
+    if (got) return false
+    if (n.type.name === 'paragraph' && n.textContent.trim()) {
+      got = n.textContent
+      return false
+    }
+    return true
+  })
+  return got
+}
+
+/** 편집기가 판 본문을 잃지 않고 되돌려 주는지. 표나 붙임 칸을 모르면 저장 때 그 칸이 빠진 판이 생긴다 */
+function lossless(doc: DocFull): boolean {
+  const before = contentNodes(doc).map((n) => n.type).join(',')
+  const ed = enEditor()
+  if (!ed) return false
+  const after = contentNodes({ ...doc, latestVersion: { contentJson: ed.getJSON() } }).map((n) => n.type).join(',')
+  return before === after && textPieces(doc.latestVersion?.contentJson).join('') === textPieces(ed.getJSON()).join('')
+}
+
+const versionButton = (label: string) =>
+  screen.queryAllByRole('button').find((b) => new RegExp(`^${label}(?!\\d)`).test(text(b))) as HTMLButtonElement | undefined
+
+async function untilSettledTranslation(doc: string, version: number, limitMs = 10 * 60_000): Promise<TrRow | null> {
+  const until = Date.now() + limitMs
+  let tr: TrView | null = null
+  while (Date.now() < until) {
+    tr = await trOf(doc, version)
+    if (tr?.current && tr.current.status !== 'RUNNING') return tr.current
+    await wait(15_000)
+  }
+  return tr?.current ?? null
+}
+
+let startedDoc: string | null = null
+let retranslated: { doc: string; older: number; newer: number } | null = null
+
+test('IT-10-192 [한글 번역 만들기] 를 누르면 진행 수가 오르다가 문서 전체가 영문과 같은 짜임의 한글로 보인다', async () => {
+  const ID = 'IT-10-192'
+  const pick = await untranslatedTechDoc()
+  if (!pick) {
+    for (const n of [1, 2, 3]) noMaterial(ID, n, '번역이 없고 보낼 글이 있는 시험 고객의 DRAFT 기술 문서가 없다')
+    return
+  }
+  await openScreen(`/documents/${pick.id}/edit`)
+  const tabs = screen.queryAllByRole('tab').map((t) => `${text(t)}${t.getAttribute('aria-selected') === 'true' ? '(골라짐)' : ''}`)
+  judge(ID, 1, tabs.join(',') === '영문(골라짐),한글' ? 'pass' : 'fail',
+    '편집기 칸 머리에 [영문], [한글] 탭이 있고 [영문] 탭이 골라져 있는지', `탭 ${tabs.join(', ') || '없음'}`)
+
+  const ko = tabOf('한글')
+  if (!ko) {
+    for (const n of [2, 3]) noMaterial(ID, n, '[한글] 탭이 없다')
+    return
+  }
+  await click(ko)
+  const head = trHead(pick.currentVersionNo)
+  const shown2 = screenText()
+  const start = buttonNamed('한글 번역 만들기')
+  judge(ID, 2, shown2.includes(head) && shown2.includes(TR.guide) && shown2.includes(TR.empty) && !!start ? 'pass' : 'fail',
+    `머리 줄이 "${head}" 와 "${TR.guide}" 이고 본문 자리에 "${TR.empty}" 와 [한글 번역 만들기] 단추가 있는지`,
+    `${shown2.includes(head) ? head : '머리 줄 없음'} / 안내 ${shown2.includes(TR.guide) ? '있음' : '없음'} / 빈 안내 ${shown2.includes(TR.empty) ? '있음' : '없음'} / 단추 ${start ? '있음' : '없음'}`)
+  if (!start) {
+    noMaterial(ID, 3, '[한글 번역 만들기] 단추가 없다')
+    return
+  }
+  await click(start)
+  const shown3 = screenText()
+  const m = shown3.match(RUNNING_RE)
+  judge(ID, 3, !!m && m[1] === '0' && Number(m[2]) > 0 && shown3.includes(TR.waiting) ? 'pass' : 'fail',
+    `"번역 중입니다 (0/조각 수)" 가 뜨고 본문 자리에 "${TR.waiting}" 가 있는지`,
+    `${m ? m[0] : '진행 안내 없음'} / 기다림 안내 ${shown3.includes(TR.waiting) ? '있음' : '없음'}`)
+  startedDoc = pick.id
+}, 10 * 60_000)
+
+test('IT-10-197 번역 중에는 [한글] 탭에 있는 동안만 10초마다 진행 수를 다시 읽는다', async () => {
+  const ID = 'IT-10-197'
+  let doc = startedDoc
+  if (!doc || (await trOf(doc))?.current?.status !== 'RUNNING') {
+    const pick = await untranslatedTechDoc(startedDoc ? [startedDoc] : [])
+    doc = pick && (await trStart(pick.id)) === 202 ? pick.id : null
+  }
+  if (!doc) {
+    for (const n of [1, 2, 3]) noMaterial(ID, n, '번역 중인 시험 고객 문서가 없고 새로 번역을 시작할 기술 문서도 없다')
+    return
+  }
+  const seen: { at: number; body: TrView | null }[] = []
+  const before = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const res = await before(input, init)
+    const url = input instanceof Request ? input.url : String(input)
+    const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
+    if (method === 'GET' && new RegExp(`/bid-documents/${doc}/translation(\\?|$)`).test(url)) {
+      let body: TrView | null = null
+      try {
+        body = (await res.clone().json()) as TrView
+      } catch {
+        body = null
+      }
+      seen.push({ at: Date.now(), body })
+    }
+    return res
+  }) as typeof fetch
+  try {
+    await openScreen(`/documents/${doc}/edit`)
+    const ko = tabOf('한글')
+    if (!ko) {
+      for (const n of [1, 2, 3]) noMaterial(ID, n, '[한글] 탭이 없다')
+      return
+    }
+    await click(ko)
+    const t1 = Date.now()
+    await wait(25_000)
+    const win1 = seen.filter((s) => s.at >= t1)
+    const last = win1[win1.length - 1]?.body?.current
+    const shown = screenText().match(RUNNING_RE)?.[0] ?? '진행 안내 없음'
+    if (win1.some((s) => s.body?.current?.status !== 'RUNNING')) {
+      for (const n of [1, 2, 3]) noMaterial(ID, n, `25초 안에 번역이 끝나 번역 중이 아니다(${win1.map((s) => s.body?.current?.status).join(', ')})`)
+      return
+    }
+    const want = last ? `번역 중입니다 (${last.chunkDone}/${last.chunkTotal})` : ''
+    judge(ID, 1, win1.length === 2 && win1[1].at - win1[0].at >= 9_000 && shown === want ? 'pass' : 'fail',
+      '[한글] 탭에서 25초 동안 번역 조회를 10초 간격으로 두 번 더 부르고 진행 수가 마지막 응답 값인지',
+      `조회 ${win1.length}회(간격 ${win1.length > 1 ? Math.round((win1[1].at - win1[0].at) / 1000) : '-'}초) / 화면 ${shown} / 마지막 응답 ${want || '없음'}`)
+
+    const en = tabOf('영문')
+    if (!en) {
+      for (const n of [2, 3]) noMaterial(ID, n, '[영문] 탭이 없다')
+      return
+    }
+    await click(en)
+    const t2 = Date.now()
+    await wait(25_000)
+    const win2 = seen.filter((s) => s.at >= t2).length
+    const still2 = (await trOf(doc))?.current?.status === 'RUNNING'
+    if (!still2) noMaterial(ID, 2, '[영문] 탭에 둔 25초 사이 번역이 끝나 번역 중이 아니다')
+    else judge(ID, 2, win2 === 0 ? 'pass' : 'fail', '[영문] 탭에 25초 두는 동안 번역 조회를 부르지 않는지', `조회 ${win2}회`)
+
+    await click(tabOf('한글')!)
+    const link = screen.queryAllByRole('link').find((a) => /\/bid-requests$/.test(a.getAttribute('href') ?? ''))
+    if (!link) {
+      noMaterial(ID, 3, '다른 메뉴(입찰 요청 관리) 고리가 없다')
+      return
+    }
+    await click(link)
+    const t3 = Date.now()
+    await wait(25_000)
+    const win3 = seen.filter((s) => s.at >= t3).length
+    const still3 = (await trOf(doc))?.current?.status === 'RUNNING'
+    if (!still3) noMaterial(ID, 3, '다른 메뉴에 둔 25초 사이 번역이 끝나 번역 중이 아니다')
+    else judge(ID, 3, win3 === 0 ? 'pass' : 'fail', '[한글] 탭을 연 채 입찰 요청 관리 메뉴로 옮겨 25초 두는 동안 번역 조회를 부르지 않는지',
+      `조회 ${win3}회 / 주소 ${window.location.pathname}`)
+  } finally {
+    globalThis.fetch = before
+  }
+}, 10 * 60_000)
+
+test('IT-10-194 영문을 고쳐 저장하면 [한글] 탭에 예전 영문 기준 안내와 앞 판 번역이 보이고 [다시 번역] 으로 새 판이 번역된다', async () => {
+  const ID = 'IT-10-194'
+  const pick = await translatedDoc()
+  if (!pick) {
+    for (const n of [1, 2, 3]) noMaterial(ID, n, '지금 판이 번역 끝인 시험 고객의 DRAFT 문서가 없다')
+    return
+  }
+  const { doc, tr } = pick
+  const n = doc.currentVersionNo
+  await openScreen(`/documents/${doc.id}/edit`)
+  if (!lossless(doc)) {
+    for (const k of [1, 2, 3]) noMaterial(ID, k, '편집기가 이 판을 그대로 되돌려 주지 않아 저장하면 판 본문이 바뀐다. 시험 고객 문서를 망가뜨리지 않게 저장하지 않는다')
+    return
+  }
+  const typed = await appendToFirstParagraph(' CR215 edited paragraph.')
+  const save = buttonNamed('저장')
+  if (!typed || !save) {
+    for (const k of [1, 2, 3]) noMaterial(ID, k, `${typed ? '' : '고칠 문단이 없다 '}${save ? '' : '[저장] 단추가 없다'}`.trim())
+    return
+  }
+  await click(save)
+  const ko = tabOf('한글')
+  if (!ko) {
+    for (const k of [1, 2, 3]) noMaterial(ID, k, '[한글] 탭이 없다')
+    return
+  }
+  await click(ko)
+  const want = trPrevious(n, n + 1)
+  const shown = screenText()
+  const retry = buttonNamed('다시 번역')
+  judge(ID, 1, shown.includes(want) && !!retry ? 'pass' : 'fail',
+    `"${want}" 안내와 [다시 번역] 단추가 있는지`, `${shown.includes(want) ? want : `안내 없음(${shown.match(/예전 영문[^.]*\.[^.]*\./)?.[0] ?? ''})`} / 단추 ${retry ? '있음' : '없음'}`)
+  judge(ID, 2, showsAll(text(koBody()), tr.contentJson) ? 'pass' : 'fail',
+    `본문이 v${n} 의 한글 번역 본문인지(번역 조회의 글 칸이 차례대로 다 보이는지)`, text(koBody()).slice(0, 300) || '본문 없음')
+  if (!retry) {
+    noMaterial(ID, 3, '[다시 번역] 단추가 없다')
+    return
+  }
+  await click(retry)
+  const after = screenText()
+  const m = after.match(RUNNING_RE)
+  judge(ID, 3, !!m && m[1] === '0' && showsAll(text(koBody()), tr.contentJson) ? 'pass' : 'fail',
+    `"번역 중입니다 (0/조각 수)" 가 뜨고 그 아래 v${n} 한글 번역 본문이 그대로 있는지`,
+    `${m ? m[0] : '진행 안내 없음'} / 본문 ${text(koBody()).slice(0, 200) || '없음'}`)
+  retranslated = { doc: doc.id, older: n, newer: n + 1 }
+}, 10 * 60_000)
+
+test('IT-10-195 버전 이력에서 다른 판을 고르면 [한글] 탭이 그 판의 번역을 보인다', async () => {
+  const ID = 'IT-10-195'
+  // 194 가 다시 번역한 문서면 새 판 번역이 끝나기를 기다린다. 아니면 두 판이 번역 끝인 시험 고객 문서를 찾는다
+  let pair: { doc: string; a: VerRow; b: VerRow; ta: TrRow; tb: TrRow } | null = null
+  const docs = retranslated ? [retranslated.doc] : (await qaDocs()).map((d) => d.id)
+  if (retranslated) await untilSettledTranslation(retranslated.doc, retranslated.newer)
+  for (const id of docs) {
+    const done: { v: VerRow; t: TrRow }[] = []
+    for (const v of (await versionsOf(id)).sort((x, y) => y.versionNo - x.versionNo)) {
+      const t = (await trOf(id, v.versionNo))?.current
+      if (t?.status === 'DONE') done.push({ v, t })
+      if (done.length === 2) break
+    }
+    if (done.length === 2) {
+      pair = { doc: id, a: done[1].v, b: done[0].v, ta: done[1].t, tb: done[0].t }
+      break
+    }
+  }
+  if (!pair) {
+    for (const n of [1, 2]) noMaterial(ID, n, '두 판이 번역 끝인 시험 고객 문서가 없다')
+    return
+  }
+  await openScreen(`/documents/${pair.doc}/edit`)
+  await click(tabOf('한글')!)
+  for (const [n, v, t] of [[1, pair.a, pair.ta], [2, pair.b, pair.tb]] as const) {
+    const btn = versionButton(v.versionLabel)
+    if (!btn) {
+      noMaterial(ID, n, `버전 이력에 ${v.versionLabel} 이 없다`)
+      continue
+    }
+    await click(btn)
+    const head = trHead(v.versionNo)
+    const body = text(koBody())
+    judge(ID, n, screenText().includes(head) && showsAll(body, t.contentJson) ? 'pass' : 'fail',
+      `버전 이력에서 ${v.versionLabel} 을 누르면 머리 줄이 "${head}" 이고 본문이 그 판의 한글 번역 본문인지`,
+      `${screenText().includes(head) ? head : '머리 줄 다름'} / 본문 ${body.slice(0, 200) || '없음'}`)
+  }
+}, 15 * 60_000)
+
+test('IT-10-196 [영문] 탭에서 고치던 글은 [한글] 탭을 다녀와도 남고 저장하지 않은 고침은 [한글] 탭에 없다', async () => {
+  const ID = 'IT-10-196'
+  const pick = await translatedDoc()
+  if (!pick) {
+    for (const n of [1, 2, 3]) noMaterial(ID, n, '지금 판이 번역 끝인 시험 고객의 DRAFT 문서가 없다')
+    return
+  }
+  const mark = 'CR215 미저장'
+  await openScreen(`/documents/${pick.doc.id}/edit`)
+  if (!(await appendToFirstParagraph(` ${mark}`))) {
+    for (const n of [1, 2, 3]) noMaterial(ID, n, '고칠 문단이 없다')
+    return
+  }
+  await click(tabOf('한글')!)
+  const head = trHead(pick.doc.currentVersionNo)
+  const body = text(koBody())
+  judge(ID, 1, screenText().includes(head) && showsAll(body, pick.tr.contentJson) ? 'pass' : 'fail',
+    `머리 줄이 "${head}" 이고 본문이 그 판의 한글 번역 본문인지`, `${screenText().includes(head) ? head : '머리 줄 다름'} / 본문 ${body.slice(0, 200) || '없음'}`)
+  judge(ID, 2, body.length > 0 && !body.includes(mark) ? 'pass' : 'fail', `본문에 "${mark}" 이 없는지`,
+    body.includes(mark) ? `본문에 ${mark} 있음` : `본문 ${body.length}자에 없음`)
+  await click(tabOf('영문')!)
+  const first = firstParagraphText()
+  judge(ID, 3, first.endsWith(mark) ? 'pass' : 'fail', `편집기 첫 문단 끝에 "${mark}" 이 그대로 있는지`, `첫 문단 끝 ${first.slice(-80)}`)
+}, 10 * 60_000)
+
+test('IT-10-198 잠긴 문서와 보관 문서도 한글 번역을 만들 수 있고 판 본문은 바뀌지 않는다', async () => {
+  const ID = 'IT-10-198'
+  let pick: DocFull | null = null
+  for (const d of (await qaDocs()).filter((x) => x.status === 'LOCKED')) {
+    const tr = await trOf(d.id)
+    if (tr && !tr.current && !tr.previous) {
+      pick = d
+      break
+    }
+  }
+  if (!pick) {
+    noMaterial(ID, 1, '번역이 없는 시험 고객의 LOCKED 문서가 없다')
+    return
+  }
+  await openScreen(`/documents/${pick.id}/edit`)
+  await click(tabOf('한글')!)
+  const start = buttonNamed('한글 번역 만들기')
+  judge(ID, 1, !!start && !start.disabled ? 'pass' : 'fail', 'LOCKED 문서의 [한글 번역 만들기] 단추가 막혀 있지 않은지',
+    start ? (start.disabled ? '단추 막힘' : '단추 눌림') : '단추 없음')
+}, 10 * 60_000)
+
+test('IT-10-199 보낼 글이 없는 판은 번역을 시작하지 않고 "번역할 글이 없습니다." 가 보이며 판 번호를 주지 않으면 지금 판을 본다', async () => {
+  const ID = 'IT-10-199'
+  const pick = (await qaDocs()).find((d) => !hasNode(d, 'text'))
+  if (!pick) {
+    noMaterial(ID, 3, '보낼 글 칸 없이 붙임 칸만 든 판의 시험 고객 문서가 없다')
+    return
+  }
+  await openScreen(`/documents/${pick.id}/edit`)
+  await click(tabOf('한글')!)
+  const start = buttonNamed('한글 번역 만들기')
+  if (!start) {
+    noMaterial(ID, 3, '[한글 번역 만들기] 단추가 없다(이미 번역이 있는 문서)')
+    return
+  }
+  await click(start)
+  judge(ID, 3, screenText().includes(TR.nothing) ? 'pass' : 'fail', `"${TR.nothing}" 가 보이는지`,
+    screenText().match(/번역[^.]*\./g)?.join(' / ') ?? '번역 안내 없음')
+}, 10 * 60_000)
+
+test('IT-10-201 조각 번역이 실패하면 번역 실패와 사유가 남고 [다시 번역] 은 그 판을 처음부터 다시 번역한다', async () => {
+  const ID = 'IT-10-201'
+  const pick = (await qaDocs()).find((d) => d.status === 'DRAFT' && hasNode(d, 'text'))
+  if (!pick) {
+    for (const n of [5, 6]) noMaterial(ID, n, '시험 고객의 DRAFT 문서가 없다')
+    return
+  }
+  const v = pick.currentVersionNo
+  const reason = '조각 2/5 번역에 실패했습니다. 시험용 실패 글'
+  const route = new RegExp(`/bid-documents/${pick.id}/translation(\\?|$)`)
+  fake.fail('GET', route, 200,
+    { versionNo: v, current: { versionNo: v, status: 'FAILED', chunkDone: 1, chunkTotal: 5, failureReason: reason, contentJson: null,
+      startedAt: '2026-12-04T18:00:00+09:00', finishedAt: '2026-12-04T18:01:00+09:00' }, previous: null },
+    '조각 번역이 실패하면 번역 줄을 FAILED 로 바꾸고 "조각 {차례}/{조각 수} 번역에 실패했습니다. {사유}" 를 남기며, '
+    + '조회는 번역 끝이 아니면 본문 없이 그 줄과 앞 판의 번역 끝(없으면 null)을 준다(DocumentTranslationService translateChunk, fail, view / DocumentTranslationDto from)')
+  await openScreen(`/documents/${pick.id}/edit`)
+  await click(tabOf('한글')!)
+  const want = `번역하지 못했습니다. ${reason}`
+  const retry = buttonNamed('다시 번역')
+  judge(ID, 5, screenText().includes(want) && !!retry ? 'pass' : 'fail',
+    `${fake.said()}. "${want}" 와 [다시 번역] 단추가 보이는지`,
+    `${screenText().includes(want) ? want : '실패 안내 없음'} / 단추 ${retry ? '있음' : '없음'} / 가로챈 요청 ${fake.hits()}회`)
+
+  fake.reset()
+  fake.fail('GET', route, 500,
+    { status: 500, error: 'Internal Server Error', message: '일시적인 서버 오류입니다. 잠시 후 다시 시도해 주세요.', path: `/api/bid-documents/${pick.id}/translation` },
+    'DB 접근 오류는 500 과 Spring 기본 오류 모양의 일반 안내로 답한다(DataAccessExceptionHandler handle)')
+  await openScreen(`/documents/${pick.id}/edit`)
+  await click(tabOf('한글')!)
+  judge(ID, 6, screenText().includes(TR.loadFailed) ? 'pass' : 'fail',
+    `${fake.said()}. "${TR.loadFailed}" 가 보이는지`, `${screenText().includes(TR.loadFailed) ? TR.loadFailed : '안내 없음'} / 가로챈 요청 ${fake.hits()}회`)
+}, 10 * 60_000)

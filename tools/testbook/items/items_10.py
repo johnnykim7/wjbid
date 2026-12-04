@@ -807,6 +807,143 @@ P1734 = {
 }
 
 
+# CR-215 한글 번역(BID-EDIT-004). 번역을 시작하는 호출은 시험 고객 세 계정의 문서에만 건다. 상용 Aimbase 번역이 실제로 돌므로
+# 새 번역을 시작하는 조회는 보낼 글이 있는 문서 가운데 본문이 가장 짧은 것을 고른다
+TR_API = '/api/bid-documents/{val:0:doc}/translation'
+QA_DOCS = (f"FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no "
+           f"JOIN bid_requests br ON br.id = d.bid_request_id {QA174}")
+# 판에 글 칸(type text)이 하나라도 있으면 보낼 글이 있다(TranslationSegments.collect)
+HAS_TEXT = "JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL"
+NO_TEXT = "JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NULL"
+DOC_COLS = f"{uuid_of('d.id')} AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype"
+
+
+def translated_doc(extra='', head=''):
+    """지금 판이 번역 끝인 시험 고객 문서. untouched 는 판이 번역을 시작한 뒤 고쳐지지 않았는지다"""
+    return (f"SELECT {head}{DOC_COLS}, HEX(t.id) AS tid, v.updated_at <= t.started_at AS untouched "
+            f"FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no "
+            f"JOIN bid_document_translations t ON t.document_id = d.id AND t.version_no = d.current_version_no AND t.status = 'DONE' "
+            f"JOIN bid_requests br ON br.id = d.bid_request_id {QA174} {extra} ORDER BY t.finished_at DESC LIMIT 1")
+
+
+def fresh_doc(status="'DRAFT'"):
+    """번역 줄이 하나도 없고 보낼 글이 있는 시험 고객 문서 가운데 본문이 가장 짧은 것"""
+    return (f"SELECT {DOC_COLS} {QA_DOCS} AND d.status IN ({status}) AND {HAS_TEXT} "
+            f"AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) "
+            f"ORDER BY LENGTH(v.content_json) LIMIT 1")
+
+
+def tr_rows(i):
+    return (f"SELECT HEX(id) AS hex, version_no, status FROM bid_document_translations "
+            f"WHERE document_id = UNHEX('{{val:{i}:hex}}')")
+
+
+def tr_api(i):
+    return f'/api/bid-documents/{{val:{i}:doc}}/translation'
+
+
+def ver_api(i):
+    return f'/api/bid-documents/{{val:{i}:doc}}/versions/{{val:{i}:cur}}'
+
+
+# 번역 조회가 번역 중이 아닐 때까지. 6조각 문서가 2분 31초 걸렸다(12/04 상용)
+TR_SETTLED = "x['status'] == 200 and (x['body'].get('current') or {}).get('status') != 'RUNNING'"
+def hangul_in(expr):
+    return f"any('\\uac00' <= ch <= '\\ud7a3' for ch in str({expr}))"
+# 입찰 요청 관리 메뉴가 없는 관리자 시험 계정. 상용에 아직 없어 그 줄은 재료 없음으로 남는다
+NO_MENU_EMAIL = 'qa-cs-admin@example.com'
+NO_MENU = f'admin:{NO_MENU_EMAIL}'
+NO_MENU_DOC = (f"SELECT {DOC_COLS} {QA_DOCS} AND EXISTS (SELECT 1 FROM members a WHERE a.email = '{NO_MENU_EMAIL}' "
+               f"AND a.role = 'ADMIN' AND a.admin_grade_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM admin_grade_menus gm "
+               f"WHERE gm.grade_id = a.admin_grade_id AND gm.menu = 'BID_REQUESTS')) LIMIT 1")
+ANY_DOC = f"SELECT {DOC_COLS} {QA_DOCS} ORDER BY d.updated_at DESC LIMIT 1"
+TR_COUNT = "SELECT COUNT(*) AS n FROM bid_document_translations WHERE document_id = UNHEX('{val:0:hex}')"
+
+P215 = {
+    'IT-10-192': {
+        8: dict(steps=[('sql', translated_doc()), ('api', ADMIN, 'GET', TR_API)],
+                check="r[1]['status'] == 200 and r[1]['body']['current']['versionNo'] == int(r[0][0]['cur']) "
+                      "and r[1]['body']['current']['status'] == 'DONE' "
+                      "and r[1]['body']['current']['chunkDone'] == r[1]['body']['current']['chunkTotal']"),
+    },
+    'IT-10-194': {
+        # 영문을 고쳐 다시 번역한 문서다. 앞 판에도 번역 끝 줄이 있어야 한다
+        5: dict(steps=[('sql', translated_doc("AND EXISTS (SELECT 1 FROM bid_document_translations p WHERE p.document_id = d.id "
+                                              "AND p.version_no < d.current_version_no AND p.status = 'DONE')")),
+                       ('api', ADMIN, 'GET', TR_API)],
+                check="r[1]['status'] == 200 and r[1]['body']['current']['versionNo'] == int(r[0][0]['cur']) "
+                      "and r[1]['body']['current']['status'] == 'DONE' and r[1]['body']['previous'] is None"),
+    },
+    'IT-10-198': {
+        2: dict(steps=[('sql', fresh_doc("'LOCKED'")), ('sql', fresh_doc("'ARCHIVED'")),
+                       ('api', ADMIN, 'POST', tr_api(0), {}), ('api', ADMIN, 'POST', tr_api(1), {}),
+                       ('poll', ADMIN, tr_api(0), TR_SETTLED, 1200, 15), ('poll', ADMIN, tr_api(1), TR_SETTLED, 1200, 15)],
+                check="r[2]['status'] == 202 and r[3]['status'] == 202 "
+                      "and r[4]['body']['current']['status'] == 'DONE' and r[5]['body']['current']['status'] == 'DONE'"),
+        3: dict(steps=[('sql', f"SELECT {DOC_COLS} {QA_DOCS} AND d.status = 'LOCKED' AND {HAS_TEXT} LIMIT 1"),
+                       ('sql', f"SELECT {DOC_COLS} {QA_DOCS} AND d.status = 'ARCHIVED' AND {HAS_TEXT} LIMIT 1"),
+                       ('api', ADMIN, 'GET', ver_api(0)), ('api', ADMIN, 'GET', ver_api(1)),
+                       ('api', ADMIN, 'POST', tr_api(0), {}), ('api', ADMIN, 'POST', tr_api(1), {}),
+                       ('poll', ADMIN, tr_api(0), TR_SETTLED, 1200, 15), ('poll', ADMIN, tr_api(1), TR_SETTLED, 1200, 15),
+                       ('api', ADMIN, 'GET', ver_api(0)), ('api', ADMIN, 'GET', ver_api(1))],
+                need="r[6]['body']['current'] is not None and r[7]['body']['current'] is not None",
+                check="r[8]['body']['contentJson'] == r[2]['body']['contentJson'] and r[9]['body']['contentJson'] == r[3]['body']['contentJson']"),
+        4: dict(steps=[('sql', "SELECT * FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() "
+                               "AND CONSTRAINT_NAME = 'fk_bid_document_translations_document'")],
+                check="len(r[0]) == 1 and r[0][0]['DELETE_RULE'] == 'CASCADE' and r[0][0]['REFERENCED_TABLE_NAME'] == 'bid_documents'"),
+    },
+    'IT-10-199': {
+        1: dict(steps=[('sql', f"SELECT {DOC_COLS} {QA_DOCS} AND {NO_TEXT} LIMIT 1"),
+                       ('api', ADMIN, 'POST', TR_API, {'versionNo': '{val:0:cur}'})],
+                check=refused(1, 'NOTHING_TO_TRANSLATE')),
+        2: dict(steps=[('sql', f"SELECT {DOC_COLS} {QA_DOCS} AND {NO_TEXT} LIMIT 1"),
+                       ('api', ADMIN, 'POST', TR_API, {'versionNo': '{val:0:cur}'}),
+                       ('sql', TR_COUNT + " AND version_no = {val:0:cur}")],
+                need="r[1]['status'] == 409",
+                check="int(r[2][0]['n']) == 0"),
+        # 판 번호를 주지 않는 조회는 글 칸과 무관하다. 붙임 칸만 든 문서가 없으면 다른 시험 고객 문서로 본다
+        4: dict(steps=[('sql', f"SELECT {DOC_COLS} {QA_DOCS} ORDER BY {NO_TEXT} DESC, d.updated_at DESC LIMIT 1"),
+                       ('api', ADMIN, 'GET', TR_API)],
+                check="r[1]['status'] == 200 and r[1]['body']['versionNo'] == int(r[0][0]['cur'])"),
+    },
+    'IT-10-200': {
+        1: dict(steps=[('sql', fresh_doc()), ('burst', ADMIN, 'POST', TR_API, 2, {})],
+                check="all(200 <= x['status'] < 300 for x in r[1])"),
+        2: dict(steps=[('sql', fresh_doc()), ('burst', ADMIN, 'POST', TR_API, 2, {}), ('sql', TR_COUNT)],
+                check="int(r[2][0]['n']) == 1"),
+        3: dict(steps=[('sql', fresh_doc()), ('api', ADMIN, 'POST', TR_API, {}), ('sql', tr_rows(0)),
+                       ('api', ADMIN, 'POST', TR_API, {}), ('sql', tr_rows(0))],
+                need="r[1]['status'] == 202 and len(r[2]) == 1 and r[2][0]['status'] == 'RUNNING'",
+                check="r[3]['status'] == 200 and len(r[4]) == 1 and r[4][0]['hex'] == r[2][0]['hex']"),
+    },
+    'IT-10-202': {
+        1: dict(steps=[('sql', translated_doc()), ('api', ADMIN, 'GET', ver_api(0))],
+                check="r[1]['status'] == 200 and not " + hangul_in("r[1]['body'].get('contentJson')")
+                      + " and int(r[0][0]['untouched']) == 1"),
+        4: dict(steps=[('sql', translated_doc("AND br.state = 'REVIEW'", head=f"{uuid_of('br.id')} AS id, ")),
+                       ('api', ADMIN, 'POST', FINAL_API, {}), ('api', ADMIN, 'GET', CHECK_API)],
+                wait=300,
+                need="r[1]['status'] == 200 and r[2]['status'] == 200 and r[2]['body'].get('finalCheck') is not None "
+                     "and any(f['fileKind'] == 'DOCUMENT_PDF' and f['documentType'] == r[0][0]['dtype'] and f.get('fileName') "
+                     "for f in r[2]['body']['finalCheck']['files'])",
+                check="not any(h.get('code') == 'FINAL_MARKER' and "
+                      + hangul_in("h.get('quote')")
+                      + " for f in r[2]['body']['finalCheck']['files'] "
+                        "if f['fileKind'] == 'DOCUMENT_PDF' and f['documentType'] == r[0][0]['dtype'] for h in (f.get('hits') or []))"),
+    },
+    'IT-10-205': {
+        1: dict(steps=[('sql', ANY_DOC), ('api', USER, 'GET', TR_API)],
+                check="r[1]['status'] == 403"),
+        2: dict(steps=[('sql', ANY_DOC), ('sql', TR_COUNT), ('api', USER, 'POST', TR_API, {}), ('sql', TR_COUNT)],
+                check="r[2]['status'] == 403 and r[3][0]['n'] == r[1][0]['n']"),
+        3: dict(steps=[('sql', NO_MENU_DOC), ('api', NO_MENU, 'GET', TR_API)],
+                check="r[1]['status'] == 403"),
+        4: dict(steps=[('sql', NO_MENU_DOC), ('sql', TR_COUNT), ('api', NO_MENU, 'POST', TR_API, {}), ('sql', TR_COUNT)],
+                check="r[2]['status'] == 403 and r[3][0]['n'] == r[1][0]['n']"),
+    },
+}
+
+
 ITEMS = [
 
 dict(id='IT-10-001', flow='제안서 자동 작성', kind='정상', title='공고 유형에 맞는 성공 제안서가 있는 입찰 건의 제안서를 AI 가 작성한다',
@@ -3498,7 +3635,7 @@ dict(id='IT-10-192', flow='한글 번역', kind='정상', title='[한글 번역 
             '8. 5단계 current 의 versionNo 가 지금 판이고 status 가 DONE 이며 chunkDone 이 chunkTotal 과 같다',
      judge=['가상', '가상', '가상', '합동', '합동', '합동', '합동', '서버'],
      pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [4], 6: [4], 7: [4], 8: [5]},
-     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='관리자 /documents/{id}/edit', src=['CR-215']),
+     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='관리자 /documents/{id}/edit', src=['CR-215'], probe=P215['IT-10-192']),
 
 dict(id='IT-10-193', flow='한글 번역', kind='정상', title='번역할 글 칸은 본문 순서대로 모아 설정 글자 수 안의 조각으로 묶고 한글 본문은 판의 짜임 그대로 다시 짓는다',
      pre='서버 레포 단위시험',
@@ -3532,7 +3669,7 @@ dict(id='IT-10-194', flow='한글 번역', kind='정상', title='영문을 고�
             '5. 5단계 current 의 versionNo 가 N+1 이고 status 가 DONE 이며 previous 가 null 이다',
      judge=['가상', '가상', '가상', '합동', '서버'],
      pair={1: [2], 2: [2], 3: [3], 4: [4], 5: [5]},
-     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='관리자 /documents/{id}/edit', src=['CR-215']),
+     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='관리자 /documents/{id}/edit', src=['CR-215'], probe=P215['IT-10-194']),
 
 dict(id='IT-10-195', flow='한글 번역', kind='정상', title='버전 이력에서 다른 판을 고르면 [한글] 탭이 그 판의 번역을 보인다',
      pre='v1, v2 를 각각 번역 끝으로 만든 문서',
@@ -3580,7 +3717,7 @@ dict(id='IT-10-198', flow='한글 번역', kind='예외', title='잠긴 문서�
             '4. 4단계 문서를 지우면 번역 줄도 지워지는 규칙(ON DELETE CASCADE)이다',
      judge=['가상', '서버', '서버', '서버'],
      pair={1: [1], 2: [2], 3: [3], 4: [4]},
-     req=['BID-EDIT-004'], fc=['BID-EDIT-004', 'BID-DOC-003'], screen='관리자 /documents/{id}/edit', src=['CR-215']),
+     req=['BID-EDIT-004'], fc=['BID-EDIT-004', 'BID-DOC-003'], screen='관리자 /documents/{id}/edit', src=['CR-215'], probe=P215['IT-10-198']),
 
 dict(id='IT-10-199', flow='한글 번역', kind='예외', title='보낼 글이 없는 판은 번역을 시작하지 않고 "번역할 글이 없습니다." 가 보이며 판 번호를 주지 않으면 지금 판을 본다',
      pre='관리자 계정, 붙임 칸만 든 판의 문서 1건',
@@ -3594,7 +3731,7 @@ dict(id='IT-10-199', flow='한글 번역', kind='예외', title='보낼 글이 �
             '4. 4단계 응답 versionNo 가 그 문서의 지금 판 번호다',
      judge=['서버', '서버', '가상', '서버'],
      pair={1: [1], 2: [2], 3: [3], 4: [4]},
-     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='관리자 /documents/{id}/edit', src=['CR-215']),
+     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='관리자 /documents/{id}/edit', src=['CR-215'], probe=P215['IT-10-199']),
 
 dict(id='IT-10-200', flow='한글 번역', kind='예외', title='같은 판 번역을 동시에 두 번 보내도 번역 줄은 하나이고 번역 중에 영문을 저장하면 시작한 판의 번역으로 끝난다',
      pre='관리자 계정, 번역 없는 DRAFT 문서 1건',
@@ -3608,7 +3745,7 @@ dict(id='IT-10-200', flow='한글 번역', kind='예외', title='같은 판 번�
             '4. 4단계 "예전 영문(v{N}) 기준 번역입니다. 지금 보는 영문은 v{N+1} 입니다." 와 v{N} 의 한글 번역 본문이 보인다',
      judge=['서버', '서버', '서버', '합동'],
      pair={1: [1], 2: [2], 3: [3], 4: [4]},
-     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='관리자 /documents/{id}/edit', src=['CR-215']),
+     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='관리자 /documents/{id}/edit', src=['CR-215'], probe=P215['IT-10-200']),
 
 dict(id='IT-10-201', flow='한글 번역', kind='예외', title='조각 번역이 실패하면 번역 실패와 사유가 남고 [다시 번역] 은 그 판을 처음부터 다시 번역한다',
      pre='서버 레포 단위시험, 관리자 편집 화면',
@@ -3640,7 +3777,7 @@ dict(id='IT-10-202', flow='한글 번역', kind='예외', title='한글 번역�
             '4. 4단계 그 문서 PDF 줄에 괄호 밖 한글 사유가 없다',
      judge=['서버', '합동', '합동', '서버'],
      pair={1: [1], 2: [2], 3: [3], 4: [4]},
-     req=['BID-EDIT-004'], fc=['BID-EDIT-004', 'BID-EDIT-003'], screen='관리자 /documents/{id}/edit', src=['CR-215']),
+     req=['BID-EDIT-004'], fc=['BID-EDIT-004', 'BID-EDIT-003'], screen='관리자 /documents/{id}/edit', src=['CR-215'], probe=P215['IT-10-202']),
 
 dict(id='IT-10-203', flow='한글 번역', kind='예외', title='좁은 PC 폭(1280)에서도 탭과 머리 단추가 한 줄에 들고 한글 본문은 편집기 칸 안에서만 스크롤한다',
      pre='관리자 계정, 번역 끝인 기술 문서(한글 본문이 한 화면보다 김)',
@@ -3680,7 +3817,7 @@ dict(id='IT-10-205', flow='한글 번역', kind='예외', title='입찰 요청 �
             '5. 5단계 번역 실행이 번역 전용 실행 줄(translationExecutor)에 들어가 조각 순서대로 워크플로우를 세 번 부른다',
      judge=['서버', '서버', '서버', '서버', '단위'],
      pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]},
-     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='', src=['CR-215']),
+     req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='', src=['CR-215'], probe=P215['IT-10-205']),
 
 dict(id='IT-10-206', flow='전체 리뷰 이어 하기', kind='정상', title='GPT 구독 한도로 실패한 회차를 이어 하면 완료된 실행은 다시 부르지 않고 실패한 실행부터 끝까지 돌아 완료된다',
      pre='관리자 계정(입찰 요청 관리 메뉴), 관리자 검토 상태의 입찰 건 1건, 전체 리뷰 회차가 심사위원 실행에서 USAGE_LIMIT 로 실패해 있음(실행 줄 DONE 이 하나 이상), 서버 레포 단위시험',
