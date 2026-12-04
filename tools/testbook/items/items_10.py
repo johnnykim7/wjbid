@@ -826,6 +826,14 @@ def translated_doc(extra='', head=''):
             f"JOIN bid_requests br ON br.id = d.bid_request_id {QA174} {extra} ORDER BY t.finished_at DESC LIMIT 1")
 
 
+def outside_hangul(col):
+    """짝이 맞는 괄호 안(원문 표기)을 빼고도 한글이 남는지(SectionBodyCheck.outsideHangul, BIZ-139). 겹친 괄호는 두 번 벗긴다"""
+    s = col
+    for _ in range(2):
+        s = f"REGEXP_REPLACE(REGEXP_REPLACE({s}, '[(][^()]*[)]', ''), '（[^（）]*）', '')"
+    return f"({s} REGEXP '[가-힣]')"
+
+
 def fresh_doc(status="'DRAFT'"):
     """번역 줄이 하나도 없고 보낼 글이 있는 시험 고객 문서 가운데 본문이 가장 짧은 것"""
     return (f"SELECT {DOC_COLS} {QA_DOCS} AND d.status IN ({status}) AND {HAS_TEXT} "
@@ -917,9 +925,9 @@ P215 = {
                 check="r[3]['status'] == 200 and len(r[4]) == 1 and r[4][0]['hex'] == r[2][0]['hex']"),
     },
     'IT-10-202': {
-        1: dict(steps=[('sql', translated_doc()), ('api', ADMIN, 'GET', ver_api(0))],
-                check="r[1]['status'] == 200 and not " + hangul_in("r[1]['body'].get('contentJson')")
-                      + " and int(r[0][0]['untouched']) == 1"),
+        1: dict(steps=[('sql', translated_doc(head=f"{outside_hangul('v.content_json')} AS outside_hangul, ")),
+                       ('api', ADMIN, 'GET', ver_api(0))],
+                check="r[1]['status'] == 200 and int(r[0][0]['outside_hangul']) == 0 and int(r[0][0]['untouched']) == 1"),
         4: dict(steps=[('sql', translated_doc("AND br.state = 'REVIEW'", head=f"{uuid_of('br.id')} AS id, ")),
                        ('api', ADMIN, 'POST', FINAL_API, {}), ('api', ADMIN, 'GET', CHECK_API)],
                 wait=300,
@@ -3771,7 +3779,7 @@ dict(id='IT-10-202', flow='한글 번역', kind='예외', title='한글 번역�
            '2. 편집 화면에서 [PDF] 를 눌러 받은 파일을 연다\n'
            '3. 편집 화면에서 [Word] 를 눌러 받은 파일을 연다\n'
            '4. 입찰 건의 [최종 파일 검사] 를 돌리고 GET /admin/bid-requests/{id}/submission-check 를 부른다',
-     expect='1. 1단계 판 content_json 에 한글이 없고 번역 전 판 본문과 같다\n'
+     expect='1. 1단계 판 content_json 의 괄호 밖에 한글이 없고 번역 전 판 본문과 같다\n'
             '2. 2단계 PDF 본문에 한글 번역 문장이 없다\n'
             '3. 3단계 Word 본문에 한글 번역 문장이 없다\n'
             '4. 4단계 그 문서 PDF 줄에 괄호 밖 한글 사유가 없다',
@@ -3799,7 +3807,7 @@ dict(id='IT-10-204', flow='한글 번역', kind='예외', title='Aimbase 워크�
             '2. 1단계 응답 꼴이 segments 목록이고 칸마다 id 와 ko 가 있는 꼴로 고정되어 있다\n'
             '3. 2단계 번역 줄이 FAILED 이고 사유에 칸 수가 맞지 않는다는 내용이 있다\n'
             '4. 3단계 번역 줄이 FAILED 다',
-     judge=['서버', '서버', '단위', '단위'],
+     judge=['합동', '합동', '단위', '단위'],
      pair={1: [1], 2: [1], 3: [2], 4: [3]},
      req=['BID-EDIT-004'], fc=['BID-EDIT-004'], screen='', src=['CR-215']),
 
