@@ -1,0 +1,27 @@
+{% extends "_base.html.j2" %}
+{% block body %}
+<div class="head">
+  <div><h1 style="margin:0">SAM Registration Summary</h1><div class="muted">Prepared {{ issued|en_date }}</div></div>
+  <div class="co">{{ co.name_en }}</div>
+</div>
+<p>Summary of the entity registration that {{ co.name_en }} maintains in the System for Award Management (SAM).</p>
+<table class="kv">
+  <tr><th>Legal Business Name</th><td>{{ co.name_en }} ({{ co.name_ko }})</td></tr>
+  <tr><th>Physical Address</th><td>{{ co.address_en }}</td></tr>
+  <tr><th>Unique Entity ID (UEI)</th><td>{{ co.uei }}</td></tr>
+  <tr><th>CAGE / NCAGE Code</th><td>{{ co.cage }}</td></tr>
+  <tr><th>Registration Status</th><td>Active</td></tr>
+  <tr><th>Purpose of Registration</th><td>{{ co.sam_purpose }}</td></tr>
+  <tr><th>Activation Date</th><td>{{ co.sam_activated|en_date }}</td></tr>
+  <tr><th>Expiration Date</th><td>{{ co.sam_expires|en_date }}</td></tr>
+  <tr><th>Entity Profile</th><td>{{ co.sam_status }}</td></tr>
+  <tr><th>Point of Contact</th><td>{{ c.personnel[0].name_en }}, {{ c.personnel[0].role_en }}, {{ co.email }}, {{ co.phone }}</td></tr>
+</table>
+<h2>NAICS Codes</h2>
+<table>
+  <tr><th>Code</th><th>Title</th></tr>
+  {% for n in co.naics %}
+  <tr><td>{{ n.code }}</td><td>{{ n.title }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

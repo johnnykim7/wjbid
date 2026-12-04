@@ -1,0 +1,48 @@
+{% extends "_base.html.j2" %}{% block lang %}ko{% endblock %}
+{% block body %}
+{% for l in c.licenses %}
+<div class="page">
+  <p class="small muted">제 {{ l.number }} 호</p>
+  <h1 class="center" style="letter-spacing:3px">{{ l.name_ko }}</h1>
+  <table class="kv">
+    <tr><th>상호</th><td>{{ co.name_ko }}</td></tr>
+    <tr><th>대표자</th><td>{{ co.ceo_ko }}</td></tr>
+    <tr><th>사업자등록번호</th><td>{{ co.brn }}</td></tr>
+    <tr><th>영업소 소재지</th><td>{{ co.address_ko }}</td></tr>
+    <tr><th>등록(신고)일</th><td>{{ l.issued|ko_date }}</td></tr>
+    <tr><th>유효기간</th><td>{% if l.expires %}{{ l.expires|ko_date }}까지{% else %}기한 없음{% endif %}</td></tr>
+  </table>
+  <p style="margin-top:6mm">관계 법령에 따라 위와 같이 등록(신고)하였음을 증명합니다.</p>
+  <p class="center" style="margin-top:10mm">{{ l.issued|ko_date }}</p>
+  <p class="center" style="font-size:14pt;margin-top:4mm">{{ l.issuer_ko }} <span class="seal">직인</span></p>
+
+  <h2 style="margin-top:14mm">English Translation</h2>
+  <table class="kv">
+    <tr><th>Certificate</th><td>{{ l.name_en }}</td></tr>
+    <tr><th>Number</th><td>{{ l.number }}</td></tr>
+    <tr><th>Holder</th><td>{{ co.name_en }}, {{ co.address_en }}</td></tr>
+    <tr><th>Issued By</th><td>{{ l.issuer_en }}</td></tr>
+    <tr><th>Issued</th><td>{{ l.issued|en_date }}</td></tr>
+    <tr><th>Valid Until</th><td>{% if l.expires %}{{ l.expires|en_date }}{% else %}No expiration{% endif %}</td></tr>
+    <tr><th>Scope</th><td>{{ l.scope_en }}</td></tr>
+  </table>
+</div>
+{% endfor %}
+{% for x in c.certifications %}
+<div class="page">
+  <h1 class="center" style="margin-top:20mm">Certificate of Registration</h1>
+  <p class="center">This is to certify that the management system of</p>
+  <p class="center" style="font-size:14pt;font-weight:700">{{ co.name_en }}</p>
+  <p class="center">{{ co.address_en }}</p>
+  <p class="center" style="margin-top:6mm">has been assessed and found to conform to the requirements of</p>
+  <p class="center" style="font-size:13pt;font-weight:700">{{ x.name }}</p>
+  <table class="kv" style="margin-top:10mm">
+    <tr><th>Scope</th><td>{{ x.scope }}</td></tr>
+    <tr><th>Certificate No.</th><td>{{ x.number }}</td></tr>
+    <tr><th>Issued</th><td>{{ x.issued|en_date }}</td></tr>
+    <tr><th>Valid Until</th><td>{{ x.expires|en_date }}</td></tr>
+    <tr><th>Certification Body</th><td>{{ x.issuer }}</td></tr>
+  </table>
+</div>
+{% endfor %}
+{% endblock %}

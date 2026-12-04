@@ -1,0 +1,141 @@
+# 가상 고객사 정보 틀. 회사마다 이 틀로 파일 하나를 두고, 서류 PDF 는 전부 이 한 벌에서 만든다.
+# 서류끼리 사람, 실적, 금액, 날짜가 어긋나지 않게 하려고 사실은 여기에만 적는다.
+#
+# 실제 회사와 섞이지 않게 지키는 값
+# - 사업자등록번호는 000 으로 시작한다(실제 세무서 번호에 없는 값)
+# - UEI 와 CAGE 에는 SAM 이 쓰지 않는 글자 O 를 넣는다
+# - 전화는 000-0000-0000 꼴, 메일과 홈페이지는 .example 도메인
+# - 면허, 인증, 보험을 내준 곳은 지어낸 기관(시뮬 로 시작)으로 쓴다. 실제 관청, 보험사, 인증기관 이름을 쓰지 않는다
+# - 실적의 발주처는 실제 기관 이름을 써도 되지만 계약번호는 SIM- 으로 시작한다
+# - 담당자, 추천인 이름은 지어낸 이름이다
+
+key: facility                     # 파일 이름과 같다
+industry: 청소·정비                # 이 회사로 돌릴 공고 업종
+match_naics_prefixes: ["5617", "5612", "8113", "8114"]   # 공고 NAICS 가 이것으로 시작하면 이 회사로 돌린다
+usd_krw_rate: 1380                # 회사소개의 원화 금액을 달러로 적을 때 쓰는 환율
+
+company:
+  name_ko: (주)시뮬시설관리
+  name_en: SIMUL Facility Services Co., Ltd.
+  ceo_ko: 홍길동
+  ceo_en: Gildong Hong
+  brn: 000-81-00001               # 사업자등록번호
+  corp_reg_no: 000000-0000001     # 법인등록번호
+  established: 2011-03-15
+  address_ko: 경기도 평택시 팽성읍 시뮬로 101
+  address_en: 101 Simul-ro, Paengseong-eup, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+  phone: 000-0000-0001
+  fax: 000-0000-0002
+  email: contracts@simul-facility.example
+  website: www.simul-facility.example
+  uei: SIMOFAC00001
+  cage: OSIM1
+  employees: 0                    # 상시 인원
+  business_type_ko: 서비스        # 업태
+  business_items_ko: [건물위생관리, 소독]   # 종목
+  tax_office_ko: 시뮬세무서
+  tax_office_en: Simul District Tax Office
+  naics:
+    - {code: "561720", title: Janitorial Services}
+  sam_status: Active registration (fictional), foreign vendor located in the Republic of Korea, not a U.S. small business
+  sam_purpose: All Awards        # SAM 등록 확인서(11번 서류)에 쓴다
+  sam_activated: 2026-03-12
+  sam_expires: 2027-03-11
+
+overview_en: >
+  회사 개요 2~3 문단. 무엇을 하는 회사인지, 어디서, 누구를 위해, 몇 년째.
+core_competencies_en: [핵심 역량 4~6개]
+differentiators_en: [차별점 3~5개]
+
+financials:                       # 원화, 3개 연도, 손익과 재무상태가 맞아야 한다(자산 = 부채 + 자본)
+  - year: 2023
+    revenue: 0
+    cost_of_sales: 0
+    operating_income: 0
+    net_income: 0
+    current_assets: 0
+    total_assets: 0
+    current_liabilities: 0
+    total_liabilities: 0
+    equity: 0
+
+licenses:                         # 국내 인허가와 등록증
+  - name_ko: 건물위생관리업 신고증
+    name_en: Building Sanitation Management Business Report Certificate
+    number: SIM-L-0001
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2011-04-01
+    expires: null                 # 기한 없으면 null
+    scope_en: 한 줄 범위
+
+certifications:                   # ISO 같은 인증
+  - name: ISO 9001:2015 Quality Management System
+    number: SIM-QMS-0001
+    issuer: SIMUL Certification Services
+    issued: 2024-02-01
+    expires: 2027-01-31
+    scope: 한 줄 범위
+
+personnel:                        # 핵심 인력 4~6명. 직책은 미군 공고가 흔히 요구하는 것으로
+  - id: P1
+    name_ko: 김시뮬
+    name_en: Simul Kim
+    role_en: Project Manager
+    years_experience: 0
+    english: Fluent               # Fluent / Professional / Basic
+    education:
+      - {degree: B.S., field: 전공, school: Simul University, year: 2005}
+    certifications:
+      - {name: 자격 이름, number: SIM-C-0001, issuer: 지어낸 발급 기관, year: 2015}
+    experience:                   # 최근 것부터, 날짜가 겹치지 않게
+      - {from: 2018-01, to: present, employer: (주)시뮬시설관리, title: 직함, duties_en: [업무 2~4줄]}
+    assigned_contracts: [PP1]     # 이 사람이 일한 실적 id
+
+past_performance:                 # 6~8건. 미군(주한미군) 원도급 3건 이상, 하도급, 국내 공공, 민간을 섞는다
+  - id: PP1
+    contract_no: SIM-W91QVN-22-C-0001
+    title: 계약 이름
+    customer: 발주 기관 이름
+    location: 장소
+    role: Prime                   # Prime / Subcontractor
+    prime_contractor: null        # 하도급이면 원도급사(지어낸 회사)
+    contract_type: Firm-Fixed-Price
+    value_usd: 0                  # 미군 계약은 달러
+    value_krw: null               # 국내 계약은 원화(둘 중 하나만)
+    start: 2022-03-01
+    end: 2025-02-28               # 진행 중이면 null
+    status: Completed             # Completed / Ongoing
+    workforce: 0                  # 투입 인원
+    scope_en: [범위 3~5줄, 면적, 건물 수, 횟수 같은 수치를 넣는다]
+    relevance_en: 이 실적이 어떤 공고에 왜 비슷한지 한 문장
+    outcome_en: [성과 2~3줄, 수치 포함]
+    rating: Very Good             # Exceptional / Very Good / Satisfactory
+    reference:
+      name: 지어낸 이름
+      title: 직함
+      organization: 기관
+      phone: 000-0000-0000
+      email: name@reference.example
+
+equipment:                        # 장비 8~15종
+  - {item: 장비, make_model: 지어낸 모델명 또는 일반 명칭, qty: 0, ownership: Owned, year: 2022, notes: 한 줄}
+
+insurance:
+  - type: Commercial General Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0001
+    limit_usd: 0
+    period_from: 2026-01-01
+    period_to: 2026-12-31
+    notes: 한 줄
+
+suppliers: []                     # 물품 납품 회사만. 지어낸 제조사와의 공급 계약
+#  - manufacturer: SIMUL Motors Co., Ltd.
+#    products: [품목]
+#    agreement: Authorized distributor agreement SIM-AG-0001
+#    since: 2019-05-01
+#    lead_time_days: 60
+#    warranty: 한 줄
+facilities: []                    # 창고, 정비 공장, 사무소. 물품 납품과 건설은 넣는다
+#  - {type: Warehouse, address_en: 주소, area_m2: 0, notes: 한 줄}

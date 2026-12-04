@@ -115,3 +115,7 @@ __pycache__/
 tools/testbook/seed/ids/
 frontend/admin-console/vtest-out/
 frontend/customer-portal/vtest-out/
+
+# 가상 고객사 서류: render_docs.py 로 다시 만든다
+tools/simulation/out/
+tools/simulation/state/

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="{% block lang %}en{% endblock %}">
+<head>
+<meta charset="utf-8">
+<title>{{ co.name_en }} {{ doc_title }}</title>
+<style>
+  @page {
+    size: A4;
+    margin: 18mm 16mm 20mm 16mm;
+    @bottom-left { content: "Sample document for system test. {{ co.name_en }} is a fictional company."; font: 7.5pt Pretendard, sans-serif; color: #888; }
+    @bottom-right { content: "{{ doc_no }}  |  Page " counter(page) " of " counter(pages); font: 7.5pt Pretendard, sans-serif; color: #888; }
+  }
+  * { box-sizing: border-box; }
+  body { font-family: Pretendard, "Apple SD Gothic Neo", sans-serif; font-size: 10pt; line-height: 1.45; color: #1a1a1a; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 4mm; }
+  h2 { font-size: 12.5pt; margin: 6mm 0 2.5mm; border-bottom: 1.2px solid #1a1a1a; padding-bottom: 1mm; }
+  h3 { font-size: 10.5pt; margin: 4mm 0 1.5mm; }
+  p { margin: 0 0 2mm; }
+  ul { margin: 0 0 2mm; padding-left: 5mm; }
+  li { margin-bottom: 0.8mm; }
+  table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3mm; }
+  th, td { border: 0.6px solid #777; padding: 1.4mm 2mm; text-align: left; vertical-align: top; font-size: 9pt; }
+  th { background: #eef0f3; font-weight: 600; }
+  td.num, th.num { text-align: right; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .muted { color: #555; }
+  .small { font-size: 8.5pt; }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1a1a1a; padding-bottom: 2mm; margin-bottom: 4mm; }
+  .head .co { font-size: 9pt; text-align: right; }
+  .seal { display: inline-block; border: 1.5px solid #b22; color: #b22; padding: 2mm 4mm; font-weight: 700; margin-left: 4mm; }
+  .center { text-align: center; }
+  .kv th { width: 32%; }
+  {% block style %}{% endblock %}
+</style>
+</head>
+<body>
+{% block body %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,33 @@
+{% extends "_base.html.j2" %}
+{% block body %}
+<div class="head">
+  <div><h1 style="margin:0">Equipment and Facilities</h1><div class="muted">{{ co.name_en }}</div></div>
+  <div class="co">As of {{ issued|en_date }}</div>
+</div>
+
+<h2>Major Equipment</h2>
+<table>
+  <tr><th>No.</th><th>Item</th><th>Make / Model</th><th class="num">Qty</th><th>Ownership</th><th>Year</th><th>Notes</th></tr>
+  {% for e in c.equipment %}
+  <tr><td>{{ loop.index }}</td><td>{{ e.item }}</td><td>{{ e.make_model }}</td><td class="num">{{ e.qty }}</td><td>{{ e.ownership }}</td><td>{{ e.year }}</td><td>{{ e.notes }}</td></tr>
+  {% endfor %}
+</table>
+
+{% if c.facilities %}
+<h2>Facilities</h2>
+<table>
+  <tr><th>Type</th><th>Address</th><th class="num">Area (m2)</th><th>Notes</th></tr>
+  {% for f in c.facilities %}<tr><td>{{ f.type }}</td><td>{{ f.address_en }}</td><td class="num">{{ f.area_m2|num }}</td><td>{{ f.notes }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+
+{% if c.suppliers %}
+<h2>Manufacturer and Supplier Agreements</h2>
+<table>
+  <tr><th>Manufacturer</th><th>Products</th><th>Agreement</th><th>Since</th><th class="num">Lead Time (days)</th><th>Warranty</th></tr>
+  {% for s in c.suppliers %}
+  <tr><td>{{ s.manufacturer }}</td><td>{{ s.products|join(', ') }}</td><td>{{ s.agreement }}</td><td>{{ s.since|en_date }}</td><td class="num">{{ s.lead_time_days }}</td><td>{{ s.warranty }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,767 @@
+# 가상 고객사 (주)시뮬상사, 물품 납품 공고 시뮬레이션용. 서류 PDF 는 전부 이 파일에서 만든다.
+
+key: supply
+industry: 물품 납품
+match_naics_prefixes: ["31", "32", "33", "42"]
+usd_krw_rate: 1380
+
+company:
+  name_ko: (주)시뮬상사
+  name_en: SIMUL Trading Co., Ltd.
+  ceo_ko: 오세진
+  ceo_en: Sejin Oh
+  brn: 000-81-00003
+  corp_reg_no: 000000-0000003
+  established: 2014-04-07
+  address_ko: 서울특별시 용산구 시뮬로 7
+  address_en: 7 Simul-ro, Yongsan-gu, Seoul, Republic of Korea
+  phone: 000-0000-0021
+  fax: 000-0000-0022
+  email: contracts@simul-trading.example
+  website: www.simul-trading.example
+  uei: SIMOTRD00003
+  cage: OSIM3
+  employees: 45
+  business_type_ko: 도매 및 소매업, 서비스업
+  business_items_ko: [자동차 및 특수목적차량 도매, 지게차 및 산업기계 도매, 안전보호구 도매, 목재 도매, 액화석유가스 판매, 자동차종합정비, 건설기계정비, 무역]
+  tax_office_ko: 시뮬세무서
+  tax_office_en: Simul District Tax Office
+  naics:
+    - {code: "423110", title: "Automobile and Other Motor Vehicle Merchant Wholesalers"}
+    - {code: "423830", title: "Industrial Machinery and Equipment Merchant Wholesalers"}
+    - {code: "423990", title: "Other Miscellaneous Durable Goods Merchant Wholesalers"}
+    - {code: "423310", title: "Lumber, Plywood, Millwork, and Wood Panel Merchant Wholesalers"}
+    - {code: "424720", title: "Petroleum and Petroleum Products Merchant Wholesalers (except Bulk Stations and Terminals)"}
+    - {code: "333924", title: "Industrial Truck, Tractor, Trailer, and Stacker Machinery Manufacturing"}
+    - {code: "315990", title: "Apparel Accessories and Other Apparel Manufacturing"}
+    - {code: "325120", title: "Industrial Gas Manufacturing"}
+    - {code: "811111", title: "General Automotive Repair"}
+  sam_status: Active registration (fictional), foreign vendor located in the Republic of Korea, not a U.S. small business
+  sam_purpose: All Awards
+  sam_activated: 2026-01-28
+  sam_expires: 2027-01-27
+
+overview_en: >
+  SIMUL Trading Co., Ltd. is a Korean supplier of commercial vehicles, special purpose trucks,
+  forklifts, personal protective equipment, construction lumber and liquefied petroleum gas
+  (propane). Founded in Seoul in April 2014, the company began as an importer and wholesaler of
+  PPE and industrial supplies, added vehicle distribution in 2016 and forklift distribution in
+  2017, obtained its LPG sales permit in 2018 and opened its own service shop in 2019. It has
+  served private and public customers in Korea since 2019 and U.S. Forces Korea installations
+  since 2021.
+
+
+  All goods are staged and checked at the company site in Paengseong-eup, Pyeongtaek, about
+  6 km from USAG Humphreys and 24 km from Osan Air Base. The site combines a 3,600 m2 warehouse
+  with a covered lumber shed, a 1,450 m2 predelivery inspection (PDI) and service shop registered
+  as a comprehensive automobile repair business, and an LPG sales depot. The company employs 45
+  people, including 11 vehicle and forklift technicians and a dedicated LPG safety manager, and
+  holds authorized distributor agreements with six Korean manufacturers and producers.
+
+
+  In the contracts listed in this profile the company has delivered 56 vehicles and forklifts and
+  about 47,800 PPE items, and since January 2024 it has delivered about 96,000 gallons
+  (184,300 kg) of propane a year to USAG Humphreys on a weekly route. Every vehicle passes a
+  documented 42 point PDI before handover, and English manuals, operator training and warranty
+  service are provided from Pyeongtaek.
+
+core_competencies_en:
+  - Supply of Korean built commercial vehicles, including 6x4 truck tractors, cargo trucks and 4x4 crew cab pickup trucks, with PDI, registration support and delivery to the installation
+  - Insulated aerial bucket trucks on 3.5 ton and 5 ton chassis, delivered with dielectric test certificates and operator training
+  - Forklift supply from 1.8 ton electric to 7 ton diesel, with on site maintenance and operator familiarization
+  - PPE sourcing with size verification kits and kitted, labeled deliveries by work section
+  - Bulk and cylinder propane delivery with tank level monitoring under a Korean LPG sales permit
+  - Bilingual contract administration, English delivery documentation and electronic invoicing through PIEE
+
+differentiators_en:
+  - Own PDI and service shop 6 km from USAG Humphreys, with two 18 m heavy vehicle bays and a dielectric test area for aerial devices
+  - Factory warranty honored at 23 SIMUL Motors truck service centers and 11 SIMUL Industrial Machinery forklift dealers nationwide, backed by 3 company mobile service vans
+  - Response within 4 hours for propane emergencies and within 24 hours for vehicle and forklift breakdowns within 60 km of Pyeongtaek
+  - USFK delivery record of early vehicle lots, PPE calls averaging 6.8 days against a 10 day requirement, and no propane run outs at USAG Humphreys since January 2024
+
+financials:
+  - year: 2023
+    revenue: 15820000000
+    cost_of_sales: 13880000000
+    operating_income: 380000000
+    net_income: 268000000
+    current_assets: 5310000000
+    total_assets: 7640000000
+    current_liabilities: 3920000000
+    total_liabilities: 4580000000
+    equity: 3060000000
+  - year: 2024
+    revenue: 17460000000
+    cost_of_sales: 15290000000
+    operating_income: 452000000
+    net_income: 331000000
+    current_assets: 5860000000
+    total_assets: 8361000000
+    current_liabilities: 4210000000
+    total_liabilities: 4970000000
+    equity: 3391000000
+  - year: 2025
+    revenue: 19240000000
+    cost_of_sales: 16870000000
+    operating_income: 506000000
+    net_income: 372000000
+    current_assets: 6340000000
+    total_assets: 8993000000
+    current_liabilities: 4480000000
+    total_liabilities: 5290000000
+    equity: 3703000000
+
+licenses:
+  - name_ko: 무역업 고유번호 부여증
+    name_en: Certificate of Trade Business Unique Number
+    number: SIM-L-0301
+    issuer_ko: 시뮬무역협회
+    issuer_en: SIMUL International Trade Association
+    issued: 2014-05-20
+    expires: null
+    scope_en: Import and export of vehicles, special purpose vehicle bodies, industrial machinery, PPE and lumber
+  - name_ko: 액화석유가스 판매사업 허가증
+    name_en: Liquefied Petroleum Gas Sales Business Permit
+    number: SIM-L-0302
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2018-09-03
+    expires: null
+    scope_en: Sale of propane and butane in cylinders and by bulk tanker to customer storage tanks from the Pyeongtaek LPG sales depot
+  - name_ko: 액화석유가스 안전관리자 선임신고필증
+    name_en: Certificate of LPG Safety Manager Appointment Report
+    number: SIM-L-0303
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2018-09-10
+    expires: null
+    scope_en: Appointment of Changgeun Lim as safety manager for the Pyeongtaek LPG sales depot and bulk tanker operations
+  - name_ko: 자동차관리사업 등록증 (자동차종합정비업)
+    name_en: Automobile Management Business Registration Certificate (Comprehensive Automobile Repair)
+    number: SIM-L-0304
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2019-03-18
+    expires: null
+    scope_en: Predelivery inspection, repair and maintenance of passenger cars, trucks and special purpose vehicles at the Pyeongtaek PDI and service shop
+  - name_ko: 건설기계정비업 등록증
+    name_en: Construction Machinery Repair Business Registration Certificate
+    number: SIM-L-0305
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2019-06-03
+    expires: null
+    scope_en: Repair and maintenance of forklifts and other construction machinery at the Pyeongtaek shop and at customer sites
+  - name_ko: 경쟁입찰참가자격 등록증
+    name_en: Competitive Bidding Qualification Registration Certificate
+    number: SIM-L-0306
+    issuer_ko: 시뮬조달청
+    issuer_en: SIMUL Public Procurement Service
+    issued: 2025-03-04
+    expires: 2028-03-03
+    scope_en: Registered supplier for Korean public procurement of vehicles, industrial machinery, safety equipment, lumber and LPG
+
+certifications:
+  - name: ISO 9001:2015 Quality Management System
+    number: SIM-QMS-0003
+    issuer: SIMUL Certification Services
+    issued: 2025-03-17
+    expires: 2028-03-16
+    scope: Sourcing, supply, predelivery inspection, delivery and after sales service of commercial vehicles, special purpose trucks, forklifts, PPE, lumber and LPG
+  - name: ISO 45001:2018 Occupational Health and Safety Management System
+    number: SIM-OHS-0003
+    issuer: SIMUL Certification Services
+    issued: 2024-09-02
+    expires: 2027-09-01
+    scope: Warehouse, PDI and service shop, LPG depot and delivery operations in Pyeongtaek
+  - name: ISO 14001:2015 Environmental Management System
+    number: SIM-EMS-0003
+    issuer: SIMUL Certification Services
+    issued: 2024-09-02
+    expires: 2027-09-01
+    scope: Waste oil, used parts and packaging handling at the Pyeongtaek site and fuel gas delivery operations
+
+personnel:
+  - id: P1
+    name_ko: 이승민
+    name_en: Seungmin Lee
+    role_en: Program and Contracts Manager
+    years_experience: 20
+    english: Fluent
+    education:
+      - {degree: B.A., field: International Trade, school: Simul University, year: 2006}
+      - {degree: M.B.A., field: Operations Management, school: Simul Graduate School of Business, year: 2014}
+    certifications:
+      - {name: Certified International Trade Specialist, number: SIM-C-0311, issuer: SIMUL Chamber of Commerce, year: 2008}
+      - {name: Government Contract Management Certificate, number: SIM-C-0312, issuer: SIMUL Procurement Academy, year: 2017}
+    experience:
+      - from: 2016-02
+        to: present
+        employer: SIMUL Trading Co., Ltd.
+        title: Program and Contracts Manager
+        duties_en:
+          - Prepares proposals and manages USFK and Korean public contracts from award to final acceptance
+          - Single point of contact for contracting officers and CORs, issues weekly delivery status reports in English
+          - Negotiates distributor terms, lead times and warranty coverage with six manufacturers
+      - from: 2010-03
+        to: 2016-01
+        employer: SIMUL Motors Co., Ltd.
+        title: Fleet and Government Sales Manager
+        duties_en:
+          - Managed fleet sales of trucks and pickup trucks to public agencies and logistics companies, about 420 units over six years
+          - Coordinated special body builds and delivery schedules with body manufacturers
+      - from: 2006-07
+        to: 2010-02
+        employer: SIMUL Shipping Agency Co., Ltd.
+        title: Import and Export Coordinator
+        duties_en:
+          - Handled customs documents and freight booking for machinery and vehicle parts shipments
+          - Prepared English commercial correspondence for overseas buyers
+    assigned_contracts: [PP1, PP2, PP3, PP4, PP5]
+
+  - id: P2
+    name_ko: 박경수
+    name_en: Kyungsoo Park
+    role_en: Logistics and Delivery Manager
+    years_experience: 19
+    english: Professional
+    education:
+      - {degree: A.S., field: Logistics Management, school: Simul College, year: 2006}
+    certifications:
+      - {name: Certified Logistics Manager, number: SIM-C-0321, issuer: SIMUL Logistics Qualification Board, year: 2011}
+      - {name: Class 1 Large Vehicle Driver License, number: SIM-C-0322, issuer: SIMUL Driver License Agency, year: 2009}
+      - {name: Craftsman Forklift Operation, number: SIM-C-0323, issuer: SIMUL Human Resources Development Service, year: 2010}
+    experience:
+      - from: 2014-05
+        to: present
+        employer: SIMUL Trading Co., Ltd.
+        title: Logistics and Delivery Manager
+        duties_en:
+          - Runs the Pyeongtaek warehouse, inbound receiving and outbound delivery schedule with a team of 12
+          - Plans vehicle convoys, trailer moves and installation access passes for deliveries to USFK sites
+          - Keeps delivery records, signed receiving reports and photo evidence for every lot
+      - from: 2007-01
+        to: 2014-04
+        employer: SIMUL Express Co., Ltd.
+        title: Dispatch Supervisor
+        duties_en:
+          - Dispatched a fleet of 38 cargo trucks for nationwide parcel and pallet delivery
+          - Planned routes and driver schedules, reduced late deliveries from 6 percent to 2 percent
+    assigned_contracts: [PP1, PP2, PP3, PP5, PP6, PP7]
+
+  - id: P3
+    name_ko: 최유진
+    name_en: Yujin Choi
+    role_en: Quality and Inspection Manager
+    years_experience: 15
+    english: Professional
+    education:
+      - {degree: B.S., field: Industrial Engineering, school: Simul National University, year: 2011}
+    certifications:
+      - {name: Engineer Quality Management, number: SIM-C-0331, issuer: SIMUL Human Resources Development Service, year: 2013}
+      - {name: ISO 9001 Lead Auditor, number: SIM-C-0332, issuer: SIMUL Auditor Training Institute, year: 2019}
+    experience:
+      - from: 2018-07
+        to: present
+        employer: SIMUL Trading Co., Ltd.
+        title: Quality and Inspection Manager
+        duties_en:
+          - Owns the ISO 9001 quality system and the 42 point vehicle PDI checklist
+          - Inspects incoming PPE lots against specification, size and labeling requirements before release
+          - Prepares inspection reports, test certificates and conformance documents for government acceptance
+      - from: 2011-03
+        to: 2018-06
+        employer: SIMUL Safety Products Co., Ltd.
+        title: Quality Control Inspector, later QC Team Leader
+        duties_en:
+          - Ran lot sampling and performance tests on safety boots, gloves and hard hats
+          - Led a QC team of 5 and cut customer return rate from 1.8 percent to 0.6 percent
+    assigned_contracts: [PP1, PP2, PP3, PP6]
+
+  - id: P4
+    name_ko: 정대현
+    name_en: Daehyun Jung
+    role_en: Service Manager
+    years_experience: 17
+    english: Professional
+    education:
+      - {degree: A.S., field: Automotive Engineering, school: Simul Polytechnic College, year: 2008}
+    certifications:
+      - {name: Master Craftsman Motor Vehicle Maintenance, number: SIM-C-0341, issuer: SIMUL Human Resources Development Service, year: 2016}
+      - {name: Industrial Engineer Motor Vehicle Maintenance, number: SIM-C-0342, issuer: SIMUL Human Resources Development Service, year: 2011}
+      - {name: Craftsman Construction Machinery Maintenance, number: SIM-C-0343, issuer: SIMUL Human Resources Development Service, year: 2013}
+      - {name: Aerial Device Dielectric Test Technician, number: SIM-C-0344, issuer: SIMUL Aerial Equipment Training Center, year: 2023}
+    experience:
+      - from: 2019-01
+        to: present
+        employer: SIMUL Trading Co., Ltd.
+        title: Service Manager, PDI and Service Shop
+        duties_en:
+          - Leads 11 technicians performing PDI, warranty repairs and scheduled maintenance on trucks, special vehicles and forklifts
+          - Runs the mobile service team and keeps breakdown response within 24 hours inside 60 km of Pyeongtaek
+          - Conducts operator and maintainer training in English and Korean at delivery
+      - from: 2009-02
+        to: 2018-12
+        employer: SIMUL Motors Co., Ltd.
+        title: Heavy Truck Technician, later Shop Foreman, Pyeongtaek Truck Service Center
+        duties_en:
+          - Repaired engines, transmissions, air brakes and electrical systems on trucks and truck tractors
+          - Supervised 8 technicians and about 1,900 repair orders a year as foreman from 2015
+    assigned_contracts: [PP1, PP2, PP5, PP6, PP7]
+
+  - id: P5
+    name_ko: 임창근
+    name_en: Changgeun Lim
+    role_en: LPG Safety Manager
+    years_experience: 15
+    english: Basic
+    education:
+      - {degree: A.S., field: Gas and Energy Engineering, school: Simul Technical College, year: 2011}
+    certifications:
+      - {name: Craftsman Gas, number: SIM-C-0351, issuer: SIMUL Human Resources Development Service, year: 2010}
+      - {name: Industrial Engineer Gas, number: SIM-C-0352, issuer: SIMUL Human Resources Development Service, year: 2015}
+      - {name: LPG Safety Manager Training Certificate, number: SIM-C-0353, issuer: SIMUL Gas Safety Institute, year: 2018}
+      - {name: LPG Safety Manager Refresher Training Certificate, number: SIM-C-0354, issuer: SIMUL Gas Safety Institute, year: 2024}
+    experience:
+      - from: 2018-08
+        to: present
+        employer: SIMUL Trading Co., Ltd.
+        title: LPG Safety Manager
+        duties_en:
+          - Appointed safety manager for the LPG sales depot, bulk tanker and cylinder deliveries
+          - Inspects customer storage tanks, regulators and piping before first fill and once a year
+          - Plans the weekly propane route and on call deliveries, keeps metered delivery tickets and tank level logs
+      - from: 2011-03
+        to: 2018-07
+        employer: SIMUL Energy Co., Ltd.
+        title: Safety Supervisor, LPG Charging Station
+        duties_en:
+          - Supervised daily safety checks and tanker loading at a charging station handling about 18,000 tons of LPG a year
+          - Ran leak detection and emergency drills for 14 station staff
+    assigned_contracts: [PP4, PP7]
+
+past_performance:
+  - id: PP1
+    contract_no: SIM-W91QVN-22-C-0034
+    title: Supply of Six Commercial Truck Tractors, 6x4, with PDI and Operator Training
+    customer: 411th Contracting Support Brigade, for Materiel Support Center Korea
+    location: Camp Carroll, Waegwan, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 868800
+    value_krw: null
+    start: 2022-03-14
+    end: 2022-12-16
+    status: Completed
+    workforce: 7
+    scope_en:
+      - Supplied 6 SIMUL Motors ST-440 truck tractors, 6x4, 440 HP, 12 speed automated manual transmission, 25 ton fifth wheel
+      - Fitted SAE 7 way and NATO 12 way trailer electrical connectors and dual air couplings for military and commercial trailers
+      - Completed the 42 point PDI at the Pyeongtaek shop and delivered by road to Camp Carroll, 210 km, in 2 convoys
+      - Trained 18 operators and 6 mechanics over 2 days and supplied a 12 month spare parts kit per unit (filters, belts, brake linings)
+    relevance_en: Same product class and scope as current 6x4 truck tractor solicitations under NAICS 333924, including PDI, training and spare parts.
+    outcome_en:
+      - All 6 units delivered in 214 days against a 240 day requirement
+      - Zero deficiencies at government acceptance inspection
+      - 2 warranty claims in the first 12 months, both closed within 48 hours
+    rating: Very Good
+    reference:
+      name: Daniel Brooks
+      title: Contracting Officer
+      organization: 411th Contracting Support Brigade
+      phone: 000-0000-0101
+      email: daniel.brooks@reference.example
+
+  - id: PP2
+    contract_no: SIM-W91QVN-25-C-0012
+    title: Supply of Pickup Trucks, 3.5 Ton Insulated Bucket Trucks and Diesel Forklifts for DPW
+    customer: 411th Contracting Support Brigade, for USAG Humphreys Directorate of Public Works
+    location: USAG Humphreys, Pyeongtaek, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 562400
+    value_krw: null
+    start: 2025-02-10
+    end: 2025-10-31
+    status: Completed
+    workforce: 9
+    scope_en:
+      - Supplied 8 SIMUL Motors SP-25 crew cab pickup trucks, 4x4, diesel, with bed liners and tow packages
+      - Supplied 2 SIMUL Motors SMT-350 3.5 ton trucks with SIMUL Special Vehicles SAB-15I 15 m insulated aerial devices rated 46 kV
+      - Supplied 4 SIMUL Industrial Machinery SFD-30 3 ton diesel forklifts with 4.5 m masts and side shifters
+      - Delivered 14 units in 3 lots with PDI records, dielectric test certificates to ANSI A92.2, English manuals and training for 22 personnel
+    relevance_en: Directly matches combined pickup truck, bucket truck and forklift solicitations under NAICS 333924 and 423830 at the same installation.
+    outcome_en:
+      - Final lot delivered 9 days before the required date
+      - Both aerial devices passed dielectric testing on the first attempt
+      - 3 warranty service calls with an average response time of 5.5 hours
+    rating: Exceptional
+    reference:
+      name: Karen Mitchell
+      title: Fleet Management Officer
+      organization: USAG Humphreys Directorate of Public Works
+      phone: 000-0000-0102
+      email: karen.mitchell@reference.example
+
+  - id: PP3
+    contract_no: SIM-W91QVN-23-A-0006
+    title: Blanket Purchase Agreement for Personal Protective Equipment, Maintenance and Warehouse Personnel
+    customer: 411th Contracting Support Brigade, for Materiel Support Center Korea and USAG Daegu Directorate of Public Works
+    location: Camp Carroll, Waegwan and Camp Henry, Daegu, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Blanket Purchase Agreement, Firm-Fixed-Price calls
+    value_usd: 418700
+    value_krw: null
+    start: 2023-06-01
+    end: 2025-05-31
+    status: Completed
+    workforce: 4
+    scope_en:
+      - Filled 37 calls over 24 months with delivery required within 10 calendar days of each call
+      - Delivered 2,140 pairs of steel and composite toe safety boots in US sizes 5 to 15, 3,600 coveralls including 900 flame resistant, and 1,850 hard hats
+      - Delivered 26,400 pairs of work and chemical resistant gloves, 4,200 safety glasses, 9,000 pairs of earplugs and 640 high visibility vests
+      - Provided size verification kits and packed items in bags labeled by section and name
+    relevance_en: Same PPE categories, size ranges and kitting for maintenance personnel as current PPE solicitations under NAICS 315990, including MSC-K.
+    outcome_en:
+      - Average delivery time 6.8 days against the 10 day requirement
+      - 99.2 percent line item fill rate across 37 calls
+      - 14 size exchanges processed within 3 days each
+    rating: Very Good
+    reference:
+      name: Robert Hayes
+      title: Supply Management Specialist
+      organization: Materiel Support Center Korea
+      phone: 000-0000-0103
+      email: robert.hayes@reference.example
+
+  - id: PP4
+    contract_no: SIM-W91QVN-24-D-0003
+    title: Propane (LPG) Bulk Delivery and Tank Monitoring, USAG Humphreys
+    customer: 411th Contracting Support Brigade, for USAG Humphreys Directorate of Public Works
+    location: USAG Humphreys, Pyeongtaek, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Requirements contract, Fixed Price with Economic Price Adjustment
+    value_usd: 1124600
+    value_krw: null
+    start: 2024-01-01
+    end: null
+    status: Ongoing
+    workforce: 3
+    scope_en:
+      - Bulk delivery of commercial propane to 23 customer storage tanks of 500 kg to 2,900 kg at dining facilities, fitness centers and training sites
+      - About 96,000 gallons (184,300 kg) a year on a weekly scheduled route with metered delivery tickets
+      - On call delivery within 24 hours and emergency delivery within 4 hours, 7 days a week
+      - Monthly tank level reports and annual safety inspection of every tank, regulator and supply line
+    relevance_en: Recurring bulk propane delivery to a USFK installation, the same service required for propane gas delivery to Osan AB under NAICS 325120.
+    outcome_en:
+      - 418 scheduled tank fills and 37 on call deliveries since January 2024 with no run outs
+      - Zero gas safety incidents, all 23 tanks passed annual inspections in 2024 and 2025
+      - Average on call response time 3.1 hours
+    rating: Very Good
+    reference:
+      name: Thomas Reed
+      title: Contracting Officer's Representative, Utilities Branch
+      organization: USAG Humphreys Directorate of Public Works
+      phone: 000-0000-0104
+      email: thomas.reed@reference.example
+
+  - id: PP5
+    contract_no: SIM-OSN-21-S-0007
+    title: Subcontract for Supply and PDI of 12 Forklifts for the Base Supply Warehouse
+    customer: 51st Contracting Squadron, Osan Air Base
+    location: Osan Air Base, Pyeongtaek, Republic of Korea
+    role: Subcontractor
+    prime_contractor: SIMUL Pacific Logistics Inc.
+    contract_type: Firm-Fixed-Price subcontract
+    value_usd: 318500
+    value_krw: null
+    start: 2021-04-12
+    end: 2021-10-29
+    status: Completed
+    workforce: 5
+    scope_en:
+      - Supplied 8 SIMUL Industrial Machinery SFD-25 2.5 ton and 4 SFD-50 5 ton diesel forklifts with triplex masts, blue spot lights and backup alarms
+      - Performed PDI and rated load checks at the Pyeongtaek shop and delivered on the company flatbed trailer in 2 lots
+      - Gave operator familiarization to 16 airmen and provided 12 months of warranty service on base
+    relevance_en: Forklift supply and warranty support on a USFK air base, relevant to forklift solicitations under NAICS 333924.
+    outcome_en:
+      - Both lots delivered within 96 days of the subcontract award
+      - One hydraulic hose failure during warranty, repaired on site within 6 hours
+      - Prime rated subcontract performance Very Good in its closeout review
+    rating: Very Good
+    reference:
+      name: Steven Clark
+      title: Program Manager
+      organization: SIMUL Pacific Logistics Inc.
+      phone: 000-0000-0105
+      email: steven.clark@reference.example
+
+  - id: PP6
+    contract_no: SIM-PT-2023-0412
+    title: Supply of Two 3.5 Ton Insulated Bucket Trucks for Streetlight Maintenance
+    customer: Pyeongtaek City Hall, Road Management Division
+    location: Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: null
+    value_krw: 268400000
+    start: 2023-04-03
+    end: 2023-09-27
+    status: Completed
+    workforce: 6
+    scope_en:
+      - Supplied 2 SIMUL Motors SMT-350 3.5 ton chassis with SIMUL Special Vehicles SAB-15I 15 m insulated aerial devices and 200 kg platforms
+      - Completed dielectric testing, vehicle registration and statutory safety inspection before handover
+      - Trained 8 city maintenance staff and provided 24 months of warranty service from the Pyeongtaek shop
+    relevance_en: Same vehicle configuration as the two 3.5 ton bucket truck solicitation under NAICS 423830.
+    outcome_en:
+      - Delivered 12 days before the contract due date
+      - Passed acceptance and dielectric tests with no findings
+      - No warranty downtime longer than 24 hours over 24 months
+    rating: Very Good
+    reference:
+      name: Sunghoon Baek
+      title: Team Leader, Road Facilities Team
+      organization: Pyeongtaek City Hall
+      phone: 000-0000-0106
+      email: sunghoon.baek@reference.example
+
+  - id: PP7
+    contract_no: SIM-PV-2019-0031
+    title: Forklift Fleet Supply, Full Maintenance and LPG Cylinder Supply
+    customer: SIMUL Port Logistics Co., Ltd.
+    location: Pyeongtaek Port, Pyeongtaek-si, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price, renewed annually
+    value_usd: null
+    value_krw: 1286000000
+    start: 2019-03-01
+    end: null
+    status: Ongoing
+    workforce: 4
+    scope_en:
+      - Supplied 22 forklifts in 2019 and 2020, 14 SFG-25 LPG powered 2.5 ton, 6 SFD-50 diesel 5 ton and 2 SFE-18 electric 1.8 ton
+      - Full maintenance with a technician on site 2 days a week and breakdown response within 4 hours
+      - About 1,150 forklift LPG cylinders of 20 kg (23,000 kg) delivered a year from the Pyeongtaek depot
+      - Contract renewed 7 times, most recently for calendar year 2026
+    relevance_en: Long running forklift supply, maintenance and LPG cylinder delivery for a port logistics operator, showing sustained service and fuel gas handling.
+    outcome_en:
+      - Average fleet availability 98.4 percent from 2020 to 2025
+      - 3 client safety audits of LPG cylinder handling with no findings
+    rating: Very Good
+    reference:
+      name: Jungho Shin
+      title: Operations Director
+      organization: SIMUL Port Logistics Co., Ltd.
+      phone: 000-0000-0107
+      email: jungho.shin@reference.example
+
+equipment:
+  - item: Cargo truck with hydraulic tail lift, 5 ton
+    make_model: SIMUL Motors SMT-500 Cargo
+    qty: 2
+    ownership: Owned
+    year: 2021
+    notes: Curtain side body and 1.5 ton tail lift, used for PPE, parts and lumber deliveries
+  - item: Cargo truck, 1 ton
+    make_model: SIMUL Motors SMT-100
+    qty: 3
+    ownership: Owned
+    year: 2023
+    notes: Parts runs and small PPE deliveries within 80 km of Pyeongtaek
+  - item: Truck tractor, 6x4
+    make_model: SIMUL Motors ST-440
+    qty: 1
+    ownership: Owned
+    year: 2022
+    notes: Pulls the flatbed semi trailer for forklift and vehicle deliveries
+  - item: Flatbed semi trailer, 3 axle, 12.5 m
+    make_model: SIMUL Special Vehicles SFT-3A
+    qty: 1
+    ownership: Owned
+    year: 2022
+    notes: 25 ton payload with loading ramps, carries up to 4 forklifts or 2 pickup trucks
+  - item: LPG bulk delivery tanker, 5 ton
+    make_model: SIMUL Special Vehicles SLB-5 on SIMUL Motors SMT-500 chassis
+    qty: 1
+    ownership: Owned
+    year: 2023
+    notes: 5,000 kg (about 2,600 gallons) capacity, calibrated meter with ticket printer, inspected every year
+  - item: LPG cylinder delivery truck, 2.5 ton
+    make_model: SIMUL Motors SMT-250 with cylinder cage
+    qty: 1
+    ownership: Owned
+    year: 2020
+    notes: Carries up to 48 cylinders of 20 kg with tie down racks
+  - item: Mobile service van
+    make_model: SIMUL Motors SMV-12 Service Van
+    qty: 3
+    ownership: Owned
+    year: 2024
+    notes: Tools, diagnostic laptop, 220 V inverter and spare parts stock for on site repairs within 60 km
+  - item: Diesel forklift, 3 ton
+    make_model: SIMUL Industrial Machinery SFD-30
+    qty: 2
+    ownership: Owned
+    year: 2022
+    notes: Warehouse loading and unloading
+  - item: Diesel forklift, 5 ton
+    make_model: SIMUL Industrial Machinery SFD-50
+    qty: 1
+    ownership: Owned
+    year: 2021
+    notes: Lumber bundles and heavy parts
+  - item: Mobile column lift set, 4 columns, 8.2 ton each
+    make_model: SIMUL Garage Equipment SCL-82
+    qty: 2
+    ownership: Owned
+    year: 2019
+    notes: Lifts trucks and truck tractors in the two heavy vehicle bays
+  - item: Two post vehicle lift, 4 ton
+    make_model: SIMUL Garage Equipment STP-40
+    qty: 3
+    ownership: Owned
+    year: 2019
+    notes: Pickup trucks, vans and light trucks
+  - item: Heavy duty truck diagnostic scanner
+    make_model: SIMUL Diagnostics HDS-7
+    qty: 4
+    ownership: Owned
+    year: 2024
+    notes: Engine, transmission and brake system diagnostics for trucks and forklifts
+  - item: Dielectric test set, 100 kV AC
+    make_model: SIMUL Test Instruments DT-100
+    qty: 1
+    ownership: Owned
+    year: 2023
+    notes: Dielectric testing of insulated aerial devices before delivery and at annual retest
+  - item: Portable combustible gas detector
+    make_model: SIMUL Test Instruments GD-3
+    qty: 4
+    ownership: Owned
+    year: 2024
+    notes: Leak checks on customer tanks, regulators and piping during LPG deliveries
+
+insurance:
+  - type: Commercial General Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0301
+    limit_usd: 2000000
+    period_from: 2026-07-01
+    period_to: 2027-06-30
+    notes: Premises and operations at the Seoul and Pyeongtaek sites and on USFK installations, government named as additional insured on request
+  - type: Automobile Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0302
+    limit_usd: 1000000
+    period_from: 2026-07-01
+    period_to: 2027-06-30
+    notes: Covers 11 company vehicles and the flatbed semi trailer, including the LPG bulk tanker and the truck tractor
+  - type: Products Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0303
+    limit_usd: 3000000
+    period_from: 2026-07-01
+    period_to: 2027-06-30
+    notes: Vehicles, special bodies, forklifts, PPE, lumber and LPG supplied by the company
+  - type: Gas Accident Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0304
+    limit_usd: 1500000
+    period_from: 2026-10-01
+    period_to: 2027-09-30
+    notes: Mandatory cover for the LPG sales business, includes customer storage tanks supplied by the company
+  - type: Employer's Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0305
+    limit_usd: 1000000
+    period_from: 2026-07-01
+    period_to: 2027-06-30
+    notes: Supplements statutory industrial accident compensation insurance for all 45 employees
+  - type: Inland Transit Cargo
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0306
+    limit_usd: 500000
+    period_from: 2026-07-01
+    period_to: 2027-06-30
+    notes: Goods in transit from manufacturers to the Pyeongtaek warehouse and from the warehouse to delivery points
+
+suppliers:
+  - manufacturer: SIMUL Motors Co., Ltd.
+    products:
+      - SP-25 crew cab pickup trucks, 4x4
+      - SMT-100, SMT-250, SMT-350 and SMT-500 cargo trucks and chassis cabs from 1 ton to 5 ton
+      - ST-440 and ST-520 truck tractors, 6x4
+      - SMV-12 vans
+    agreement: Authorized distributor agreement SIM-AG-0101
+    since: 2016-03-02
+    lead_time_days: 75
+    warranty: 36 months or 200,000 km on chassis and powertrain, after sales service at 23 SIMUL Motors truck service centers nationwide including Pyeongtaek, Osan, Waegwan and Gunsan, parts dispatched within 48 hours
+  - manufacturer: SIMUL Special Vehicles Co., Ltd.
+    products:
+      - SAB-12I, SAB-15I and SAB-18I insulated aerial bucket bodies for 3.5 ton to 5 ton chassis
+      - SWR-30 and SWR-50 heavy duty rotator wrecker bodies for 6x4 and 8x4 chassis
+      - SCC-7 cargo crane bodies, SLB-5 LPG bulk tanker bodies and SFT-3A flatbed semi trailers
+    agreement: Authorized distributor agreement SIM-AG-0102
+    since: 2018-05-14
+    lead_time_days: 120
+    warranty: 24 months on bodies and aerial devices with annual dielectric retest support, after sales service from the factory, 5 regional service partners and the SIMUL Trading Pyeongtaek shop as an authorized service point
+  - manufacturer: SIMUL Industrial Machinery Co., Ltd.
+    products:
+      - SFD-25, SFD-30, SFD-50 and SFD-70 diesel forklifts from 2.5 ton to 7 ton
+      - SFG-25 LPG powered forklifts, 2.5 ton
+      - SFE-18 and SFE-30 electric forklifts, 1.8 ton and 3 ton
+    agreement: Authorized distributor agreement SIM-AG-0103
+    since: 2017-09-01
+    lead_time_days: 45
+    warranty: 12 months or 2,000 operating hours, after sales service through 11 SIMUL Industrial Machinery dealers nationwide and 3 SIMUL Trading mobile service vans
+  - manufacturer: SIMUL Safety Products Co., Ltd.
+    products:
+      - Steel and composite toe safety boots in US sizes 5 to 15
+      - Standard and flame resistant coveralls, high visibility vests
+      - Work, cut resistant and chemical resistant gloves
+      - Hard hats, safety glasses, earplugs, earmuffs and fall protection harnesses
+    agreement: Authorized distributor agreement SIM-AG-0104
+    since: 2015-02-02
+    lead_time_days: 21
+    warranty: Replacement of defective items within 90 days and size exchange within 30 days, handled from stock at the Pyeongtaek warehouse
+  - manufacturer: SIMUL Timber Co., Ltd.
+    products:
+      - Kiln dried dimension lumber in US nominal sizes 2x4 to 2x12, lengths 8 ft to 16 ft
+      - Pressure treated lumber and structural plywood
+    agreement: Authorized distributor agreement SIM-AG-0105
+    since: 2024-04-01
+    lead_time_days: 70
+    warranty: Kiln dried to 19 percent moisture or below with grade stamp, off grade pieces replaced when reported within 14 days, supplied from a single sawmill in Incheon
+  - manufacturer: SIMUL Energy Co., Ltd.
+    products:
+      - Commercial propane for bulk delivery
+      - Propane and butane in 20 kg and 50 kg cylinders
+    agreement: LPG supply agreement SIM-AG-0106
+    since: 2018-09-03
+    lead_time_days: 1
+    warranty: Lot analysis certificate with every tanker load, supply backed by 2 charging stations in Pyeongtaek and Hwaseong with a standby tanker if the company tanker is out of service
+
+facilities:
+  - type: Head Office
+    address_en: 7 Simul-ro, Yongsan-gu, Seoul, Republic of Korea
+    area_m2: 420
+    notes: Leased office for management, contracts, sales, procurement and finance, 16 staff
+  - type: Warehouse
+    address_en: 45 Simulsandan-gil, Paengseong-eup, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    area_m2: 3600
+    notes: Owned, 2,400 m2 racked storage for PPE and parts, 1,200 m2 covered lumber shed, paved yard for 60 vehicles, 12 staff including drivers, 6 km from USAG Humphreys
+  - type: PDI and Service Shop
+    address_en: 45 Simulsandan-gil, Paengseong-eup, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    area_m2: 1450
+    notes: 6 service bays including 2 heavy vehicle bays 18 m long, dielectric test area and wash bay, service manager and 11 technicians
+  - type: LPG Sales Depot
+    address_en: 47 Simulsandan-gil, Paengseong-eup, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    area_m2: 1100
+    notes: Cylinder storage of 140 m2 and bulk tanker bay under the LPG sales permit, gas leak alarms and 24 hour CCTV, 5 staff including the LPG safety manager

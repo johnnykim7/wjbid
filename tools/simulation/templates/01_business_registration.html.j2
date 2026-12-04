@@ -1,0 +1,22 @@
+{% extends "_base.html.j2" %}{% block lang %}ko{% endblock %}
+{% block body %}
+<div class="page">
+  <p class="center small muted">(법인사업자)</p>
+  <h1 class="center" style="letter-spacing:6px">사업자등록증</h1>
+  <p class="center" style="margin-bottom:6mm">등록번호 : {{ co.brn }}</p>
+  <table class="kv">
+    <tr><th>법인명(단체명)</th><td>{{ co.name_ko }}</td></tr>
+    <tr><th>대표자</th><td>{{ co.ceo_ko }}</td></tr>
+    <tr><th>개업연월일</th><td>{{ co.established|ko_date }}</td></tr>
+    <tr><th>법인등록번호</th><td>{{ co.corp_reg_no }}</td></tr>
+    <tr><th>사업장 소재지</th><td>{{ co.address_ko }}</td></tr>
+    <tr><th>본점 소재지</th><td>{{ co.address_ko }}</td></tr>
+    <tr><th>사업의 종류</th><td>업태: {{ co.business_type_ko }}<br>종목: {{ co.business_items_ko|join(', ') }}</td></tr>
+    <tr><th>발급 사유</th><td>신규</td></tr>
+    <tr><th>사업자 단위 과세 적용사업자 여부</th><td>여( ) 부(V)</td></tr>
+    <tr><th>전자세금계산서 전용 전자우편주소</th><td>{{ co.email }}</td></tr>
+  </table>
+  <p class="center" style="margin-top:16mm">{{ co.established|ko_date }}</p>
+  <p class="center" style="font-size:14pt;margin-top:6mm">{{ co.tax_office_ko }}장 <span class="seal">직인</span></p>
+</div>
+{% endblock %}

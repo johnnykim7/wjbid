@@ -1,0 +1,40 @@
+# 가상 고객 매일 작성 시뮬레이션
+
+새로 들어온 SAM 공고마다 업종이 맞는 가상 고객사로 공고 분석부터 최종 파일 검사까지 한 건씩 돌리고, 회차마다 풀셋트 지표를 남깁니다. 공고는 상용 수집분만 쓰고 테스트 공고로 복제해 돌리므로 고객 화면과 알림에 나오지 않습니다.
+
+## 가상 고객사
+
+| 순번 | 파일 | 회사 | 돌리는 공고 |
+|---|---|---|---|
+| 1 | companies/facility.yaml | (주)시뮬시설관리 | 청소, 정비, 점검 용역 |
+| 2 | companies/construction.yaml | (주)시뮬건설 | 활주로, 전기, 통신 같은 공사 |
+| 3 | companies/supply.yaml | (주)시뮬상사 | 차량, 보호구, 목재, 가스 같은 물품 납품 |
+
+- 회사 사실은 회사 파일 한 벌에만 적고 서류는 전부 거기서 만듭니다. 서류끼리 인력, 실적, 금액이 어긋나지 않게 하기 위해서입니다
+- 실제 회사와 섞이지 않도록 사업자등록번호는 000 으로 시작하고, UEI 와 CAGE 에는 SAM 이 쓰지 않는 글자 O 를 넣고, 전화는 000 번호, 메일은 .example 도메인을 씁니다. 면허, 인증, 보험을 내준 곳은 지어낸 기관입니다
+- 모든 쪽 아래에 시험용 가상 문서라는 표기가 들어갑니다
+- 틀과 규칙은 companies/_schema.yaml 에 있습니다
+
+## 서류 만들기
+
+```
+python3 tools/simulation/render_docs.py            # 세 회사 모두
+python3 tools/simulation/render_docs.py facility   # 한 회사만
+```
+
+결과는 tools/simulation/out/<회사>/ 에 PDF 10개와 manifest.json 으로 나옵니다(커밋하지 않음). manifest.json 의 category 는 회사 공통 서류함 분류 이름과 같습니다.
+
+| 순번 | 서류 | 서류함 분류 |
+|---|---|---|
+| 1 | 사업자등록증 | BUSINESS_REGISTRATION |
+| 2 | 사업자등록증명(국문, 영문) | BUSINESS_REGISTRATION_CERTIFICATE |
+| 3 | Capability Statement | COMPANY_PROFILE |
+| 4 | 재무제표 요약 3개 연도 | FINANCIAL_STATEMENT |
+| 5 | 인허가증과 인증서 | LICENSE |
+| 6 | 핵심 인력 이력서 | OTHER |
+| 7 | 과거 실적 | OTHER |
+| 8 | 실적 추천인 | OTHER |
+| 9 | 장비, 시설, 공급 계약 | OTHER |
+| 10 | 보험 증명 | OTHER |
+
+맥의 Google Chrome 과 Pretendard 글꼴, python3 의 jinja2, PyYAML 이 필요합니다.

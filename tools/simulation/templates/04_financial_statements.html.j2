@@ -1,0 +1,41 @@
+{% extends "_base.html.j2" %}{% block lang %}ko{% endblock %}
+{% block body %}
+{% set fs = c.financials|sort(attribute='year') %}
+<div class="page">
+  <h1>재무제표 요약 (Summary Financial Statements)</h1>
+  <p>{{ co.name_ko }} ({{ co.name_en }})  |  사업자등록번호 {{ co.brn }}  |  단위: 원 (KRW)</p>
+
+  <h2>손익계산서 (Income Statement)</h2>
+  <table>
+    <tr><th>과목 (Item)</th>{% for f in fs %}<th class="num">{{ f.year }}</th>{% endfor %}</tr>
+    <tr><td>매출액 (Revenue)</td>{% for f in fs %}<td class="num">{{ f.revenue|num }}</td>{% endfor %}</tr>
+    <tr><td>매출원가 (Cost of Sales)</td>{% for f in fs %}<td class="num">{{ f.cost_of_sales|num }}</td>{% endfor %}</tr>
+    <tr><td>매출총이익 (Gross Profit)</td>{% for f in fs %}<td class="num">{{ (f.revenue - f.cost_of_sales)|num }}</td>{% endfor %}</tr>
+    <tr><td>판매비와관리비 (SG&amp;A)</td>{% for f in fs %}<td class="num">{{ (f.revenue - f.cost_of_sales - f.operating_income)|num }}</td>{% endfor %}</tr>
+    <tr><td>영업이익 (Operating Income)</td>{% for f in fs %}<td class="num">{{ f.operating_income|num }}</td>{% endfor %}</tr>
+    <tr><td>당기순이익 (Net Income)</td>{% for f in fs %}<td class="num">{{ f.net_income|num }}</td>{% endfor %}</tr>
+  </table>
+
+  <h2>재무상태표 (Balance Sheet, as of December 31)</h2>
+  <table>
+    <tr><th>과목 (Item)</th>{% for f in fs %}<th class="num">{{ f.year }}</th>{% endfor %}</tr>
+    <tr><td>유동자산 (Current Assets)</td>{% for f in fs %}<td class="num">{{ f.current_assets|num }}</td>{% endfor %}</tr>
+    <tr><td>비유동자산 (Non-current Assets)</td>{% for f in fs %}<td class="num">{{ (f.total_assets - f.current_assets)|num }}</td>{% endfor %}</tr>
+    <tr><td>자산총계 (Total Assets)</td>{% for f in fs %}<td class="num">{{ f.total_assets|num }}</td>{% endfor %}</tr>
+    <tr><td>유동부채 (Current Liabilities)</td>{% for f in fs %}<td class="num">{{ f.current_liabilities|num }}</td>{% endfor %}</tr>
+    <tr><td>비유동부채 (Non-current Liabilities)</td>{% for f in fs %}<td class="num">{{ (f.total_liabilities - f.current_liabilities)|num }}</td>{% endfor %}</tr>
+    <tr><td>부채총계 (Total Liabilities)</td>{% for f in fs %}<td class="num">{{ f.total_liabilities|num }}</td>{% endfor %}</tr>
+    <tr><td>자본총계 (Total Equity)</td>{% for f in fs %}<td class="num">{{ f.equity|num }}</td>{% endfor %}</tr>
+    <tr><td>부채와자본총계 (Total Liabilities and Equity)</td>{% for f in fs %}<td class="num">{{ (f.total_liabilities + f.equity)|num }}</td>{% endfor %}</tr>
+  </table>
+
+  <h2>주요 재무비율 (Key Ratios)</h2>
+  <table>
+    <tr><th>비율 (Ratio)</th>{% for f in fs %}<th class="num">{{ f.year }}</th>{% endfor %}</tr>
+    <tr><td>부채비율 (Debt to Equity)</td>{% for f in fs %}<td class="num">{{ pct(f.total_liabilities, f.equity) }}</td>{% endfor %}</tr>
+    <tr><td>유동비율 (Current Ratio)</td>{% for f in fs %}<td class="num">{{ pct(f.current_assets, f.current_liabilities) }}</td>{% endfor %}</tr>
+    <tr><td>영업이익률 (Operating Margin)</td>{% for f in fs %}<td class="num">{{ pct(f.operating_income, f.revenue) }}</td>{% endfor %}</tr>
+  </table>
+  <p class="small muted">회계기간: 매년 1월 1일부터 12월 31일까지. 표는 회사가 작성한 요약입니다.</p>
+</div>
+{% endblock %}

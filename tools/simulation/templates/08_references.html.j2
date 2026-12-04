@@ -1,0 +1,20 @@
+{% extends "_base.html.j2" %}
+{% block body %}
+<div class="page">
+  <div class="head">
+    <div><h1 style="margin:0">Past Performance References</h1><div class="muted">{{ co.name_en }}</div></div>
+    <div class="co">Prepared by the offeror</div>
+  </div>
+  <p>The following customers may be contacted to confirm the performance described in our Past Performance document.</p>
+  {% for p in c.past_performance %}
+  <h3>{{ loop.index }}. {{ p.title }} ({{ p.contract_no }})</h3>
+  <table class="kv">
+    <tr><th>Customer</th><td>{{ p.customer }}</td></tr>
+    <tr><th>Reference</th><td>{{ p.reference.name }}, {{ p.reference.title }}, {{ p.reference.organization }}</td></tr>
+    <tr><th>Telephone / Email</th><td>{{ p.reference.phone }} / {{ p.reference.email }}</td></tr>
+    <tr><th>Period</th><td>{{ p.start|en_date }} to {% if p.end %}{{ p.end|en_date }}{% else %}present{% endif %}</td></tr>
+    <tr><th>Overall Rating Received</th><td>{{ p.rating }}</td></tr>
+  </table>
+  {% endfor %}
+</div>
+{% endblock %}

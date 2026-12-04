@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""상용에 가상 고객 계정을 만들고 회원 기간을 주고 회사 서류를 서류함에 올린다. 여러 번 돌려도 같은 결과가 된다.
+
+사용: python3 tools/simulation/setup_customers.py [회사키 ...]
+먼저 render_docs.py 로 서류를 만들어 둔다. 인증번호는 알림 서버 발송 기록에서 읽는다(메일 주소는 example.com 이라 실제로 가지 않는다).
+"""
+import datetime as dt
+import json
+import re
+import sys
+import time
+
+import yaml
+
+from simlib import (COMPANY_KEYS, HERE, Api, ApiError, ensure_account_secret, load_env, prod_db, today_kst)
+
+MEMBERSHIP_MEMO = "가상 고객 작성 시뮬레이션용 회원 기간"
+LANG = {"BUSINESS_REGISTRATION_CERTIFICATE": "KO", "COMPANY_PROFILE": "EN"}
+
+
+def read_signup_code(email, not_before):
+    for _ in range(12):
+        rows = prod_db(
+            "SELECT content, sent_at FROM notification_db.message_logs "
+            f"WHERE recipient='{email}' AND template_code='BID_EMAIL_CODE' ORDER BY id DESC LIMIT 1;")
+        if rows and rows[0]["sent_at"] >= not_before:
+            m = re.search(r"\b(\d{6})\b", rows[0]["content"])
+            if m:
+                return m.group(1)
+        time.sleep(5)
+    raise RuntimeError(f"{email} 인증번호를 발송 기록에서 찾지 못함")
+
+
+def ensure_account(key, c):
+    email, password = ensure_account_secret(key)
+    api = Api()
+    try:
+        api.login(email, password)
+        print(f"{key}: 계정 있음 {email}")
+    except ApiError as e:
+        if e.status not in (400, 401, 404):
+            raise
+        not_before = prod_db("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s') t;")[0]["t"]
+        api.post("/auth/email-codes", {"email": email})
+        code = read_signup_code(email, not_before)
+        api.post("/auth/email-codes/verify", {"email": email, "code": code})
+        co = c["company"]
+        api.post("/auth/register", {
+            "email": email, "password": password, "companyName": co["name_en"],
+            "contactPerson": c["personnel"][0]["name_en"], "phone": co["phone"],
+            "businessRegistrationNumber": co["brn"], "address": co["address_en"],
+            "agreeTerms": True, "agreePrivacy": True,
+        })
+        api.login(email, password)
+        print(f"{key}: 계정 만듦 {email}")
+    co = c["company"]
+    me = api.patch("/members/me", {
+        "companyName": co["name_en"], "businessRegistrationNumber": co["brn"],
+        "contactPerson": c["personnel"][0]["name_en"], "phone": co["phone"], "address": co["address_en"],
+    })
+    return api, me["id"]
+
+
+def ensure_membership(admin, member_id, key):
+    lines = admin.get(f"/admin/members/{member_id}/memberships")
+    if any(l.get("current") for l in lines):
+        print(f"{key}: 회원 기간 있음")
+        return
+    start = today_kst()
+    end = start.replace(year=start.year + 1) - dt.timedelta(days=1)
+    admin.post(f"/admin/members/{member_id}/memberships",
+               {"startsOn": start.isoformat(), "endsOn": end.isoformat(), "memo": MEMBERSHIP_MEMO})
+    print(f"{key}: 회원 기간 줌 {start} ~ {end}")
+
+
+def ensure_documents(api, key):
+    manifest = json.loads((HERE / "out" / key / "manifest.json").read_text(encoding="utf-8"))
+    vault = api.get("/member-documents")
+    have = {f["document"]["fileName"] for s in vault["fixedSlots"] for f in s["files"] if f.get("document")}
+    have |= {d["fileName"] for d in vault["others"]}
+    uploaded = 0
+    for d in manifest["docs"]:
+        if d["file"] in have:
+            continue
+        path = HERE / "out" / key / d["file"]
+        data = {"category": d["category"], "displayName": d["display_name"]}
+        if d["category"] in LANG:
+            data["language"] = LANG[d["category"]]
+        with path.open("rb") as f:
+            api.call("POST", "/member-documents", files={"file": (d["file"], f, "application/pdf")}, data=data)
+        uploaded += 1
+    print(f"{key}: 서류 {uploaded}건 올림")
+
+
+def main(keys):
+    env = load_env()
+    admin = Api()
+    admin.login(env["SMOKE_ADMIN_EMAIL"], env["SMOKE_ADMIN_PASSWORD"])
+    for key in keys or COMPANY_KEYS:
+        c = yaml.safe_load((HERE / "companies" / f"{key}.yaml").read_text(encoding="utf-8"))
+        api, member_id = ensure_account(key, c)
+        ensure_membership(admin, member_id, key)
+        ensure_documents(api, key)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

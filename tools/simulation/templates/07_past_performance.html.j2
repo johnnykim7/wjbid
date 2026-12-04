@@ -1,0 +1,43 @@
+{% extends "_base.html.j2" %}
+{% block body %}
+<div class="page">
+  <div class="head">
+    <div><h1 style="margin:0">Past Performance</h1><div class="muted">{{ co.name_en }}  |  UEI {{ co.uei }}  |  CAGE {{ co.cage }}</div></div>
+    <div class="co">{{ co.address_en }}</div>
+  </div>
+  <table>
+    <tr><th>No.</th><th>Contract</th><th>Customer</th><th>Role</th><th class="num">Value</th><th>Period</th><th>Status</th></tr>
+    {% for p in c.past_performance %}
+    <tr><td>{{ loop.index }}</td><td>{{ p.title }}<br><span class="small muted">{{ p.contract_no }}</span></td><td>{{ p.customer }}</td><td>{{ p.role }}</td>
+      <td class="num">{% if p.value_usd %}{{ p.value_usd|usd }}{% else %}{{ p.value_krw|krw }}{% endif %}</td>
+      <td>{{ p.start|ym }} to {{ p.end|ym }}</td><td>{{ p.status }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% for p in c.past_performance %}
+<div class="page">
+  <h2 style="margin-top:0">{{ loop.index }}. {{ p.title }}</h2>
+  <table class="kv">
+    <tr><th>Contract Number</th><td>{{ p.contract_no }}</td></tr>
+    <tr><th>Customer</th><td>{{ p.customer }}</td></tr>
+    <tr><th>Place of Performance</th><td>{{ p.location }}</td></tr>
+    <tr><th>Role</th><td>{{ p.role }}{% if p.prime_contractor %} to {{ p.prime_contractor }}{% endif %}</td></tr>
+    <tr><th>Contract Type</th><td>{{ p.contract_type }}</td></tr>
+    <tr><th>Contract Value</th><td>{% if p.value_usd %}{{ p.value_usd|usd }}{% else %}{{ p.value_krw|krw }}{% endif %}</td></tr>
+    <tr><th>Period of Performance</th><td>{{ p.start|en_date }} to {% if p.end %}{{ p.end|en_date }}{% else %}present{% endif %}</td></tr>
+    <tr><th>Status</th><td>{{ p.status }}</td></tr>
+    <tr><th>Workforce</th><td>{{ p.workforce }}</td></tr>
+  </table>
+  <h3>Scope of Work</h3>
+  <ul>{% for x in p.scope_en %}<li>{{ x }}</li>{% endfor %}</ul>
+  <h3>Relevance</h3>
+  <p>{{ p.relevance_en }}</p>
+  <h3>Results</h3>
+  <ul>{% for x in p.outcome_en %}<li>{{ x }}</li>{% endfor %}</ul>
+  <h3>Key Personnel on This Contract</h3>
+  <ul>
+    {% for m in c.personnel if p.id in (m.assigned_contracts or []) %}<li>{{ m.name_en }}, {{ m.role_en }}</li>{% else %}<li>Not assigned in this document</li>{% endfor %}
+  </ul>
+</div>
+{% endfor %}
+{% endblock %}

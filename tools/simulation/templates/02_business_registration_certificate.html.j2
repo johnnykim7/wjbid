@@ -1,0 +1,41 @@
+{% extends "_base.html.j2" %}{% block lang %}ko{% endblock %}
+{% block body %}
+<div class="page">
+  <p class="small muted">발급번호 SIM-{{ co.brn|replace('-', '') }}-{{ issued.strftime('%Y%m%d') }}</p>
+  <h1 class="center" style="letter-spacing:4px">사업자등록증명</h1>
+  <table class="kv">
+    <tr><th>상호(법인명)</th><td>{{ co.name_ko }}</td></tr>
+    <tr><th>사업자등록번호</th><td>{{ co.brn }}</td></tr>
+    <tr><th>성명(대표자)</th><td>{{ co.ceo_ko }}</td></tr>
+    <tr><th>법인등록번호</th><td>{{ co.corp_reg_no }}</td></tr>
+    <tr><th>사업장 소재지</th><td>{{ co.address_ko }}</td></tr>
+    <tr><th>개업일</th><td>{{ co.established|ko_date }}</td></tr>
+    <tr><th>사업자등록일</th><td>{{ co.established|ko_date }}</td></tr>
+    <tr><th>업태 / 종목</th><td>{{ co.business_type_ko }} / {{ co.business_items_ko|join(', ') }}</td></tr>
+    <tr><th>사업자 상태</th><td>계속사업자</td></tr>
+    <tr><th>사용 목적</th><td>입찰 참가</td></tr>
+  </table>
+  <p style="margin-top:8mm">위와 같이 사업자등록 되었음을 증명합니다.</p>
+  <p class="center" style="margin-top:12mm">{{ issued|ko_date }}</p>
+  <p class="center" style="font-size:14pt;margin-top:6mm">{{ co.tax_office_ko }}장 <span class="seal">직인</span></p>
+</div>
+<div class="page">
+  <p class="small muted">English translation. Issue No. SIM-{{ co.brn|replace('-', '') }}-{{ issued.strftime('%Y%m%d') }}</p>
+  <h1 class="center">Certificate of Business Registration</h1>
+  <table class="kv">
+    <tr><th>Company Name</th><td>{{ co.name_en }} ({{ co.name_ko }})</td></tr>
+    <tr><th>Business Registration No.</th><td>{{ co.brn }}</td></tr>
+    <tr><th>Representative</th><td>{{ co.ceo_en }}</td></tr>
+    <tr><th>Corporate Registration No.</th><td>{{ co.corp_reg_no }}</td></tr>
+    <tr><th>Business Address</th><td>{{ co.address_en }}</td></tr>
+    <tr><th>Date of Commencement</th><td>{{ co.established|en_date }}</td></tr>
+    <tr><th>Date of Registration</th><td>{{ co.established|en_date }}</td></tr>
+    <tr><th>NAICS (self-declared)</th><td>{% for n in co.naics %}{{ n.code }} {{ n.title }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+    <tr><th>Status</th><td>Active business</td></tr>
+    <tr><th>Purpose</th><td>Bid participation</td></tr>
+  </table>
+  <p style="margin-top:8mm">This is to certify that the above business is registered as stated.</p>
+  <p class="center" style="margin-top:12mm">{{ issued|en_date }}</p>
+  <p class="center" style="font-size:13pt;margin-top:6mm">Head of {{ co.tax_office_en }}</p>
+</div>
+{% endblock %}

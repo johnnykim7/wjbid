@@ -1,0 +1,677 @@
+# 가상 고객사 (주)시뮬시설관리, 이 회사의 서류 PDF 는 전부 이 한 벌에서 만든다
+
+key: facility
+industry: 청소·정비
+match_naics_prefixes: ["5617", "5612", "8113", "8114", "9221"]
+usd_krw_rate: 1380
+
+company:
+  name_ko: (주)시뮬시설관리
+  name_en: SIMUL Facility Services Co., Ltd.
+  ceo_ko: 배성호
+  ceo_en: Seongho Bae
+  brn: 000-81-00001
+  corp_reg_no: 000000-0000001
+  established: 2011-03-15
+  address_ko: 경기도 평택시 팽성읍 시뮬로 101
+  address_en: 101 Simul-ro, Paengseong-eup, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+  phone: 000-0000-0001
+  fax: 000-0000-0002
+  email: contracts@simul-facility.example
+  website: www.simul-facility.example
+  uei: SIMOFAC00001
+  cage: OSIM1
+  employees: 182
+  business_type_ko: 서비스
+  business_items_ko: [건물위생관리, 소독, 소방시설관리, 기계설비성능점검, 시설물유지관리]
+  tax_office_ko: 시뮬세무서
+  tax_office_en: Simul District Tax Office
+  naics:
+    - {code: "561720", title: Janitorial Services}
+    - {code: "561790", title: Other Services to Buildings and Dwellings}
+    - {code: "561210", title: Facilities Support Services}
+    - {code: "561710", title: Exterminating and Pest Control Services}
+    - {code: "811310", title: "Commercial and Industrial Machinery and Equipment (except Automotive and Electronic) Repair and Maintenance"}
+    - {code: "811490", title: Other Personal and Household Goods Repair and Maintenance}
+    - {code: "922160", title: Fire Protection}
+  sam_status: Active registration (fictional), foreign vendor located in the Republic of Korea, not a U.S. small business
+  sam_purpose: All Awards
+  sam_activated: 2026-03-12
+  sam_expires: 2027-03-11
+
+overview_en: >
+  SIMUL Facility Services Co., Ltd. is a Korean facility services contractor headquartered in
+  Paengseong-eup, Pyeongtaek, about 2 km from the main gate of Camp Humphreys. Founded in March 2011,
+  the company provides custodial services, kitchen exhaust hood and duct cleaning, critical power and
+  mechanical maintenance, fitness equipment maintenance and fire alarm inspection support for
+  U.S. Forces Korea installations, Korean public agencies and private industrial clients.
+
+  The company has 182 full time employees, including 58 technicians who hold Korean national licenses,
+  and keeps about 230,000 square meters of floor area under daily custodial service. Since 2019 it has
+  performed five prime contracts for U.S. Army and U.S. Air Force contracting offices in Korea at
+  Camp Humphreys, Osan Air Base and the Daegu area installations. Annual revenue was KRW 10.9 billion in 2025,
+  up from KRW 9.2 billion in 2023.
+
+  Work is planned and reported against Performance Work Statements and Quality Assurance Surveillance Plans.
+  The management system is certified to ISO 9001, ISO 14001 and ISO 45001, and every U.S. installation site
+  is led by a bilingual supervisor backed by a 24-hour emergency dispatch desk at the Pyeongtaek head office.
+
+core_competencies_en:
+  - Installation scale custodial services under U.S. Government Performance Work Statements, currently 118 facilities and 196,400 square meters at Osan Air Base
+  - Kitchen exhaust hood, duct and fan cleaning to NFPA 96 for 17 military dining and food service kitchens at Camp Humphreys
+  - Preventive maintenance of critical power systems, including diesel rotary UPS units and standby generators with annual load bank testing
+  - Mechanical maintenance of belt conveyors and fitness equipment by resident and mobile technicians
+  - Fire alarm inspection, testing and maintenance to NFPA 72 and UFC 3-601-02 by licensed Korean fire protection engineers
+  - Disinfection and pest control under Korean public health registrations
+
+differentiators_en:
+  - Head office and maintenance workshop within 10 minutes of Camp Humphreys, with 312 emergency calls answered inside the 2-hour window at Osan Air Base
+  - Quality control team reports in the government QASP format, with a 97.8 percent pass rate on Quality Assurance Evaluator inspections at Osan Air Base
+  - Owned equipment fleet for floor care, duct cleaning, load bank testing and belt vulcanizing, so work starts without rental lead time
+  - ISO 9001, ISO 14001 and ISO 45001 certified, with zero lost time injuries since 2022
+  - Stable workforce with an average tenure of 6.4 years and bilingual supervisors at every U.S. site
+
+financials:
+  - year: 2023
+    revenue: 9214560000
+    cost_of_sales: 8019330000
+    operating_income: 498760000
+    net_income: 381420000
+    current_assets: 3912750000
+    total_assets: 5486200000
+    current_liabilities: 1874300000
+    total_liabilities: 2618450000
+    equity: 2867750000
+  - year: 2024
+    revenue: 10126840000
+    cost_of_sales: 8786410000
+    operating_income: 571930000
+    net_income: 442180000
+    current_assets: 4268310000
+    total_assets: 5991550000
+    current_liabilities: 1962840000
+    total_liabilities: 2741620000
+    equity: 3249930000
+  - year: 2025
+    revenue: 10874290000
+    cost_of_sales: 9402150000
+    operating_income: 638470000
+    net_income: 497860000
+    current_assets: 4697520000
+    total_assets: 6581270000
+    current_liabilities: 2088610000
+    total_liabilities: 2903480000
+    equity: 3677790000
+
+licenses:
+  - name_ko: 건물위생관리업 신고증
+    name_en: Building Sanitation Management Business Report Certificate
+    number: SIM-L-0001
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2011-04-01
+    expires: null
+    scope_en: Cleaning and sanitation management of buildings under the Public Health Control Act
+  - name_ko: 소독업 신고증
+    name_en: Disinfection Business Report Certificate
+    number: SIM-L-0002
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2013-05-20
+    expires: null
+    scope_en: Disinfection and pest control of multi use facilities under the Infectious Disease Control and Prevention Act
+  - name_ko: 소방시설관리업 등록증
+    name_en: Fire Protection System Management Business Registration Certificate
+    number: SIM-L-0003
+    issuer_ko: 시뮬도지사
+    issuer_en: Governor of Simul Province
+    issued: 2018-08-13
+    expires: null
+    scope_en: Comprehensive and operational inspection of fire protection systems, including automatic fire detection and alarm systems
+  - name_ko: 기계설비성능점검업 등록증
+    name_en: Mechanical Equipment Performance Inspection Business Registration Certificate
+    number: SIM-L-0004
+    issuer_ko: 시뮬도지사
+    issuer_en: Governor of Simul Province
+    issued: 2021-03-02
+    expires: null
+    scope_en: Performance inspection of building mechanical systems under the Mechanical Equipment Act
+  - name_ko: 직접생산확인증명서
+    name_en: Direct Production Confirmation Certificate
+    number: SIM-L-0005
+    issuer_ko: 시뮬중소기업협의회
+    issuer_en: SIMUL Small Business Council
+    issued: 2025-11-15
+    expires: 2027-11-14
+    scope_en: Building cleaning and facility management services for Korean public procurement
+
+certifications:
+  - name: ISO 9001:2015 Quality Management System
+    number: SIM-QMS-0001
+    issuer: SIMUL Certification Services
+    issued: 2025-03-01
+    expires: 2028-02-28
+    scope: Custodial, kitchen exhaust cleaning, mechanical maintenance and fire protection inspection services for government and commercial facilities
+  - name: ISO 14001:2015 Environmental Management System
+    number: SIM-EMS-0001
+    issuer: SIMUL Certification Services
+    issued: 2025-03-01
+    expires: 2028-02-28
+    scope: Environmental management of cleaning chemicals, grease waste, used oil and solid waste in facility services
+  - name: ISO 45001:2018 Occupational Health and Safety Management System
+    number: SIM-OHS-0001
+    issuer: SIMUL Certification Services
+    issued: 2024-09-10
+    expires: 2027-09-09
+    scope: Occupational health and safety management for custodial and maintenance field operations at all sites
+
+personnel:
+  - id: P1
+    name_ko: 정민수
+    name_en: Minsu Jung
+    role_en: Project Manager
+    years_experience: 23
+    english: Fluent
+    education:
+      - {degree: B.S., field: Industrial Engineering, school: Simul University, year: 2003}
+      - {degree: M.B.A., field: Operations Management, school: Simul Graduate School of Business, year: 2014}
+    certifications:
+      - {name: Building Sanitation Manager, number: SIM-C-0101, issuer: SIMUL Building Sanitation Association, year: 2008}
+      - {name: Certified Facility Manager, number: SIM-C-0102, issuer: SIMUL Facility Management Association, year: 2016}
+    experience:
+      - from: 2016-01
+        to: present
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Project Manager
+        duties_en:
+          - Overall management of U.S. Forces Korea custodial and maintenance contracts with up to 70 staff per contract
+          - Single point of contact for Contracting Officers and CORs, monthly performance reviews and invoicing
+          - Staffing and transition planning for 5 prime contracts at Camp Humphreys, Osan Air Base and USAG Daegu since 2019
+      - from: 2011-03
+        to: 2015-12
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Operations Manager
+        duties_en:
+          - Set up the building sanitation and disinfection business lines after the company was founded
+          - Managed 12 commercial and public cleaning sites in Pyeongtaek and Osan with 140 workers
+      - from: 2003-03
+        to: 2011-02
+        employer: SIMUL Building Management Co., Ltd.
+        title: Site Manager
+        duties_en:
+          - Managed cleaning and building operations of a 28-story office tower with 45 staff
+          - Prepared bids and work plans for public building maintenance contracts
+    assigned_contracts: [PP1, PP2, PP8]
+
+  - id: P2
+    name_ko: 한지영
+    name_en: Jiyoung Han
+    role_en: Quality Control Manager
+    years_experience: 17
+    english: Professional
+    education:
+      - {degree: B.S., field: Environmental Engineering, school: Simul National University, year: 2009}
+    certifications:
+      - {name: Sanitarian (Korean national license), number: SIM-C-0201, issuer: SIMUL Health Personnel Licensing Board, year: 2010}
+      - {name: ISO 9001 Lead Auditor, number: SIM-C-0202, issuer: SIMUL Certification Services, year: 2017}
+    experience:
+      - from: 2019-01
+        to: present
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Quality Control Manager
+        duties_en:
+          - Writes and runs the Quality Control Plan for each contract, aligned with the government QASP
+          - Leads joint inspections with QAEs and CORs and closes corrective actions within 5 working days
+          - Runs ISO 9001 internal audits across all active contracts twice a year
+      - from: 2014-07
+        to: 2018-12
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Quality Control Inspector
+        duties_en:
+          - Performed daily inspections at commercial and public cleaning sites, about 40 inspections per week
+          - Maintained the inspection database and monthly quality trend reports
+      - from: 2009-03
+        to: 2014-06
+        employer: SIMUL Hotel and Resort Co., Ltd.
+        title: Housekeeping Quality Supervisor
+        duties_en:
+          - Inspected 420 guest rooms and all public areas against brand cleaning standards
+          - Trained 60 housekeeping staff in chemical handling and room inspection
+    assigned_contracts: [PP1, PP2, PP7, PP8]
+
+  - id: P3
+    name_ko: 오상철
+    name_en: Sangcheol Oh
+    role_en: Site Supervisor
+    years_experience: 20
+    english: Professional
+    education:
+      - {degree: A.S., field: Building Services Technology, school: Simul Polytechnic College, year: 2006}
+    certifications:
+      - {name: Floor Care Specialist, number: SIM-C-0301, issuer: SIMUL Cleaning Industry Association, year: 2011}
+      - {name: Disinfection Operator Training, number: SIM-C-0302, issuer: SIMUL Public Health Center, year: 2020}
+    experience:
+      - from: 2022-07
+        to: present
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Site Supervisor, Osan Air Base Custodial Contract
+        duties_en:
+          - Supervises 62 custodial workers on two shifts across 118 facilities
+          - Sets daily work schedules, controls supplies and dispatches emergency call teams within 2 hours
+          - Walks through facilities daily with QC inspectors and corrects deficiencies the same day
+      - from: 2019-07
+        to: 2022-06
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Site Supervisor, USAG Daegu Custodial Contract
+        duties_en:
+          - Supervised 46 custodial workers at Camp Walker, Camp Henry and Camp Carroll
+          - Led enhanced COVID-19 disinfection teams covering 37 facilities
+      - from: 2012-09
+        to: 2019-06
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Site Supervisor, Commercial and Public Sites
+        duties_en:
+          - Ran cleaning crews of 10 to 25 staff at office and hospital buildings in Pyeongtaek
+          - Planned quarterly floor stripping and refinishing for 22,000 square meters
+      - from: 2006-03
+        to: 2012-08
+        employer: SIMUL Building Management Co., Ltd.
+        title: Cleaning Team Leader
+        duties_en:
+          - Led a floor care team of 8 for 6 office buildings
+          - Operated rider scrubbers, burnishers and carpet extractors
+    assigned_contracts: [PP1, PP8]
+
+  - id: P4
+    name_ko: 윤재성
+    name_en: Jaesung Yoon
+    role_en: Safety Officer
+    years_experience: 14
+    english: Professional
+    education:
+      - {degree: B.S., field: Safety Engineering, school: Simul University, year: 2012}
+    certifications:
+      - {name: Industrial Safety Engineer (Korean national license), number: SIM-C-0401, issuer: SIMUL Human Resources Development Service, year: 2013}
+      - {name: Construction Safety Engineer (Korean national license), number: SIM-C-0402, issuer: SIMUL Human Resources Development Service, year: 2015}
+      - {name: 30-Hour General Industry Safety Course, number: SIM-C-0403, issuer: SIMUL Safety Training Institute, year: 2019}
+    experience:
+      - from: 2017-03
+        to: present
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Safety Officer
+        duties_en:
+          - Prepares Accident Prevention Plans and Activity Hazard Analyses per EM 385-1-1 for each U.S. Government contract
+          - Runs monthly site safety inspections, weekly toolbox training and the lockout and tagout program for maintenance crews
+          - Investigates and reports incidents, with zero lost time injuries company wide since 2022
+      - from: 2012-03
+        to: 2017-02
+        employer: SIMUL Plant Services Co., Ltd.
+        title: Safety Manager
+        duties_en:
+          - Safety management for industrial plant maintenance crews of up to 120 workers
+          - Confined space entry permits and hot work control during plant shutdowns
+    assigned_contracts: [PP1, PP4, PP5, PP6]
+
+  - id: P5
+    name_ko: 서준혁
+    name_en: Junhyuk Seo
+    role_en: Fire Alarm Technician
+    years_experience: 16
+    english: Professional
+    education:
+      - {degree: B.S., field: Fire Protection Engineering, school: Simul University, year: 2010}
+    certifications:
+      - {name: "Fire Protection Equipment Engineer, Electrical (Korean national license)", number: SIM-C-0501, issuer: SIMUL Human Resources Development Service, year: 2011}
+      - {name: Fire Protection System Manager (Korean national license), number: SIM-C-0502, issuer: SIMUL Fire Agency, year: 2017}
+      - {name: Addressable Fire Alarm Panel Programming Course, number: SIM-C-0503, issuer: SIMUL Fire Systems Training Center, year: 2022}
+    experience:
+      - from: 2018-08
+        to: present
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Fire Alarm Technician
+        duties_en:
+          - Inspection, testing and maintenance of fire alarm systems per NFPA 72 and UFC 3-601-02 in 236 buildings at Camp Humphreys as a subcontractor, 2022 to 2025
+          - Korean statutory fire protection system inspections for public and commercial clients, about 60 buildings per year
+          - Panel programming, device replacement, battery load tests and test report preparation
+      - from: 2010-03
+        to: 2018-07
+        employer: SIMUL Fire Safety Co., Ltd.
+        title: Fire Alarm Technician
+        duties_en:
+          - Installed and commissioned addressable fire alarm systems in 40 commercial buildings
+          - Performed annual statutory inspections of fire alarm and sprinkler systems
+    assigned_contracts: [PP6]
+
+  - id: P6
+    name_ko: 문경석
+    name_en: Kyungseok Moon
+    role_en: Mechanical Maintenance Lead
+    years_experience: 21
+    english: Professional
+    education:
+      - {degree: B.S., field: Mechanical Engineering, school: Simul National University, year: 2005}
+    certifications:
+      - {name: Electrical Craftsman (Korean national license), number: SIM-C-0601, issuer: SIMUL Human Resources Development Service, year: 2006}
+      - {name: General Machinery Engineer (Korean national license), number: SIM-C-0602, issuer: SIMUL Human Resources Development Service, year: 2007}
+      - {name: Diesel Rotary UPS Operation and Maintenance Course, number: SIM-C-0603, issuer: SIMUL Power Systems Training Center, year: 2016}
+      - {name: Vibration Analyst Level II, number: SIM-C-0604, issuer: SIMUL Reliability Institute, year: 2019}
+    experience:
+      - from: 2020-01
+        to: present
+        employer: SIMUL Facility Services Co., Ltd.
+        title: Mechanical Maintenance Lead
+        duties_en:
+          - Led DRUPS and standby generator preventive maintenance and load bank testing for the 1st Signal Brigade contract, 2021 to 2024
+          - Supervises the conveyor maintenance team at the Pyeongtaek distribution center and the fitness equipment technicians
+          - Runs the vibration analysis and infrared thermography program for rotating equipment
+      - from: 2015-01
+        to: 2019-12
+        employer: SIMUL Data Center Services Co., Ltd.
+        title: Critical Power Maintenance Supervisor
+        duties_en:
+          - Maintained 8 DRUPS units and 12 diesel generators for a 20 MW data center
+          - Planned quarterly load bank tests and annual engine overhauls without load interruption
+      - from: 2005-02
+        to: 2014-12
+        employer: SIMUL Heavy Industries Co., Ltd.
+        title: Maintenance Engineer
+        duties_en:
+          - Overhauled medium speed diesel engines and generators up to 2,000 kW
+          - Maintained plant belt conveyors, gearboxes and drive units
+    assigned_contracts: [PP3, PP4, PP5]
+
+past_performance:
+  - id: PP1
+    contract_no: SIM-FA5270-22-C-0012
+    title: Custodial Services for Osan Air Base
+    customer: 51st Contracting Squadron, Osan Air Base, U.S. Air Force
+    location: Osan Air Base, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 9480000
+    value_krw: null
+    start: 2022-04-01
+    end: null
+    status: Ongoing
+    workforce: 62
+    scope_en:
+      - Daily, weekly and monthly custodial services for 118 facilities totaling 196,400 square meters, including administrative offices, squadron operations buildings, the passenger terminal and community facilities
+      - Restroom cleaning and replenishment up to 3 times per day in high traffic facilities, covering 1,240 restroom fixtures
+      - Quarterly hard floor stripping and refinishing for 58,000 square meters and carpet extraction twice a year for 41,000 square meters
+      - Window cleaning, high dusting and emptying of 2,300 trash and recycling receptacles under the installation solid waste plan
+      - Emergency call back service 24 hours a day with 2-hour response for spills, flooding and biohazard cleanup
+    relevance_en: Same scope, Air Force Performance Work Statement format and QAE surveillance as the Kunsan AB custodial requirement (NAICS 561720), at a comparable Air Force installation in Korea.
+    outcome_en:
+      - 97.8 percent of Quality Assurance Evaluator inspections passed without discrepancy from 2022 to 2026, with zero Contract Discrepancy Reports in option years 3 and 4
+      - All 4 option years exercised, and 312 of 312 emergency calls answered within the 2-hour window
+      - Surge cleaning of 14 additional facilities on 24-hour notice during 3 peninsula exercises
+    rating: Exceptional
+    reference:
+      name: Eunjung Choi
+      title: Contracting Officer's Representative
+      organization: 51st Civil Engineer Squadron, Osan Air Base
+      phone: 000-0000-1101
+      email: e.choi@reference.example
+
+  - id: PP2
+    contract_no: SIM-W91QVN-22-C-0034
+    title: Cleaning of Food Service Exhaust Hoods, Fans and Ducts for Dining Facilities, USAG Humphreys
+    customer: 411th Contracting Support Brigade, U.S. Army, for USAG Humphreys
+    location: Camp Humphreys, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 1960000
+    value_krw: null
+    start: 2022-06-01
+    end: null
+    status: Ongoing
+    workforce: 12
+    scope_en:
+      - Quarterly cleaning of exhaust hoods, plenums, grease filters, ductwork and rooftop exhaust fans in 11 dining facilities and 6 MWR food outlets, 17 kitchens in total
+      - Cleaning to bare metal per NFPA 96 of about 2,150 linear meters of grease duct, 74 hood sections and 38 upblast and inline exhaust fans
+      - Monthly exchange of 1,180 grease filters and semiannual inspection of fan belts, bearings and hinge kits
+      - Before and after photo reports and a service label on every hood within 48 hours of each cleaning, with all work done after meal service hours
+    relevance_en: Directly matches the dining facility exhaust fan and duct cleaning requirement (NAICS 561790), with the same NFPA 96 standard and after hours scheduling.
+    outcome_en:
+      - 18 consecutive quarterly cycles completed with no missed meal service and no grease fire incidents
+      - Installation fire inspections found zero grease accumulation discrepancies in 2023, 2024 and 2025
+    rating: Very Good
+    reference:
+      name: Donggyu Lee
+      title: Contracting Officer's Representative
+      organization: Installation Food Program Management Office, USAG Humphreys
+      phone: 000-0000-1102
+      email: d.lee@reference.example
+
+  - id: PP3
+    contract_no: SIM-W91QVN-23-C-0108
+    title: Preventive Maintenance and Repair of Fitness Equipment, MWR Fitness Centers
+    customer: 411th Contracting Support Brigade, U.S. Army, for USAG Humphreys and USAG Daegu Family and MWR
+    location: Camp Humphreys, Camp Walker, Camp Henry and Camp Carroll, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 512000
+    value_krw: null
+    start: 2023-03-01
+    end: null
+    status: Ongoing
+    workforce: 5
+    scope_en:
+      - Monthly preventive maintenance of 1,420 cardio and strength units in 9 fitness centers, including treadmills, ellipticals, bikes, rowers, cable machines and selectorized stations
+      - Belt and deck lubrication, cable and pulley inspection, electrical safety checks and speed and incline calibration on all 386 treadmills
+      - Unscheduled repair with 24-hour response at Camp Humphreys and 48-hour response at the Daegu area installations
+      - Quarterly equipment condition database with service history and replacement recommendations
+    relevance_en: Same monthly preventive maintenance and on call repair of fitness equipment required at Osan AB (NAICS 811490), with a comparable equipment count.
+    outcome_en:
+      - Equipment availability raised from 91 percent to 98.6 percent within the first contract year
+      - 1,960 repair calls closed, 96 percent of them within the required response time
+    rating: Very Good
+    reference:
+      name: Jieun Kang
+      title: Fitness Program Director
+      organization: USAG Humphreys Family and MWR
+      phone: 000-0000-1103
+      email: j.kang@reference.example
+
+  - id: PP4
+    contract_no: SIM-W91QVN-21-C-0057
+    title: Preventive Maintenance of Diesel Rotary UPS and Standby Generators, Communications Facilities
+    customer: 411th Contracting Support Brigade, U.S. Army, for 1st Signal Brigade
+    location: Camp Humphreys and Camp Walker, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 1280000
+    value_krw: null
+    start: 2021-04-01
+    end: 2024-03-31
+    status: Completed
+    workforce: 7
+    scope_en:
+      - Quarterly and annual preventive maintenance of 4 diesel rotary UPS (DRUPS) units rated 1,000 kVA each, covering diesel engine, flywheel energy storage, induction coupling, synchronous generator and controls
+      - Maintenance of 6 standby diesel generators from 250 to 750 kW and 2 automatic transfer switch line ups
+      - Annual 4-hour load bank test of each DRUPS unit and generator at 100 percent rated load, with fuel sampling and coolant analysis
+      - Emergency response 24 hours a day within 4 hours, with critical spare parts held at the Pyeongtaek workshop
+    relevance_en: Covers the same diesel rotary UPS preventive maintenance, load testing and emergency response required in the DRUPS maintenance solicitation (NAICS 811310).
+    outcome_en:
+      - 100 percent availability of the critical power system for 36 months, with no unplanned outage of the supported communications load
+      - 30 annual load bank tests completed on schedule, and 2 bearing defects found early by vibration analysis and repaired in planned windows
+    rating: Exceptional
+    reference:
+      name: Dongkyu Shin
+      title: Facility Manager
+      organization: 1st Signal Brigade, Camp Humphreys
+      phone: 000-0000-1104
+      email: d.shin@reference.example
+
+  - id: PP5
+    contract_no: SIM-PVT-22-0003
+    title: Conveyor System Maintenance and Repair, Pyeongtaek Distribution Center
+    customer: SIMUL Logistics Co., Ltd. (private client)
+    location: Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: null
+    value_krw: 1560000000
+    start: 2022-01-01
+    end: null
+    status: Ongoing
+    workforce: 8
+    scope_en:
+      - Preventive maintenance of 4.6 km of belt and roller conveyors, 3 spiral conveyors and 2 cross belt sorters in a 52,000 square meter distribution center running 20 hours a day
+      - Weekly inspection of belt tracking, tension, splices, idlers and drive units, monthly gearbox oil analysis and a semiannual splice replacement program
+      - Resident technicians on two shifts with 30-minute response to line stoppages
+      - Belt vulcanizing and pulley lagging repair by company technicians, about 140 splices per year
+    relevance_en: Demonstrates belt conveyor maintenance and repair comparable to the conveyor belt maintenance solicitation (NAICS 333922), at higher operating hours.
+    outcome_en:
+      - Unplanned conveyor downtime cut from 31 hours to 9 hours per month within 12 months
+      - Contract renewed for a further 3 years in January 2025
+    rating: Very Good
+    reference:
+      name: Youngcheol Park
+      title: Maintenance Manager
+      organization: SIMUL Logistics Co., Ltd.
+      phone: 000-0000-1105
+      email: y.park@simul-logistics.example
+
+  - id: PP6
+    contract_no: SIM-W91QVN-22-C-0091
+    title: Inspection, Testing and Maintenance of Fire Alarm and Mass Notification Systems, USAG Humphreys
+    customer: 411th Contracting Support Brigade, U.S. Army, for USAG Humphreys Directorate of Public Works
+    location: Camp Humphreys, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    role: Subcontractor
+    prime_contractor: SIMUL Engineering & Construction Co., Ltd.
+    contract_type: Firm-Fixed-Price
+    value_usd: 820000
+    value_krw: null
+    start: 2022-10-01
+    end: 2025-09-30
+    status: Completed
+    workforce: 6
+    scope_en:
+      - Annual inspection and testing per NFPA 72 and UFC 3-601-02 of fire alarm systems in 236 buildings, about 11,400 initiating and notification devices
+      - Semiannual testing of 64 fire alarm control panels and annual sensitivity testing of 3,900 smoke detectors
+      - Corrective maintenance of devices, batteries and panel modules under the prime contractor's work orders, with 4-hour response to trouble signals
+      - Test records and deficiency reports entered into the prime contractor's maintenance system within 5 working days
+    relevance_en: Same NFPA 72 inspection, testing and maintenance of fire alarm systems at Camp Humphreys as the target solicitation (NAICS 922160), performed as a subcontractor.
+    outcome_en:
+      - 100 percent of annual device testing completed within each contract year, with 1,870 deficiencies corrected
+      - Rated Very Good by the prime contractor in all 3 annual subcontractor evaluations
+    rating: Very Good
+    reference:
+      name: Kyungmin Jo
+      title: Project Manager
+      organization: SIMUL Engineering & Construction Co., Ltd.
+      phone: 000-0000-1106
+      email: k.jo@simul-enc.example
+
+  - id: PP7
+    contract_no: SIM-PUB-23-0021
+    title: Cleaning and Facility Maintenance of Simul City Government Complex
+    customer: Simul City Urban Corporation (Korean public agency)
+    location: Simul City, Gyeonggi-do, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: null
+    value_krw: 2640000000
+    start: 2023-01-01
+    end: 2025-12-31
+    status: Completed
+    workforce: 36
+    scope_en:
+      - Daily cleaning of the 12-story city hall, the council building and 4 community service centers totaling 64,800 square meters
+      - HVAC filter replacement every 3 months and monthly inspection of 22 restroom ventilation fans
+      - Quarterly disinfection of all public areas under the Infectious Disease Control and Prevention Act and monthly pest control
+      - Setup and cleanup for about 140 public events per year
+    relevance_en: Shows management of a multiple building public complex under Korean public procurement rules, relevant to large installation custodial requirements.
+    outcome_en:
+      - Average score of 92.4 out of 100 in annual user satisfaction surveys
+      - Zero lost time injuries over 3 years and all wages paid on time under public contract labor rules
+    rating: Very Good
+    reference:
+      name: Mira Song
+      title: Facilities Team Manager
+      organization: Simul City Urban Corporation
+      phone: 000-0000-1107
+      email: m.song@simulcity.example
+
+  - id: PP8
+    contract_no: SIM-W91QVN-19-C-0063
+    title: Custodial Services for USAG Daegu (Camp Walker, Camp Henry and Camp Carroll)
+    customer: 411th Contracting Support Brigade, U.S. Army
+    location: Daegu and Chilgok-gun, Gyeongsangbuk-do, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 4350000
+    value_krw: null
+    start: 2019-07-01
+    end: 2022-06-30
+    status: Completed
+    workforce: 46
+    scope_en:
+      - Custodial services for 84 administrative, barracks common area, medical clinic and community facilities totaling 128,600 square meters
+      - Daily restroom and break room cleaning, weekly hard floor maintenance and semiannual carpet extraction
+      - Disinfection of high touch surfaces up to 4 times daily under COVID-19 health protection conditions from March 2020 to June 2022
+      - Segregation support for hazardous and medical waste at 2 clinics under installation environmental rules
+    relevance_en: Three year Army custodial contract covering mixed facility types at multiple installations, comparable to installation wide custodial requirements.
+    outcome_en:
+      - Both option years exercised, with a final performance assessment of Very Good in quality, schedule and management
+      - Surge disinfection of 37 facilities within 6 hours of notification during the 2020 outbreak response
+    rating: Very Good
+    reference:
+      name: Taeyoung Kwon
+      title: Contracting Officer's Representative
+      organization: USAG Daegu Directorate of Public Works
+      phone: 000-0000-1108
+      email: t.kwon@reference.example
+
+equipment:
+  - {item: Rider floor scrubber, make_model: SIMUL CleanTech RS-850, qty: 6, ownership: Owned, year: 2022, notes: 85 cm scrub path for terminals and large corridors}
+  - {item: Walk behind automatic scrubber, make_model: SIMUL CleanTech WS-500, qty: 18, ownership: Owned, year: 2023, notes: Battery powered for office and clinic floors}
+  - {item: High speed floor burnisher, make_model: SIMUL CleanTech HB-1500, qty: 14, ownership: Owned, year: 2022, notes: 1500 rpm for finished vinyl tile floors}
+  - {item: Carpet extractor, make_model: SIMUL CleanTech CX-30, qty: 10, ownership: Owned, year: 2023, notes: Heated hot water extraction for semiannual carpet cycles}
+  - {item: HEPA backpack vacuum, make_model: SIMUL CleanTech BV-6, qty: 64, ownership: Owned, year: 2024, notes: One unit per custodial worker at Osan Air Base}
+  - {item: Electrostatic disinfectant sprayer, make_model: SIMUL CleanTech ES-2, qty: 20, ownership: Owned, year: 2020, notes: Used for high touch surface and outbreak disinfection}
+  - {item: Hot water pressure washer, make_model: SIMUL HydroPro HW-200, qty: 4, ownership: Owned, year: 2022, notes: "200 bar, 90 C water for kitchen exhaust hoods and ducts"}
+  - {item: Rotary duct brush system, make_model: SIMUL HydroPro RB-12, qty: 3, ownership: Owned, year: 2022, notes: Cleans grease ducts up to 12 m per run}
+  - {item: Portable resistive load bank, make_model: SIMUL Power LB-1000, qty: 1, ownership: Owned, year: 2021, notes: 1000 kW for DRUPS and generator load tests}
+  - {item: Vibration analyzer and infrared camera, make_model: SIMUL Instruments VA-3 and IR-640, qty: 2, ownership: Owned, year: 2021, notes: "Condition monitoring of engines, motors and conveyor drives"}
+  - {item: Fire alarm test kit, make_model: SIMUL Fire Tools FT-Kit, qty: 4, ownership: Owned, year: 2022, notes: Smoke and heat detector testers and sensitivity meter}
+  - {item: Conveyor belt vulcanizing press, make_model: SIMUL Belt Systems VP-1200, qty: 1, ownership: Owned, year: 2022, notes: Hot splicing of belts up to 1200 mm wide}
+  - {item: Fitness equipment service tool kit, make_model: General purpose belt alignment and calibration tools, qty: 3, ownership: Owned, year: 2023, notes: Treadmill speed and incline calibration and cable tensioning}
+  - {item: Scissor lift, make_model: SIMUL Lift SL-10, qty: 2, ownership: Owned, year: 2023, notes: 10 m working height for high dusting and detector access}
+  - {item: Service vehicles, make_model: 1-ton cargo trucks and 12-seat vans, qty: 16, ownership: Leased, year: 2024, notes: Crew and equipment transport between sites}
+
+insurance:
+  - type: Commercial General Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0001
+    limit_usd: 1000000
+    period_from: 2026-08-01
+    period_to: 2027-07-31
+    notes: USD 1,000,000 per occurrence and USD 2,000,000 aggregate, U.S. Government named as additional insured
+  - type: Employer's Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0002
+    limit_usd: 500000
+    period_from: 2026-08-01
+    period_to: 2027-07-31
+    notes: All 182 employees also covered by Korean statutory industrial accident compensation insurance
+  - type: Automobile Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-0003
+    limit_usd: 500000
+    period_from: 2026-08-01
+    period_to: 2027-07-31
+    notes: Covers all 16 leased service vehicles, USD 500,000 per occurrence for bodily injury
+
+suppliers: []
+facilities:
+  - {type: Head Office, address_en: "101 Simul-ro, Paengseong-eup, Pyeongtaek-si, Gyeonggi-do, Republic of Korea", area_m2: 640, notes: "Management, contracts, quality control and safety offices with the 24-hour emergency dispatch desk"}
+  - {type: Maintenance Workshop and Equipment Yard, address_en: "45 Simul-gil, Paengseong-eup, Pyeongtaek-si, Gyeonggi-do, Republic of Korea", area_m2: 1150, notes: "Machine shop, belt vulcanizing bay and critical spare parts store for DRUPS units and generators"}

@@ -1,0 +1,21 @@
+{% extends "_base.html.j2" %}
+{% block body %}
+<div class="head">
+  <div><h1 style="margin:0">Certificate of Insurance</h1><div class="muted">Issued {{ issued|en_date }}</div></div>
+  <div class="co">{{ co.name_en }}</div>
+</div>
+<table class="kv">
+  <tr><th>Insured</th><td>{{ co.name_en }} ({{ co.name_ko }})</td></tr>
+  <tr><th>Address</th><td>{{ co.address_en }}</td></tr>
+  <tr><th>Business Registration No.</th><td>{{ co.brn }}</td></tr>
+</table>
+<h2>Coverage</h2>
+<table>
+  <tr><th>Type</th><th>Insurer</th><th>Policy No.</th><th class="num">Limit</th><th>Period</th><th>Notes</th></tr>
+  {% for i in c.insurance %}
+  <tr><td>{{ i.type }}</td><td>{{ i.insurer }}</td><td>{{ i.policy_no }}</td><td class="num">{{ i.limit_usd|usd }}</td>
+    <td>{{ i.period_from|en_date }} to {{ i.period_to|en_date }}</td><td>{{ i.notes }}</td></tr>
+  {% endfor %}
+</table>
+<p class="small">This certificate is issued as a matter of information only and confers no rights upon the certificate holder. It does not amend, extend or alter the coverage afforded by the policies above.</p>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "_base.html.j2" %}
+{% block body %}
+{% set fin = c.financials|sort(attribute='year')|last %}
+<div class="head">
+  <div><h1 style="margin:0">{{ co.name_en }}</h1><div class="muted">Capability Statement</div></div>
+  <div class="co">{{ co.address_en }}<br>Tel {{ co.phone }}  |  {{ co.email }}<br>{{ co.website }}</div>
+</div>
+
+<h2>Company Overview</h2>
+<p>{{ c.overview_en }}</p>
+
+<h2>Core Competencies</h2>
+<ul>{% for x in c.core_competencies_en %}<li>{{ x }}</li>{% endfor %}</ul>
+
+<h2>Differentiators</h2>
+<ul>{% for x in c.differentiators_en %}<li>{{ x }}</li>{% endfor %}</ul>
+
+<h2>Company Data</h2>
+<table class="kv">
+  <tr><th>Legal Name</th><td>{{ co.name_en }} ({{ co.name_ko }})</td></tr>
+  <tr><th>UEI / CAGE</th><td>{{ co.uei }} / {{ co.cage }}</td></tr>
+  <tr><th>SAM Status</th><td>{{ co.sam_status }}</td></tr>
+  <tr><th>NAICS</th><td>{% for n in co.naics %}{{ n.code }} {{ n.title }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+  <tr><th>Established</th><td>{{ co.established|en_date }}</td></tr>
+  <tr><th>Employees</th><td>{{ co.employees|num }}</td></tr>
+  <tr><th>Annual Revenue ({{ fin.year }})</th><td>{{ fin.revenue|krw }} (about USD {{ (fin.revenue / c.usd_krw_rate)|round(-3)|int|num }})</td></tr>
+  <tr><th>Business Registration No.</th><td>{{ co.brn }}</td></tr>
+</table>
+
+<h2>Selected Past Performance</h2>
+<table>
+  <tr><th>Contract</th><th>Customer</th><th>Role</th><th class="num">Value</th><th>Period</th></tr>
+  {% for p in c.past_performance[:5] %}
+  <tr><td>{{ p.title }}<br><span class="small muted">{{ p.contract_no }}</span></td><td>{{ p.customer }}</td><td>{{ p.role }}</td>
+    <td class="num">{% if p.value_usd %}{{ p.value_usd|usd }}{% else %}{{ p.value_krw|krw }}{% endif %}</td>
+    <td>{{ p.start|ym }} to {{ p.end|ym }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Licenses and Certifications</h2>
+<ul>
+  {% for l in c.licenses %}<li>{{ l.name_en }} ({{ l.number }})</li>{% endfor %}
+  {% for x in c.certifications %}<li>{{ x.name }} ({{ x.number }}, valid to {{ x.expires|en_date }})</li>{% endfor %}
+</ul>
+
+<h2>Point of Contact</h2>
+{% set pm = c.personnel|first %}
+<p>{{ pm.name_en }}, {{ pm.role_en }}  |  Tel {{ co.phone }}  |  {{ co.email }}</p>
+{% endblock %}

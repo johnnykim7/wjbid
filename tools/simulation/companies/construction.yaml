@@ -1,0 +1,844 @@
+# 가상 고객사 (주)시뮬건설, 건설 업종 공고 시뮬레이션용 사실 한 벌
+key: construction
+industry: 건설
+match_naics_prefixes: ["23", "4881"]
+usd_krw_rate: 1380
+
+company:
+  name_ko: (주)시뮬건설
+  name_en: SIMUL Construction Co., Ltd.
+  ceo_ko: 윤재석
+  ceo_en: Jaeseok Yoon
+  brn: 000-81-00002
+  corp_reg_no: 000000-0000002
+  established: 2006-04-10
+  address_ko: 전북특별자치도 군산시 시뮬로 25
+  address_en: 25 Simul-ro, Gunsan-si, Jeonbuk State, Republic of Korea
+  phone: 000-0000-0011
+  fax: 000-0000-0012
+  email: contracts@simul-construction.example
+  website: www.simul-construction.example
+  uei: SIMOCON00002
+  cage: OSIM2
+  employees: 124
+  business_type_ko: 건설업
+  business_items_ko: [토목건축공사, 지반조성 및 포장공사, 전기공사, 정보통신공사, 소방시설공사]
+  tax_office_ko: 시뮬북부세무서
+  tax_office_en: Simul North District Tax Office
+  naics:
+    - {code: "237310", title: "Highway, Street, and Bridge Construction"}
+    - {code: "238210", title: "Electrical Contractors and Other Wiring Installation Contractors"}
+    - {code: "237130", title: "Power and Communication Line and Related Structures Construction"}
+    - {code: "236220", title: "Commercial and Institutional Building Construction"}
+    - {code: "238990", title: "All Other Specialty Trade Contractors"}
+    - {code: "488119", title: "Other Airport Operations"}
+  sam_status: Active registration (fictional), foreign vendor located in the Republic of Korea, not a U.S. small business
+  sam_purpose: All Awards
+  sam_activated: 2026-05-20
+  sam_expires: 2027-05-19
+
+overview_en: >
+  SIMUL Construction Co., Ltd. is a Korean general and specialty contractor founded in 2006 and
+  headquartered in Gunsan, Jeonbuk State, about 10 kilometers from Kunsan Air Base, with a branch
+  office in Pyeongtaek about 3 kilometers from Osan Air Base. The company holds Korean registrations
+  for general civil and building construction, ground preparation and paving, electrical work,
+  information and communication work, and fire protection systems work, and employs 124 full time
+  staff.
+
+
+  Since 2019 the company has delivered airfield pavement repair, airfield lighting replacement,
+  critical power and UPS replacement, and communication tower maintenance for U.S. Forces Korea
+  installations at Kunsan AB, Osan AB, Camp Humphreys and Camp Carroll, both as a prime contractor
+  and as a subcontractor. It also builds national road projects for Korean government agencies and
+  industrial buildings for private owners. Annual revenue reached KRW 37.9 billion in 2025.
+
+
+  The company performs paving, concrete, electrical and communications work with its own crews and
+  equipment, operates a materials testing laboratory at its Gunsan head office, and runs its quality
+  and safety programs to USACE three phase quality control and EM 385-1-1 requirements, backed by
+  ISO 9001, ISO 14001 and ISO 45001 certifications.
+
+core_competencies_en:
+  - Airfield pavement repair, including asphalt shoulder and overrun reconstruction, PCC slab replacement, spall repair and joint sealing under active airfield phasing and FOD control
+  - Airfield lighting, including LED edge, threshold and runway end light replacement, L-824 series circuit cable and constant current regulator work in lighting vaults
+  - Critical power, including switchgear, UPS and battery lifecycle replacement with zero downtime cutovers, temporary generation and load bank testing
+  - Communication infrastructure, including lattice tower and monopole inspection and maintenance, antenna and obstruction light replacement, grounding, fiber and coaxial cabling
+  - Site civil and concrete work, including excavation, foundations, duct banks, utilities and road paving for military and public owners
+  - Quality control and safety management to USACE three phase QC and EM 385-1-1, with an in house materials testing laboratory
+
+differentiators_en:
+  - Head office about 10 km from Kunsan AB and branch office about 3 km from Osan AB, with crews able to mobilize to either airfield within 24 hours
+  - Own milling, paving, compaction, marking and cable test fleet, so airfield pavement and lighting work is performed by company crews rather than subcontracted
+  - English speaking Project Manager and Quality Control System Manager who have worked directly with USACE Far East District and Air Force contracting squadrons since 2019
+  - No lost time injuries on any U.S. installation project since 2021
+  - Bonding capacity of USD 12 million per project and USD 25 million aggregate through SIMUL Construction Guarantee Cooperative
+
+financials:
+  - year: 2023
+    revenue: 31248600000
+    cost_of_sales: 27193400000
+    operating_income: 1517800000
+    net_income: 1128300000
+    current_assets: 14862500000
+    total_assets: 24615700000
+    current_liabilities: 9734200000
+    total_liabilities: 13402900000
+    equity: 11212800000
+  - year: 2024
+    revenue: 34581200000
+    cost_of_sales: 29987600000
+    operating_income: 1842500000
+    net_income: 1391700000
+    current_assets: 16931400000
+    total_assets: 27360800000
+    current_liabilities: 10872900000
+    total_liabilities: 14906300000
+    equity: 12454500000
+  - year: 2025
+    revenue: 37862900000
+    cost_of_sales: 32694100000
+    operating_income: 2108400000
+    net_income: 1612600000
+    current_assets: 18645300000
+    total_assets: 29815800000
+    current_liabilities: 11438200000
+    total_liabilities: 15948700000
+    equity: 13867100000
+
+licenses:
+  - name_ko: 토목건축공사업 등록증
+    name_en: General Construction Business Registration, Civil Engineering and Building Works
+    number: SIM-L-0201
+    issuer_ko: 시뮬도지사
+    issuer_en: Governor of Simul Province
+    issued: 2006-08-21
+    expires: null
+    scope_en: General contractor registration for civil engineering and building works, including roads, airfields, foundations, utilities and buildings
+  - name_ko: 지반조성 및 포장공사업 등록증
+    name_en: Specialty Construction Business Registration, Ground Preparation and Paving Works
+    number: SIM-L-0202
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2016-02-15
+    expires: null
+    scope_en: Earthwork, asphalt and concrete paving, milling and pavement repair works
+  - name_ko: 전기공사업 등록증
+    name_en: Electrical Construction Business Registration
+    number: SIM-L-0203
+    issuer_ko: 시뮬도지사
+    issuer_en: Governor of Simul Province
+    issued: 2009-05-12
+    expires: null
+    scope_en: Low and medium voltage power distribution, substations, airfield lighting circuits, UPS and standby generator installation
+  - name_ko: 정보통신공사업 등록증
+    name_en: Information and Communication Construction Business Registration
+    number: SIM-L-0204
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2012-10-08
+    expires: null
+    scope_en: Communication towers, antennas, fiber optic and copper cabling, and communication equipment shelters
+  - name_ko: 전문소방시설공사업 등록증
+    name_en: Specialized Fire Protection Systems Construction Business Registration
+    number: SIM-L-0205
+    issuer_ko: 시뮬도지사
+    issuer_en: Governor of Simul Province
+    issued: 2014-03-17
+    expires: null
+    scope_en: Installation of sprinkler, fire alarm, smoke control and fire suppression systems
+
+certifications:
+  - name: ISO 9001:2015 Quality Management System
+    number: SIM-QMS-0201
+    issuer: SIMUL Certification Services
+    issued: 2024-08-20
+    expires: 2027-08-19
+    scope: Construction of civil, airfield, electrical and communication works
+  - name: ISO 14001:2015 Environmental Management System
+    number: SIM-EMS-0202
+    issuer: SIMUL Certification Services
+    issued: 2025-03-03
+    expires: 2028-03-02
+    scope: Environmental management of civil, airfield, electrical and communication construction sites
+  - name: ISO 45001:2018 Occupational Health and Safety Management System
+    number: SIM-OHS-0203
+    issuer: SIMUL Certification Services
+    issued: 2024-11-11
+    expires: 2027-11-10
+    scope: Occupational health and safety management for construction and maintenance works
+
+personnel:
+  - id: P1
+    name_ko: 박정훈
+    name_en: Jeonghun Park
+    role_en: Project Manager
+    years_experience: 25
+    english: Fluent
+    education:
+      - degree: B.S.
+        field: Civil Engineering
+        school: Simul National University
+        year: 2001
+      - degree: M.S.
+        field: Construction Management
+        school: Simul National University
+        year: 2010
+    certifications:
+      - name: Professional Engineer, Civil Engineering Execution
+        number: SIM-C-1101
+        issuer: SIMUL Human Resources Development Service
+        year: 2012
+      - name: Certified Construction Project Manager
+        number: SIM-C-1103
+        issuer: SIMUL Construction Management Association
+        year: 2016
+      - name: Construction Quality Management for Contractors Certificate
+        number: SIM-CQM-1102
+        issuer: SIMUL Engineering Training Institute
+        year: 2022
+    experience:
+      - from: 2014-03
+        to: present
+        employer: SIMUL Construction Co., Ltd.
+        title: Director of Project Management
+        duties_en:
+          - Manages USFK airfield and electrical task orders from award to closeout, including schedules, submittals and progress payments
+          - Leads coordination in English with contracting officers, contracting officer's representatives and installation civil engineer squadrons
+          - Oversees project budgets up to USD 5 million and project staff of up to 12
+      - from: 2006-07
+        to: 2014-02
+        employer: SIMUL Civil Works Co., Ltd.
+        title: Site Manager
+        duties_en:
+          - Managed Korean public road and site development projects worth up to KRW 9 billion
+          - Supervised daily site operations, subcontractors and quality testing
+      - from: 2001-03
+        to: 2006-06
+        employer: SIMUL Engineering Co., Ltd.
+        title: Civil Engineer
+        duties_en:
+          - Prepared civil designs, quantity takeoffs and cost estimates for road and drainage projects
+    assigned_contracts: [PP6, PP1, PP3, PP8]
+
+  - id: P2
+    name_ko: 이성민
+    name_en: Seongmin Lee
+    role_en: Superintendent
+    years_experience: 23
+    english: Professional
+    education:
+      - degree: A.S.
+        field: Civil Engineering
+        school: Simul Polytechnic College
+        year: 2003
+    certifications:
+      - name: Construction Equipment Operator, Excavator
+        number: SIM-C-1202
+        issuer: SIMUL Human Resources Development Service
+        year: 2004
+      - name: Industrial Engineer, Civil Engineering
+        number: SIM-C-1201
+        issuer: SIMUL Human Resources Development Service
+        year: 2005
+      - name: EM 385-1-1 Construction Safety 30 Hour Course
+        number: SIM-SAF-1203
+        issuer: SIMUL Safety Training Center
+        year: 2024
+    experience:
+      - from: 2010-06
+        to: present
+        employer: SIMUL Construction Co., Ltd.
+        title: Superintendent
+        duties_en:
+          - Directs daily field operations, crews of up to 45 and equipment on airfield, road and building projects
+          - Plans night work windows, airfield phasing and FOD control with airfield management
+          - Runs daily coordination and preparatory meetings with the QC System Manager and Site Safety and Health Officer
+      - from: 2003-02
+        to: 2010-05
+        employer: SIMUL Paving Co., Ltd.
+        title: Paving Foreman
+        duties_en:
+          - Led asphalt paving and milling crews of 8 to 12 on national road and industrial site projects
+          - Operated and maintained pavers, rollers and milling machines
+    assigned_contracts: [PP6, PP5, PP1, PP7, PP8]
+
+  - id: P3
+    name_ko: 최윤아
+    name_en: Yuna Choi
+    role_en: Quality Control System Manager
+    years_experience: 17
+    english: Fluent
+    education:
+      - degree: B.S.
+        field: Architectural Engineering
+        school: Simul University
+        year: 2009
+    certifications:
+      - name: Engineer, Construction Materials Testing
+        number: SIM-C-1302
+        issuer: SIMUL Human Resources Development Service
+        year: 2010
+      - name: Engineer, Architecture
+        number: SIM-C-1303
+        issuer: SIMUL Human Resources Development Service
+        year: 2012
+      - name: Construction Quality Management for Contractors Certificate
+        number: SIM-CQM-1301
+        issuer: SIMUL Engineering Training Institute
+        year: 2024
+    experience:
+      - from: 2017-04
+        to: present
+        employer: SIMUL Construction Co., Ltd.
+        title: Quality Control System Manager
+        duties_en:
+          - Runs the three phase quality control program of preparatory, initial and follow up inspections on USACE and Air Force projects
+          - Manages submittal registers, testing plans, deficiency tracking and daily QC reports
+          - Supervises the company materials testing laboratory and outside testing agencies
+      - from: 2009-02
+        to: 2017-03
+        employer: SIMUL Testing and Inspection Co., Ltd.
+        title: Materials Testing Engineer
+        duties_en:
+          - Performed asphalt, concrete, soil and aggregate testing for road and building projects
+          - Prepared test reports and mix design verifications
+    assigned_contracts: [PP1, PP2, PP3, PP8]
+
+  - id: P4
+    name_ko: 한상우
+    name_en: Sangwoo Han
+    role_en: Site Safety and Health Officer
+    years_experience: 15
+    english: Professional
+    education:
+      - degree: B.S.
+        field: Safety Engineering
+        school: Simul National University
+        year: 2011
+    certifications:
+      - name: Engineer, Construction Safety
+        number: SIM-C-1401
+        issuer: SIMUL Human Resources Development Service
+        year: 2011
+      - name: EM 385-1-1 Construction Safety 30 Hour Course
+        number: SIM-SAF-1402
+        issuer: SIMUL Safety Training Center
+        year: 2023
+      - name: First Aid, CPR and AED Provider
+        number: SIM-SAF-1404
+        issuer: SIMUL Emergency Care Training Center
+        year: 2025
+      - name: EM 385-1-1 Annual Safety Refresher, 8 Hours
+        number: SIM-SAF-1403
+        issuer: SIMUL Safety Training Center
+        year: 2026
+    experience:
+      - from: 2018-09
+        to: present
+        employer: SIMUL Construction Co., Ltd.
+        title: Site Safety and Health Officer
+        duties_en:
+          - Prepares and enforces Accident Prevention Plans and Activity Hazard Analyses to EM 385-1-1
+          - Conducts daily safety inspections, weekly toolbox meetings and monthly safety reports
+          - Manages confined space, electrical lockout and fall protection programs
+      - from: 2011-03
+        to: 2018-08
+        employer: SIMUL Plant Construction Co., Ltd.
+        title: Safety Manager
+        duties_en:
+          - Managed site safety programs on industrial plant construction projects with up to 150 workers
+          - Led incident investigations and safety training for new workers
+    assigned_contracts: [PP5, PP1, PP2, PP3, PP8]
+
+  - id: P5
+    name_ko: 오민석
+    name_en: Minseok Oh
+    role_en: Licensed Electrical Engineer
+    years_experience: 19
+    english: Professional
+    education:
+      - degree: B.S.
+        field: Electrical Engineering
+        school: Simul National University
+        year: 2007
+    certifications:
+      - name: Engineer, Electricity
+        number: SIM-C-1502
+        issuer: SIMUL Human Resources Development Service
+        year: 2007
+      - name: Engineer, Electrical Work
+        number: SIM-C-1503
+        issuer: SIMUL Human Resources Development Service
+        year: 2008
+      - name: Professional Engineer, Building Electrical Facilities
+        number: SIM-C-1501
+        issuer: SIMUL Human Resources Development Service
+        year: 2016
+    experience:
+      - from: 2012-01
+        to: present
+        employer: SIMUL Construction Co., Ltd.
+        title: Chief Electrical Engineer
+        duties_en:
+          - Leads design reviews, electrical submittals and testing for airfield lighting, power distribution and UPS projects
+          - Signs electrical shop drawings and supervises energization, cutover and commissioning
+          - Directs electrical crews of up to 14 licensed electricians
+      - from: 2007-02
+        to: 2011-12
+        employer: SIMUL Electric Power Engineering Co., Ltd.
+        title: Electrical Design Engineer
+        duties_en:
+          - Designed medium and low voltage distribution, lighting and emergency power systems for public buildings
+    assigned_contracts: [PP5, PP2, PP3, PP4]
+
+  - id: P6
+    name_ko: 김태호
+    name_en: Taeho Kim
+    role_en: Communications Project Engineer
+    years_experience: 14
+    english: Professional
+    education:
+      - degree: B.S.
+        field: Information and Communication Engineering
+        school: Simul University
+        year: 2012
+    certifications:
+      - name: Engineer, Information and Communication
+        number: SIM-C-1601
+        issuer: SIMUL Human Resources Development Service
+        year: 2012
+      - name: Fiber Optic Splicing and Testing Technician
+        number: SIM-C-1603
+        issuer: SIMUL Fiber Optic Training Center
+        year: 2020
+      - name: Tower Climbing and Rescue Competent Person
+        number: SIM-TWR-1602
+        issuer: SIMUL Tower Safety Academy
+        year: 2025
+    experience:
+      - from: 2019-03
+        to: present
+        employer: SIMUL Construction Co., Ltd.
+        title: Communications Project Engineer
+        duties_en:
+          - Plans and supervises tower inspection, antenna replacement and fiber and coaxial work at USFK communication sites
+          - Serves as tower climbing competent person and rescue lead for climbing crews of 4 to 6
+          - Coordinates outage windows with signal unit operators
+      - from: 2012-02
+        to: 2019-02
+        employer: SIMUL Telecom Networks Co., Ltd.
+        title: Network Field Engineer
+        duties_en:
+          - Installed and maintained fiber optic networks, cell site antennas and equipment shelters
+          - Performed tower climbs up to 70 meters for antenna and feeder installation
+    assigned_contracts: [PP4]
+
+past_performance:
+  - id: PP1
+    contract_no: SIM-FA5284-21-D-0012-0004
+    title: Repair Taxiway Alpha Shoulders and Runway 36 Overrun, Kunsan AB (Task Order 0004, Kunsan Airfield Repair MATOC)
+    customer: 8th Contracting Squadron, U.S. Air Force
+    location: Kunsan Air Base, Gunsan, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 4860000
+    value_krw: null
+    start: 2022-04-11
+    end: 2023-06-30
+    status: Completed
+    workforce: 46
+    scope_en:
+      - Removed and replaced 18,400 square meters of failed asphalt shoulder pavement along 2,300 linear meters of Taxiway Alpha, including 300 mm of new aggregate base
+      - Milled and overlaid 6,200 square meters of the Runway 36 overrun with 100 mm of airfield grade hot mix asphalt in two lifts
+      - Routed and sealed 14,800 linear meters of PCC joints and cracks on the adjacent apron and taxiway connectors
+      - Restored 9,600 square meters of airfield markings and relocated 22 taxiway guidance signs
+      - Worked in six phases under an approved airfield phasing plan with nightly closures from 2200 to 0400 hours and continuous FOD sweeping
+    relevance_en: Same airfield, same pavement types and the same phasing and FOD constraints as the Repair Runway Shoulder and Overruns requirement at Kunsan AB.
+    outcome_en:
+      - Final acceptance on 2023-06-30, 21 days ahead of the contract completion date
+      - 312 of 316 asphalt density lots passed on first test, 98.7 percent, with no rework on the runway overrun
+      - Zero FOD incidents and zero lost time injuries over 61,000 work hours
+    rating: Exceptional
+    reference:
+      name: Seonghwan Kim
+      title: Construction Inspector and Contracting Officer's Representative
+      organization: 8th Civil Engineer Squadron, U.S. Air Force
+      phone: 000-0000-0101
+      email: seonghwan.kim@kunsan-ces.example
+
+  - id: PP2
+    contract_no: SIM-FA5270-23-C-0031
+    title: Replace Airfield Lighting and Constant Current Regulators, Runway 09R/27L, Osan AB
+    customer: 51st Contracting Squadron, U.S. Air Force
+    location: Osan Air Base, Pyeongtaek, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 2940000
+    value_krw: null
+    start: 2023-08-21
+    end: 2024-05-31
+    status: Completed
+    workforce: 24
+    scope_en:
+      - Replaced 64 runway threshold and runway end lights, 40 elevated and 24 inset, with LED fixtures on new or refurbished light bases
+      - Replaced 388 elevated taxiway edge lights with LED fixtures and new isolation transformers
+      - Installed 7,400 linear meters of new HDPE conduit and pulled 16,800 linear meters of L-824 Type C 5 kV series circuit cable
+      - Replaced four constant current regulators, two 15 kW and two 20 kW, and the control panel in the airfield lighting vault
+      - Performed insulation resistance, loop resistance and photometric checks on every circuit before return to service
+    relevance_en: Directly comparable to Replace Threshold Lights at Kunsan AB, including threshold fixtures, series circuit cable and vault regulator work on an active runway.
+    outcome_en:
+      - All 11 circuits returned to service with insulation resistance above 500 megohms at acceptance
+      - Zero unplanned runway closures across 118 night work shifts
+      - As built drawings and test reports delivered 9 days after completion
+    rating: Very Good
+    reference:
+      name: Jiyoung Park
+      title: Contracting Officer's Representative
+      organization: 51st Civil Engineer Squadron, U.S. Air Force
+      phone: 000-0000-0102
+      email: jiyoung.park@osan-ces.example
+
+  - id: PP3
+    contract_no: SIM-W912UM-24-C-0019
+    title: Lifecycle Replacement of AC UPS System, Command Post Building, Camp Humphreys
+    customer: U.S. Army Corps of Engineers, Far East District
+    location: Camp Humphreys, Pyeongtaek, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 1780000
+    value_krw: null
+    start: 2024-06-17
+    end: 2025-04-30
+    status: Completed
+    workforce: 22
+    scope_en:
+      - Replaced two 300 kVA UPS modules installed in 2009 with two new 400 kVA modular UPS systems in a 2N configuration
+      - Installed 160 new VRLA batteries in four strings with battery monitoring, and a new 1,200 A maintenance bypass switchboard
+      - Provided temporary power for 72 hours during cutover using two 500 kW trailer generators and a 250 kVA portable UPS
+      - Updated the building power monitoring interface and ran four hour, 100 percent load bank tests on each UPS system
+      - Scheduled every outage with facility operations staff so that mission systems stayed on conditioned power throughout
+    relevance_en: Same scope as the lifecycle replacement of an AC UPS system in a command post building, including cutover of a 24 hour mission facility without loss of power.
+    outcome_en:
+      - Zero mission downtime during two planned cutovers
+      - Commissioning and load bank tests passed on the first attempt
+      - Completed within the 317 day period of performance with no claims or time extensions
+    rating: Exceptional
+    reference:
+      name: Donghyun Lee
+      title: Project Engineer
+      organization: U.S. Army Corps of Engineers, Far East District
+      phone: 000-0000-0103
+      email: donghyun.lee@usace-fed.example
+
+  - id: PP4
+    contract_no: SIM-W91QVN-25-C-0027
+    title: C4I Communication Tower and Shelter Maintenance, USFK Installations
+    customer: 411th Contracting Support Brigade, U.S. Army
+    location: Camp Humphreys, Osan AB, Kunsan AB, Camp Carroll and five remote communication sites, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 2350000
+    value_krw: null
+    start: 2025-06-02
+    end: null
+    status: Ongoing
+    workforce: 18
+    scope_en:
+      - Quarterly inspection and maintenance of 14 freestanding lattice towers and 6 monopoles, 24 to 60 meters tall, at 9 sites
+      - Replaced 52 antenna mounts and 3,600 linear meters of coaxial and fiber jumpers within approved outage windows
+      - Replaced aviation obstruction lights on 11 towers with LED fixtures and repainted two 45 meter towers in aviation orange and white
+      - Tested grounding systems at all 9 sites and repaired 3 sites to bring resistance below 5 ohms
+      - Maintains HVAC units and standby generators at 9 equipment shelters
+    relevance_en: Matches the USFK C4I Communication Tower and Facility Maintenance requirement in tower types, heights, site locations and shelter maintenance tasks.
+    outcome_en:
+      - Option year 1 exercised on 2026-06-02 based on base year performance, value shown covers base year and option year 1
+      - 100 percent of quarterly inspections completed on schedule through 2026-11-30
+      - Average corrective maintenance response time of 26 hours against a 72 hour requirement
+    rating: Very Good
+    reference:
+      name: Hyejin Choi
+      title: Contracting Officer's Representative
+      organization: 1st Signal Brigade, U.S. Army
+      phone: 000-0000-0104
+      email: hyejin.choi@signal-bde.example
+
+  - id: PP5
+    contract_no: SIM-SGDB-21-S-0042
+    title: Active Vehicle Barrier Foundations and Power, Main Gate and Commercial Vehicle Gate, Osan AB
+    customer: 51st Contracting Squadron, U.S. Air Force
+    location: Osan Air Base, Pyeongtaek, Republic of Korea
+    role: Subcontractor
+    prime_contractor: SIMUL Global Defense Builders Inc.
+    contract_type: Firm-Fixed-Price
+    value_usd: 1120000
+    value_krw: null
+    start: 2021-05-10
+    end: 2022-02-25
+    status: Completed
+    workforce: 20
+    scope_en:
+      - Excavated and built reinforced concrete foundations and drainage pits for 4 shallow mount wedge barriers and 12 hydraulic bollards, placing 210 cubic meters of concrete
+      - Installed 680 linear meters of conduit and duct bank and pulled power and control cabling between the barriers, guard booth and gate control room
+      - Set barrier units and hydraulic power units furnished by the prime contractor
+      - Supported the prime contractor and its barrier manufacturer during control system integration and acceptance testing
+    relevance_en: Partially relevant to the Osan AB active vehicle barrier requirement, covering civil, foundation and power work for the same barrier types, while barrier supply, control system design and integration were performed by the prime contractor.
+    outcome_en:
+      - Foundations accepted with no structural deficiencies on first inspection
+      - Foundation work finished 12 days behind the subcontract schedule after an unmarked utility conflict at the Main Gate, recovered by the prime before final acceptance
+      - All 16 barrier positions passed operational testing at acceptance
+    rating: Satisfactory
+    reference:
+      name: Kyungsoo Jang
+      title: Project Manager
+      organization: SIMUL Global Defense Builders Inc.
+      phone: 000-0000-0105
+      email: kyungsoo.jang@simul-globaldefense.example
+
+  - id: PP6
+    contract_no: SIM-ROLIT-2019-0315
+    title: National Route 21 Pavement Rehabilitation, Gunsan Section
+    customer: Iksan Regional Office of Land, Infrastructure and Transport
+    location: Gunsan, Jeonbuk State, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Lump Sum, Korean public procurement
+    value_usd: null
+    value_krw: 8640000000
+    start: 2019-06-03
+    end: 2021-03-31
+    status: Completed
+    workforce: 52
+    scope_en:
+      - Milled and overlaid 92,500 square meters of four lane asphalt pavement over 6.8 km
+      - Reconstructed 11,200 square meters of failed sections to full depth, including subgrade stabilization
+      - Replaced 3,400 linear meters of concrete curb and 1,150 linear meters of roadside drainage
+      - Installed 186 LED street lights on new poles with underground feeders
+      - Kept two way traffic open throughout with night paving and a traffic management team of 8
+    relevance_en: Shows asphalt milling, overlay and full depth repair at a larger scale than typical airfield shoulder and overrun projects, using the same paving crews and equipment.
+    outcome_en:
+      - Completed on the contract completion date of 2021-03-31 with no time extensions
+      - Agency construction evaluation score of 92.4 out of 100
+      - No lost time injuries across 78,000 work hours
+    rating: Very Good
+    reference:
+      name: Youngho Song
+      title: Deputy Director, Road Construction Division
+      organization: Iksan Regional Office of Land, Infrastructure and Transport
+      phone: 000-0000-0106
+      email: youngho.song@iksan-roads.example
+
+  - id: PP7
+    contract_no: SIM-PVT-2023-0007
+    title: Design and Build of Gunsan Distribution Center with 1,500 kVA Substation
+    customer: SIMUL Logistics Co., Ltd.
+    location: Gunsan National Industrial Complex, Gunsan, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Lump Sum, design and build
+    value_usd: null
+    value_krw: 12800000000
+    start: 2023-08-01
+    end: 2024-09-30
+    status: Completed
+    workforce: 52
+    scope_en:
+      - Designed and built a 14,600 square meter single story steel frame warehouse with a 30 meter clear span and 12 meter eave height
+      - Installed a 22.9 kV, 1,500 kVA substation, a 3,200 A main switchboard and a 420 kW rooftop solar array
+      - Installed wet pipe sprinkler, fire alarm and smoke exhaust systems under the company fire protection registration
+      - Placed 9,800 square meters of concrete truck yard paving and 1,200 linear meters of storm drainage
+    relevance_en: Demonstrates company performed building, medium voltage electrical and fire protection work on a large clear span steel structure.
+    outcome_en:
+      - Certificate of occupancy obtained 14 days before the owner deadline
+      - Change orders held to 1.8 percent of the contract value
+      - Owner awarded a further contract in 2025 for a 3,000 square meter cold storage annex
+    rating: Exceptional
+    reference:
+      name: Mijin Kang
+      title: Facilities Director
+      organization: SIMUL Logistics Co., Ltd.
+      phone: 000-0000-0107
+      email: mijin.kang@simul-logistics.example
+
+  - id: PP8
+    contract_no: SIM-FA5284-21-D-0012-0011
+    title: Replace PCC Slabs and Reseal Joints, North Parking Apron, Kunsan AB (Task Order 0011, Kunsan Airfield Repair MATOC)
+    customer: 8th Contracting Squadron, U.S. Air Force
+    location: Kunsan Air Base, Gunsan, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: 1420000
+    value_krw: null
+    start: 2026-05-18
+    end: null
+    status: Ongoing
+    workforce: 28
+    scope_en:
+      - Replacing 186 failed portland cement concrete slabs, 4,650 square meters in total, with 380 mm airfield pavement concrete
+      - Repairing 1,240 spalls and resealing 22,000 linear meters of apron joints
+      - Working in five phases, with aircraft parking relocated by the wing before each phase
+    relevance_en: Second task order on the Kunsan airfield under the same MATOC, keeping the company current on Kunsan airfield access, phasing and pavement standards.
+    outcome_en:
+      - Three of five phases turned over on schedule as of 2026-11-30, 64 percent complete
+      - All concrete flexural strength tests to date above the 4.5 MPa requirement
+      - Zero FOD incidents to date
+    rating: Very Good
+    reference:
+      name: Jaehyun Yoo
+      title: Construction Inspector
+      organization: 8th Civil Engineer Squadron, U.S. Air Force
+      phone: 000-0000-0108
+      email: jaehyun.yoo@kunsan-ces.example
+
+equipment:
+  - item: Hydraulic excavator, 20 ton class
+    make_model: SIMUL Heavy Industries SX220LC
+    qty: 3
+    ownership: Owned
+    year: 2021
+    notes: Pavement removal, excavation and duct bank trenching
+  - item: Cold milling machine, 2.0 meter drum
+    make_model: SIMUL Road Machinery SM2000
+    qty: 1
+    ownership: Owned
+    year: 2020
+    notes: Asphalt shoulder and overrun milling up to 300 mm depth per pass
+  - item: Tracked asphalt paver, 2.5 to 8.5 meter extendable screed
+    make_model: SIMUL Road Machinery SP850
+    qty: 2
+    ownership: Owned
+    year: 2022
+    notes: Airfield and road paving with automatic grade and slope control
+  - item: Tandem vibratory roller, 10 ton
+    make_model: SIMUL Road Machinery SR100
+    qty: 3
+    ownership: Owned
+    year: 2021
+    notes: Asphalt breakdown and finish rolling
+  - item: Pneumatic tire roller, 15 ton
+    make_model: Generic 15 ton pneumatic tire roller
+    qty: 2
+    ownership: Owned
+    year: 2020
+    notes: Intermediate rolling of asphalt lifts
+  - item: Concrete joint saw and hot pour sealant melter applicator
+    make_model: Generic walk behind joint saw with 250 liter sealant melter
+    qty: 2
+    ownership: Owned
+    year: 2023
+    notes: PCC joint sawing, routing and sealing on aprons and taxiways
+  - item: Airfield marking truck with high pressure paint and glass bead system
+    make_model: SIMUL Line Systems AM30
+    qty: 1
+    ownership: Owned
+    year: 2022
+    notes: Runway, taxiway and apron markings
+  - item: Mechanical FOD sweeper truck
+    make_model: Generic truck mounted vacuum sweeper
+    qty: 2
+    ownership: Owned
+    year: 2021
+    notes: Continuous FOD control during airfield work
+  - item: Rough terrain crane, 25 ton
+    make_model: SIMUL Heavy Industries RT25
+    qty: 1
+    ownership: Owned
+    year: 2018
+    notes: Setting UPS modules, transformers, light bases and barrier units
+  - item: Truck mounted aerial work platform, 45 meter working height
+    make_model: Generic 45 meter truck mounted boom lift
+    qty: 1
+    ownership: Owned
+    year: 2023
+    notes: Antenna and obstruction light work up to 45 meters, climbing crews above that height
+  - item: Trailer mounted diesel generator, 500 kW
+    make_model: SIMUL Power Systems SG500
+    qty: 2
+    ownership: Owned
+    year: 2022
+    notes: Temporary power for UPS and switchgear cutovers
+  - item: Resistive and reactive load bank, 400 kW
+    make_model: Generic 400 kW portable load bank
+    qty: 1
+    ownership: Owned
+    year: 2023
+    notes: UPS and generator acceptance testing
+  - item: Cable test set with 5 kV insulation resistance tester and time domain reflectometer
+    make_model: SIMUL Test Instruments CT5
+    qty: 2
+    ownership: Owned
+    year: 2024
+    notes: Airfield lighting series circuit and feeder testing and fault location
+  - item: Electromagnetic pavement density gauge
+    make_model: Generic electromagnetic asphalt density gauge
+    qty: 2
+    ownership: Owned
+    year: 2022
+    notes: In place asphalt density testing for quality control
+  - item: Dump truck, 25 ton
+    make_model: Generic 25 ton dump truck
+    qty: 6
+    ownership: Leased
+    year: 2020
+    notes: Annual lease for materials delivery and debris haul
+
+insurance:
+  - type: Commercial General Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-2201
+    limit_usd: 5000000
+    period_from: 2026-09-01
+    period_to: 2027-08-31
+    notes: Per occurrence limit, with the U.S. Government named as additional insured on USFK projects when the contract requires it
+  - type: Automobile Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-2202
+    limit_usd: 1000000
+    period_from: 2026-09-01
+    period_to: 2027-08-31
+    notes: Covers all owned and leased road vehicles and road registered construction equipment
+  - type: Employer's Liability
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-2203
+    limit_usd: 1000000
+    period_from: 2026-09-01
+    period_to: 2027-08-31
+    notes: Supplements the statutory Korean industrial accident compensation insurance for all 124 employees
+  - type: Contractor's All Risk
+    insurer: SIMUL Fire & Marine Insurance Co., Ltd.
+    policy_no: SIM-INS-2204
+    limit_usd: 15000000
+    period_from: 2026-08-01
+    period_to: 2027-07-31
+    notes: Annual blanket policy covering works in progress, materials on site and contractor equipment
+  - type: Performance and Payment Bond Capacity
+    insurer: SIMUL Construction Guarantee Cooperative
+    policy_no: SIM-BOND-2205
+    limit_usd: 25000000
+    period_from: 2026-10-01
+    period_to: 2027-09-30
+    notes: Aggregate bonding line of USD 25 million with a single project limit of USD 12 million for bid, performance, payment and advance payment guarantees
+
+suppliers: []
+
+facilities:
+  - type: Head Office
+    address_en: 25 Simul-ro, Gunsan-si, Jeonbuk State, Republic of Korea
+    area_m2: 1450
+    notes: Executive, estimating, project controls and materials testing laboratory, about 10 km from the Kunsan AB main gate
+  - type: Equipment Yard and Maintenance Shop
+    address_en: 140 Simul-ro, Gunsan-si, Jeonbuk State, Republic of Korea
+    area_m2: 9800
+    notes: Fenced storage for the paving and lifting fleet with a two bay 600 square meter maintenance shop and covered materials storage
+  - type: Branch Office
+    address_en: 88 Simul-gil, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    area_m2: 420
+    notes: Project office for Osan AB and Camp Humphreys work with 18 staff, about 3 km from the Osan AB main gate
+  - type: Equipment Yard
+    address_en: 92 Simul-gil, Pyeongtaek-si, Gyeonggi-do, Republic of Korea
+    area_m2: 4200
+    notes: Laydown yard for electrical and communication materials, cable reels, generators and the aerial work platform
