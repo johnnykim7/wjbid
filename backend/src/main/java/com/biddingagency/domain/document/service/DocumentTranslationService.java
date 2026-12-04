@@ -136,12 +136,15 @@ public class DocumentTranslationService {
     }
 
     private StartResult claim(UUID documentId, int vno, int chunkTotal, UUID memberId) {
-        BidDocumentTranslation found = translationRepository.findForUpdate(documentId, vno).orElse(null);
-        if (found == null) {
+        // 줄이 없는 자리를 잠가 읽으면 동시에 온 두 요청이 서로의 빈자리 잠금을 기다리다 한쪽이 교착으로 끊긴다.
+        // 없으면 잠그지 않고 바로 넣고, 동시에 넣은 쪽은 유니크 키에 걸려 start 에서 먼저 만든 줄을 받는다
+        if (!translationRepository.existsByDocumentIdAndVersionNo(documentId, vno)) {
             BidDocumentTranslation created = translationRepository.saveAndFlush(
                     BidDocumentTranslation.start(documentId, vno, chunkTotal, memberId, now()));
             return new StartResult(created, true);
         }
+        BidDocumentTranslation found = translationRepository.findForUpdate(documentId, vno)
+                .orElseThrow(DocumentTranslationException::notFound);
         if (found.isRunning()) {
             return new StartResult(found, false);
         }

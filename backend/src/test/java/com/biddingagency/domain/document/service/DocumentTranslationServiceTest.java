@@ -94,6 +94,8 @@ class DocumentTranslationServiceTest {
 
         when(translationRepository.findById(any())).thenAnswer(inv ->
                 rows.stream().filter(r -> r.getId().equals(inv.getArgument(0))).findFirst());
+        when(translationRepository.existsByDocumentIdAndVersionNo(any(), any(Integer.class)))
+                .thenAnswer(inv -> row(inv.getArgument(1)).isPresent());
         when(translationRepository.findForUpdate(any(), any(Integer.class))).thenAnswer(inv -> row(inv.getArgument(1)));
         when(translationRepository.findByDocumentIdAndVersionNo(any(), any(Integer.class)))
                 .thenAnswer(inv -> row(inv.getArgument(1)));
@@ -220,7 +222,7 @@ class DocumentTranslationServiceTest {
     void uniqueRaceReturnsFirstRow() {
         threeChunkVersion(3);
         BidDocumentTranslation first = BidDocumentTranslation.start(DOC_ID, 3, 1, UUID.randomUUID(), NOW);
-        doAnswer(inv -> Optional.empty()).when(translationRepository).findForUpdate(any(), any(Integer.class));
+        doAnswer(inv -> false).when(translationRepository).existsByDocumentIdAndVersionNo(any(), any(Integer.class));
         doAnswer(inv -> {
             store(first);
             throw new DataIntegrityViolationException("uk_bid_document_translations_doc_version");

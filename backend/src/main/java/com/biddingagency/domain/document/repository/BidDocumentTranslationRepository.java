@@ -16,6 +16,9 @@ public interface BidDocumentTranslationRepository extends JpaRepository<BidDocum
 
     Optional<BidDocumentTranslation> findByDocumentIdAndVersionNo(UUID documentId, int versionNo);
 
+    /** 잠그지 않고 줄이 있는지만 본다. 줄을 영속 상태로 올리지 않아 뒤이은 잠금 조회가 최신 상태를 읽는다 */
+    boolean existsByDocumentIdAndVersionNo(UUID documentId, int versionNo);
+
     /** 번역 실패인 판을 두 관리자가 동시에 다시 번역해도 실행은 한 번만 넣는다 */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT t FROM BidDocumentTranslation t WHERE t.documentId = :documentId AND t.versionNo = :versionNo")
