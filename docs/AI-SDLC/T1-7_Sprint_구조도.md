@@ -149,7 +149,7 @@ flowchart LR
 | 작업 CR-213-1 | 워크플로우 셋 지시문(opportunity-analysis 4-2 와 응답 꼴 priceItems.periods, proposal-write-section 가격 줄, proposal-verify-fidelity 환각 기준)과 Aimbase 반영 (CR-213) | 없음 | 올리기 전 상용 현행 정의와 연결 대조, 군산 시험 공고를 다시 분석하면 기준 기간 17줄이 6 Months 이고 근거가 수정공고 0002, periods 6개 | Aimbase | 설계중 |
 | BID-DOC-001, BID-COMP-004 | 가격 표 수정공고와 CLIN 번호 대조 (CR-213) | 작업 CR-213-1, BID-DOC-008 | X006AF 가 든 절이 실패로 저장되고 고칠 것에 그 번호, X005AA 는 통과, 11 Months 와 6개월 기간이면 막는 이유 17건과 불일치 줄 17개 | BE, FE | 설계중 |
 | 작업 CR-215-1 | 한글 번역 표 bid_document_translations, 마이그레이션 V75, 워크플로우 translate-bid-document 정의와 Aimbase 등록 (CR-215) | 없음 | Flyway 로 한 번 돈다, 올리기 전 상용 번역 워크플로우 연결과 대조, 문단 둘을 보내면 같은 id 둘의 한글이 온다 | BE | 설계중 |
-| BID-EDIT-004 | 한글 번역 보기 (CR-215) | 작업 CR-215-1, BID-EDIT-001, BID-DOC-003 | 「한글 번역 만들기」 뒤 진행 수가 오르고 번역 끝이면 문서 전체가 같은 짜임의 한글로 보임, 영문 저장 뒤 예전 판 번역 줄과 「다시 번역」, 문서 PDF 와 Word 파일에 한글 없음 | BE, FE | 설계중 |
+| BID-EDIT-004 | 한글 번역 보기 (CR-215) | 작업 CR-215-1, BID-EDIT-001, BID-DOC-003 | 「한글 번역 만들기」 뒤 진행 수가 오르고 번역 끝이면 문서 전체가 같은 짜임의 한글로 보임, 영문 저장 뒤 예전 버전 번역 줄과 「다시 번역」, 문서 PDF 와 Word 파일에 한글 없음 | BE, FE | 설계중 |
 
 ### Sprint 7: 문서 편집 + 서비스 요금
 
