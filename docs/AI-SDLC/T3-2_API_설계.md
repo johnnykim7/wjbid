@@ -1513,7 +1513,7 @@ app.aimbase:
 |-----------|--------------------|------|------|------|
 | translate-bid-document (신규) | `document-translation`(`translate-bid-document`) | documentType, segments[{id, text}] | structured_data.segments[{id, ko}], response_schema 고정 | cli-runner-bidding-001 |
 
-- 지시: 영문 제안서 글을 한국어 업무 문서체로 옮긴다. 칸마다 따로 옮기고 칸을 합치거나 나누지 않는다. REQ ID, CLIN 번호, FAR, DFARS 조항 번호, 숫자, 금액, 날짜, 회사와 사람 이름, 대괄호 자리표시는 원문 그대로 둔다
+- 지시: 영문 제안서 글을 한국어 업무 문서체로 옮긴다. 칸마다 따로 옮기고 칸을 합치거나 나누지 않는다. REQ ID, CLIN 번호, FAR, DFARS 조항 번호, 숫자, 금액, 날짜, 회사와 사람 이름, 대괄호 자리표시, 인증서나 서식에 인쇄된 글자를 그대로 옮겨 적은 칸은 원문 그대로 둔다
 - 설정 키는 `app.aimbase.workflows.document-translation` 이고 조각 글자 수는 `app.document-translation.chunk-chars`(기본 6000)다
 - 정의는 `docs/workflows/translate-bid-document.steps.json` 이다. Aimbase 에 등록하기 전에 상용 현행 번역 워크플로우(translate-opportunity-description)의 연결과 대조한다
 

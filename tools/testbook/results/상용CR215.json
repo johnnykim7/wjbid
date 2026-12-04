@@ -1,0 +1,348 @@
+{
+ "run": "상용CR215",
+ "results": {
+  "WJBID_10192": {
+   "testId": "WJBID_10192",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "상용 합동시험(사용자 지켜봄). 6번은 사용자 06:50 결정으로 인증서처럼 인쇄된 글자를 옮겨 적은 칸도 원문으로 두도록 BIZ-169 와 문구를 고친 뒤 판정",
+   "date": "2026-12-05",
+   "at": "2026-12-05 06:51:19",
+   "tester": "JOINT",
+   "by": [
+    "사람",
+    "사람",
+    "사람",
+    "사람",
+    "사람",
+    "사람",
+    "사람",
+    "사람"
+   ],
+   "tc": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "flow": "한글 번역",
+   "evidence": {
+    "0": {
+     "q": "편집기 칸 머리에 [영문], [한글] 탭이 있고 [영문] 탭이 골라져 있는지",
+     "r": "탭 영문(골라짐), 한글",
+     "at": "2026-12-04 18:21:04"
+    },
+    "1": {
+     "q": "1단계 편집 화면 탭 읽기",
+     "r": "탭 [영문 선택됨, 한글] (문서 6bd05a61 v4, 시험 고객 qa-cr171)",
+     "at": "2026. 12. 5. 오전 6:51:19"
+    },
+    "2": {
+     "q": "2단계 한글 탭 머리와 본문 자리 읽기",
+     "r": "v4 한글 번역 / 저장한 버전을 번역합니다. 고치는 것은 「영문」 탭입니다. / 아직 한글 번역이 없습니다. / [한글 번역 만들기] 단추 1개 보임",
+     "at": "2026. 12. 5. 오전 6:51:19"
+    },
+    "3": {
+     "q": "3단계 [한글 번역 만들기] 누른 뒤 머리와 본문 자리 읽기 (06:44:38)",
+     "r": "번역 중입니다 (0/5) / 번역이 끝나면 여기에 문서 전체가 한글로 보입니다.",
+     "at": "2026. 12. 5. 오전 6:51:19"
+    },
+    "4": {
+     "q": "4단계 새로고침 없이 머리 줄을 5초마다 읽음",
+     "r": "06:44:48 (0/5), 06:45:11 (1/5), 06:45:29 (2/5), 06:45:58 (3/5), 06:46:21 (4/5), 06:46:39 번역 끝(머리 v4 한글 번역, 본문 표시). 5/5 는 번역 끝 상태로 바뀌어 보임(API chunkDone 5/5)",
+     "at": "2026. 12. 5. 오전 6:51:19"
+    },
+    "5": {
+     "q": "4단계 영문, 한글 편집기 제목 대조",
+     "r": "제목 28개 둘 다 같은 수준 순서(H1H2H3H3H3H3H2...H4), 한글 편집기 제목 중 한글 없는 것 0개. 예: F1. 핵심 인력 자격 및 OEM 인증 / F1.1 계약 관리자",
+     "at": "2026. 12. 5. 오전 6:51:19"
+    },
+    "6": {
+     "q": "4단계 한글 편집기 문단, 목록, 표 칸 가운데 한글 없이 영문 낱말 셋 이상인 칸",
+     "r": "문단 230, 목록 46, 표 칸 147 (영문 판과 같은 수). 영문 그대로 5칸: Sample Grid Services (fictional) 회사 이름 / [Client data required: Pyeongtaek night and holiday travel time], [Client data required: Seoul night and holiday travel time] 대괄호 자리표시 / MANUFACTURER TRAINING CERTIFICATE, DRUPS Service Level 2 표 「인증서에 인쇄된 내용」 칸의 인증서 글자",
+     "at": "2026. 12. 5. 오전 6:51:19"
+    },
+    "7": {
+     "q": "4단계 붙임 칸 글자 대조",
+     "r": "붙임 칸 영문 7개, 한글 7개, 글자 모두 같음. 예: 붙임: 01_cm_resume.pdf 1쪽",
+     "at": "2026. 12. 5. 오전 6:51:19"
+    },
+    "8": {
+     "q": "GET /api/bid-documents/6bd05a61-b831-4288-b945-bac243664b9b/translation (관리자 화면 세션)",
+     "r": "200, versionNo 4, current versionNo 4 status DONE chunkDone 5 chunkTotal 5, startedAt 06:44:36, finishedAt 06:46:31",
+     "at": "2026. 12. 5. 오전 6:51:19"
+    }
+   },
+   "route": "절차대로",
+   "rec": 0
+  },
+  "WJBID_10194": {
+   "testId": "WJBID_10194",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "상용 합동시험(사용자 지켜봄). 문서 6bd05a61(시험 고객 qa-cr171) v4 번역 뒤 v5 저장과 다시 번역",
+   "date": "2026-12-05",
+   "at": "2026-12-05 06:54:49",
+   "tester": "JOINT",
+   "by": [
+    "사람",
+    "사람",
+    "사람",
+    "사람",
+    "사람"
+   ],
+   "tc": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "flow": "한글 번역",
+   "evidence": {
+    "0": {
+     "q": "\"예전 영문(v4) 기준 번역입니다. 지금 보는 영문은 v5 입니다.\" 안내와 [다시 번역] 단추가 있는지",
+     "r": "예전 영문(v4) 기준 번역입니다. 지금 보는 영문은 v5 입니다. / 단추 있음",
+     "at": "2026-12-04 18:21:04"
+    },
+    "1": {
+     "q": "1단계 [영문] 첫 문단 끝에 \" The site lead reports weekly progress to the Contracting Officer every Friday.\" 를 쳐서 [저장](06:51:59, 저장되었습니다., 버전 v5 생김). 2단계 [한글] 탭 읽기",
+     "r": "v5 한글 번역 / 예전 영문(v4) 기준 번역입니다. 지금 보는 영문은 v5 입니다. / [다시 번역] 단추 1개",
+     "at": "2026. 12. 5. 오전 6:54:49"
+    },
+    "2": {
+     "q": "2단계 한글 본문 읽기",
+     "r": "제목 28, 문단 230, 첫 문단 \"저희 계약 관리자를 통해 정부는 ... 계약 행정과 현장 소통이 공백 없이 진행됩니다.\" (v4 번역, 고친 문장 없음)",
+     "at": "2026. 12. 5. 오전 6:54:49"
+    },
+    "3": {
+     "q": "3단계 [다시 번역] 누른 뒤 읽기 (06:52:20)",
+     "r": "번역 중입니다 (0/5) / 예전 영문 안내 / 아래 본문 그대로(첫 문단 저희 계약 관리자를 통해 ...)",
+     "at": "2026. 12. 5. 오전 6:54:49"
+    },
+    "4": {
+     "q": "4단계 새로고침 없이 5초마다 읽기",
+     "r": "06:52:50 (1/5) ... 06:54:11 (4/5), 06:54:29 번역 끝, 예전 영문 안내 사라짐. 첫 문단 끝 \"현장 책임자는 매주 금요일 계약 담당관에게 주간 진행 상황을 보고합니다.\"",
+     "at": "2026. 12. 5. 오전 6:54:49"
+    },
+    "5": {
+     "q": "GET /api/bid-documents/6bd05a61-b831-4288-b945-bac243664b9b/translation (관리자 화면 세션)",
+     "r": "200, versionNo 5, current versionNo 5 status DONE chunkDone 5/5 finishedAt 06:54:18, previous null",
+     "at": "2026. 12. 5. 오전 6:54:49"
+    }
+   },
+   "route": "절차대로",
+   "rec": 0
+  },
+  "WJBID_10200": {
+   "testId": "WJBID_10200",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "상용 합동시험(사용자 지켜봄). 1~3번은 b535ff1 배포 뒤 화면 세션으로 다시 보냄. 첫 회차 1번 미충족(교착)은 b535ff1 로 고침",
+   "date": "2026-12-05",
+   "at": "2026-12-05 06:57:09",
+   "tester": "JOINT",
+   "by": [
+    "사람",
+    "사람",
+    "사람",
+    "사람"
+   ],
+   "tc": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "flow": "한글 번역",
+   "evidence": {
+    "0": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com') AND d.status IN ('DRAFT') AND JSON_SEARCH(v.content_json, 'one', 'text', NULL, '$**.type') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bid_document_translations t WHERE t.document_id = d.id) ORDER BY LENGTH(v.content_json) LIMIT 1\nPOST /api/bid-documents/9a97fbe5-2192-4a2d-bada-5d0efa38056f/translation (admin:smoke-admin@example.com) 동시 2회 {}",
+     "r": "1행 [{\"doc\": \"9a97fbe5-2192-4a2d-bada-5d0efa38056f\", \"hex\": \"9A97FBE521924A2DBADA5D0EFA38056F\", \"cur\": \"4\", \"dtype\": \"PAST_PERFORMANCE\"}]\n상태 [202, 500] [{\"versionNo\": 4, \"status\": \"RUNNING\", \"chunkDone\": 0, \"chunkTotal\": 1, \"failureReason\": null, \"contentJson\": null, \"startedAt\": \"2026-12-04T18:12:16.860691164+09:00\", \"finishedAt\": null}, {\"message\": \"일시적인 서버 오류입니다. 잠시 후 다시 시도해 주세요.\", \"error\": \"Internal Server Error\", \"status\": 500, \"path\": \"/api/bid-documents/9a97fbe5-2192-4a2d-bada-5d0efa38056f/translation\"}]\ncheck all(200 <= x['status'] < 300 for x in r[1]) -> False",
+     "at": "2026-12-04 18:12:09"
+    },
+    "1": {
+     "q": "관리자 화면 세션으로 POST /api/bid-documents/ae478ce4-0235-498e-b944-cfe62bdde92e/translation 두 번을 한꺼번에 (06:56:52, 번역 없던 가격 요약 v3)",
+     "r": "202 RUNNING v3 / 200 RUNNING v3",
+     "at": "2026. 12. 5. 오전 6:57:09"
+    },
+    "2": {
+     "q": "SELECT HEX(id), version_no, status, started_at FROM bid_document_translations WHERE document_id = ae478ce4...",
+     "r": "1행: 3758211B744942FFAFCF9DAAA13BB3AB, 3, RUNNING, 2026-12-05 06:56:52",
+     "at": "2026. 12. 5. 오전 6:57:09"
+    },
+    "3": {
+     "q": "번역 중에 같은 판으로 POST 다시 보냄, 이어서 같은 조회",
+     "r": "200 RUNNING v3 startedAt 06:56:52 (앞 줄과 같은 시작 시각). 번역 줄은 여전히 1행 3758211B... (응답에는 id 칸이 없어 줄 수와 시작 시각으로 같은 줄을 봄)",
+     "at": "2026. 12. 5. 오전 6:57:09"
+    },
+    "4": {
+     "q": "문서 779672cb(과거 실적 v3)에서 [한글 번역 만들기](06:55:24, 0/1) 직후 [영문] 첫 문단 끝에 \" Monthly status reports were delivered on the first business day of each month.\" 를 쳐서 [저장](06:55:28, v4 생김). v3 번역 끝(06:55:58 확인) 뒤 [한글] 탭",
+     "r": "v4 한글 번역 / 예전 영문(v3) 기준 번역입니다. 지금 보는 영문은 v4 입니다. / 본문 제목 5, 문단 138(영문과 같음), 첫 문단 \"당사 DOING C&S Co., Ltd.(㈜두잉씨앤에스)는 ... 아래에 기재합니다.\" (고친 문장 없음, v3 번역)",
+     "at": "2026. 12. 5. 오전 6:57:09"
+    }
+   },
+   "route": "절차대로",
+   "rec": 0
+  },
+  "WJBID_10202": {
+   "testId": "WJBID_10202",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "상용 합동시험(사용자 지켜봄). 문서 6bd05a61 v5(번역 끝). 4번은 회차 상용CR215 서버 판정 충족 그대로",
+   "date": "2026-12-05",
+   "at": "2026-12-05 07:02:46",
+   "tester": "JOINT",
+   "by": [
+    "사람",
+    "사람",
+    "사람",
+    "기계"
+   ],
+   "tc": [
+    true,
+    true,
+    true,
+    false
+   ],
+   "flow": "한글 번역",
+   "evidence": {
+    "0": {
+     "q": "SELECT LOWER(CONCAT_WS('-', SUBSTR(HEX(d.id),1,8), SUBSTR(HEX(d.id),9,4), SUBSTR(HEX(d.id),13,4), SUBSTR(HEX(d.id),17,4), SUBSTR(HEX(d.id),21,12))) AS doc, HEX(d.id) AS hex, d.current_version_no AS cur, d.document_type AS dtype, HEX(t.id) AS tid, v.updated_at <= t.started_at AS untouched FROM bid_documents d JOIN bid_document_versions v ON v.document_id = d.id AND v.version_no = d.current_version_no JOIN bid_document_translations t ON t.document_id = d.id AND t.version_no = d.current_version_no AND t.status = 'DONE' JOIN bid_requests br ON br.id = d.bid_request_id JOIN members m ON m.id = br.member_id WHERE m.email IN ('qa-cr143@example.com', 'qa-reg-1011@example.com', 'qa-cr171@example.com')  ORDER BY t.finished_at DESC LIMIT 1\nGET /api/bid-documents/dcf2ed65-8e64-4d12-911c-1f2e7f108fe6/versions/3 (admin:smoke-admin@example.com)",
+     "r": "1행 [{\"doc\": \"dcf2ed65-8e64-4d12-911c-1f2e7f108fe6\", \"hex\": \"DCF2ED658E644D12911C1F2E7F108FE6\", \"cur\": \"3\", \"dtype\": \"TECHNICAL_PROPOSAL\", \"tid\": \"80AD471DB9EE45F5953DCFE2A932FE01\", \"untouched\": \"1\"}]\n200 {\"id\": \"6bc3b386-7fba-438d-95ea-651fec1f8ca9\", \"versionNo\": 3, \"versionLabel\": \"v3\", \"contentJson\": {\"type\": \"doc\", \"content\": [{\"content\": [{\"type\": \"text\", \"text\": \"F1. Technical\"}], \"attrs\": {\"level\": 1}, \"type\": \"heading\"}, {\"content\": [{\"type\": \"text\", \"text\": \"F1.1 Experience\"}], \"attrs\": {\"level\": 2}, \"type\": \"heading\"}, {\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"DOING C&S \ncheck r[1]['status'] == 200 and not any('\\uac00' <= ch <= '\\ud7a3' for ch in str(r[1]['body'].get('contentJson'))) and int(r[0][0]['untouched']) == 1 -> False",
+     "at": "2026-12-04 18:12:09"
+    },
+    "1": {
+     "q": "GET /api/bid-documents/6bd05a61-b831-4288-b945-bac243664b9b/versions/5 (관리자 화면 세션) 글 줄을 모아 괄호 안을 뺀 뒤 한글 찾기. 판과 번역 시각 조회",
+     "r": "200, 글 줄 257, 한글 든 줄 5(모두 괄호 안 원문), 괄호 밖 한글 0, 번역문(핵심 인력 자격, 현장 책임자는) 없음. v5 updated_at 06:51:55 <= 번역 started_at 06:52:17 (번역 뒤 판이 바뀌지 않음), v4 도 같음",
+     "at": "2026. 12. 5. 오전 7:02:46"
+    },
+    "2": {
+     "q": "편집 화면 [PDF] 로 받은 technical_proposal_v5.pdf 를 pdftotext 로 글자 추출",
+     "r": "417줄 중 한글 든 줄 7, 괄호 밖 한글은 \"Submitted by: 운영시험 수주 전략 CR-171\"(시험 고객 회사 이름) 1줄뿐. 번역문 \"핵심 인력 자격\", \"현장 책임자는 매주 금요일\" 없음, 영문 \"Key Personnel Qualifications\", \"The site lead reports weekly progress\" 있음",
+     "at": "2026. 12. 5. 오전 7:02:46"
+    },
+    "3": {
+     "q": "편집 화면 [Word] 로 받은 technical_proposal_v5.docx 의 word/document.xml 글자 추출",
+     "r": "269문단 중 한글 든 문단 6, 괄호 밖 한글은 회사 이름 1줄뿐. 번역문 없음, 영문 원문 있음",
+     "at": "2026. 12. 5. 오전 7:02:46"
+    }
+   },
+   "route": "절차대로",
+   "rec": 0
+  },
+  "WJBID_10203": {
+   "testId": "WJBID_10203",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "상용 합동시험(사용자 지켜봄). 폭 1280 은 브라우저 화면 크기를 1280x800 으로 바꿔 봄",
+   "date": "2026-12-05",
+   "at": "2026-12-05 07:06:55",
+   "tester": "JOINT",
+   "by": [
+    "사람",
+    "사람",
+    "사람"
+   ],
+   "tc": [
+    true,
+    true
+   ],
+   "flow": "한글 번역",
+   "evidence": {
+    "1": {
+     "q": "화면 폭 1280 에서 문서 6bd05a61 편집 화면 [한글] 탭. v5(번역 끝)와 v3(번역 없음, [한글 번역 만들기] 보임)에서 단추 위치를 잼",
+     "r": "[영문] [한글] 탭 같은 높이(위 125, 높이 43). [잠금] [Section 관리] [PDF] [Word] [저장] 모두 위 68 높이 36 한 줄. v3 의 [한글 번역 만들기] 는 번역 머리 줄 위 181 높이 28 한 줄. 겹침 0, 줄 넘김 0, 가로 스크롤 없음(문서 폭 1280). [다시 번역] 은 이 문서에 그 상태 판이 없어 못 띄움, 글자가 [한글 번역 만들기] 보다 짧음. 캡처 jt203_3_v3시작단추.png",
+     "at": "2026. 12. 5. 오전 7:06:55"
+    },
+    "2": {
+     "q": "v5 한글 본문 위에서 마우스 휠로 끝까지 내리기 전후 위치 비교",
+     "r": "창 스크롤 0 그대로, 제목 위 16, [저장] 위 68, 버전 이력 위 131 전후 같음. 편집기 칸 스크롤만 0 에서 8371(끝 8371)로 움직임. 캡처 jt203_2_끝.png",
+     "at": "2026. 12. 5. 오전 7:06:55"
+    },
+    "3": {
+     "q": "끝까지 내린 뒤 편집기 마지막 글 있는 줄의 위치를 편집기 칸과 비교",
+     "r": "마지막 장 \"당사의 간이 사고예방계획과 24시간 사고 보고 체계는 현장의 인원을 보호합니다\" 의 마지막 목록 \"...정상 작동하는 상태여야 합니다.\" 가 칸(216~775) 안 543~735 에 보임. 그 뒤는 빈 줄 1개뿐",
+     "at": "2026. 12. 5. 오전 7:06:55"
+    }
+   },
+   "route": "절차대로",
+   "rec": 0
+  },
+  "WJBID_10204": {
+   "testId": "WJBID_10204",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "상용 합동시험(사용자 지켜봄). 1, 2 는 상용 Aimbase 정의 조회, 3, 4 는 회차 상용CR215 단위시험 충족 그대로",
+   "date": "2026-12-05",
+   "at": "2026-12-05 07:08:00",
+   "tester": "JOINT",
+   "by": [
+    "사람",
+    "사람",
+    "기계",
+    "기계"
+   ],
+   "tc": [
+    true,
+    false,
+    false
+   ],
+   "flow": "한글 번역",
+   "evidence": {
+    "1": {
+     "q": "상용 서버 안에서 Aimbase GET /api/v1/workflows/translate-bid-document (테넌트 bidding_system)",
+     "r": "단계 translate 하나, 종류 LLM_CALL, connection_id = cli-runner-bidding-001, active true, 마지막 수정 2026-12-04 11:24(한국 시각)",
+     "at": "2026. 12. 5. 오전 7:08:00"
+    },
+    "2": {
+     "q": "같은 조회의 translate 단계 response_schema",
+     "r": "object, required [segments], segments 는 array, 칸마다 object required [id, ko], id integer, ko string",
+     "at": "2026. 12. 5. 오전 7:08:00"
+    },
+    "3": {
+     "q": "DocumentTranslationServiceTest IT-10-204 4 TC-DOC-709 응답대조_빈한글_실패",
+     "r": "통과",
+     "at": "2026-12-04 18:14:25"
+    }
+   },
+   "route": "절차대로",
+   "rec": 0
+  }
+ }
+}
