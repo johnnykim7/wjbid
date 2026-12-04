@@ -3,7 +3,7 @@ import { useLocation, useNavigationType } from 'react-router-dom'
 
 /** 방문 기록 한 칸마다 떠날 때의 세로 위치. 새로고침 뒤 뒤로 가기에도 돌아오도록 탭 저장소에 둔다 */
 const STORE_KEY = 'wjbid.scroll'
-/** 돌아온 화면의 목록이 서버에서 늦게 와 쪽이 아직 짧을 때, 쪽이 자라기를 기다리는 최대 시간 */
+/** 돌아온 화면이 다 그려질 때까지 위치를 다시 맞추는 시간. 목록이 서버에서 늦게 오는 동안을 덮는다 */
 const RESTORE_WAIT_MS = 5000
 
 function readAll(): Record<string, number> {
@@ -32,18 +32,18 @@ export function ensureHistoryKey() {
   window.history.replaceState({ ...state, key: Math.random().toString(36).slice(2, 10) }, '')
 }
 
-/** 쪽이 그 위치까지 자랄 때까지 따라가며 옮긴다. 사람이 먼저 굴리거나 누르면 그만둔다 */
+/**
+ * 쪽 높이가 바뀔 때마다 그 위치로 다시 맞춘다. 위치에 닿은 뒤에도 목록 위 칸이 늦게 그려지면
+ * 브라우저가 보던 줄을 붙잡느라 위치를 옮기기 때문이다. 사람이 먼저 굴리거나 누르면, 또는 시간이 지나면 그만둔다
+ */
 function restoreTo(y: number): () => void {
   const reach = () => {
     const max = document.documentElement.scrollHeight - window.innerHeight
     // 부드럽게 굴리면 맨 위에서 내려오는 것이 보여 바로 옮긴다
     window.scrollTo({ top: Math.min(y, Math.max(0, max)), behavior: 'instant' })
-    return max >= y
   }
-  if (reach()) return () => {}
-  const observer = new ResizeObserver(() => {
-    if (reach()) stop()
-  })
+  reach()
+  const observer = new ResizeObserver(reach)
   const timer = window.setTimeout(stop, RESTORE_WAIT_MS)
   function stop() {
     observer.disconnect()
