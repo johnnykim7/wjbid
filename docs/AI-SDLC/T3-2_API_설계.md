@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.72 | 최종 수정: 2026-12-04 | 관련 CR: CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.73 | 최종 수정: 2026-12-05 | 관련 CR: CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -690,7 +690,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | questions | 확인 필요 `[{target, question, reason, field}]` |
 | approvedBy{id, name}, approvedAt, approvalNote | 승인 |
 | startedBy{id, name} | 시작한 관리자 |
-| confirmations, unappliedConfirmations | 고객 확인 `[{condition, note, confirmedBy{id, name}, confirmedAt}]`(지금 회차의 입력 결정에 묶인 기록)과 그 가운데 지금 회차 시작 뒤에 기록한 수 (CR-171 후속, BIZ-124) |
+| confirmations, unappliedConfirmations | 고객 확인 `[{condition, result, note, confirmedBy{id, name}, confirmedAt}]`(지금 회차의 입력 결정에 묶인 기록, result 는 MET, NOT_MET. CR-221)과 그 가운데 지금 회차 시작 뒤에 기록한 수 (CR-171 후속, BIZ-124) |
 
 **POST /admin/bid-requests/{id}/win-strategy/rerun (CR-171)**: 요청 `{instruction?}`. 신규 회차를 RUNNING 으로 만들고 워크플로우 win-strategy 를 비동기로 시작한다. 같은 입찰 분석 회차의 앞 회차가 LPTA, TRADEOFF 를 선택했으면 이어받는다. 시작할 수 없으면 409 `WIN_STRATEGY_NOT_ALLOWED`(사유는 startBlockers 와 같다). 응답은 조회와 같다.
 
@@ -700,7 +700,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 
 **POST /admin/bid-requests/{id}/win-strategy/approve (CR-171)**: 요청 `{note?}`. 승인 조건(BIZ-119)이 하나라도 어긋나면 409 `WIN_STRATEGY_NOT_APPROVABLE` 과 approveBlockers. 승인자와 시각을 기록한다. 응답은 조회와 같다.
 
-**POST /admin/bid-requests/{id}/win-strategy/confirmations (CR-171 후속)**: 요청 `{condition, note}`. 지금 회차의 입력 결정에 묶어 그 조건의 고객 확인을 기록하고, 같은 조건이 있으면 내용, 기록한 관리자, 시각을 바꾼다(BIZ-124). 입찰 건이 ANALYZING 이 아니거나, 결정이 GO, CONDITIONAL_GO 가 아니거나, 지금 회차가 DONE 이 아니거나, 회차의 입력 결정이 지금 결정이 아니거나, 이미 승인되었으면 409 `WIN_STRATEGY_NOT_ALLOWED`(사유 `NOT_ANALYZING`, `NOT_GO`, `NOT_DONE`, `DECISION_CHANGED`, `ALREADY_APPROVED`). condition 이 지금 회차 goConditions 에 글자 그대로 없으면 400 `CONDITION_UNKNOWN`, note 가 비면 400 `CONFIRMATION_NOTE_REQUIRED`, 1000자를 넘으면 400 검증 오류. 승인 조건은 바뀌지 않는다. 응답은 조회와 같다.
+**POST /admin/bid-requests/{id}/win-strategy/confirmations (CR-171 후속)**: 요청 `{condition, result, note}`(result 는 MET, NOT_MET. CR-221). 지금 회차의 입력 결정에 묶어 그 조건의 고객 확인을 기록하고, 같은 조건이 있으면 결과, 내용, 기록한 관리자, 시각을 바꾼다(BIZ-124). result 가 없거나 MET, NOT_MET 이 아니면 400 검증 오류(CR-221). 입찰 건이 ANALYZING 이 아니거나, 결정이 GO, CONDITIONAL_GO 가 아니거나, 지금 회차가 DONE 이 아니거나, 회차의 입력 결정이 지금 결정이 아니거나, 이미 승인되었으면 409 `WIN_STRATEGY_NOT_ALLOWED`(사유 `NOT_ANALYZING`, `NOT_GO`, `NOT_DONE`, `DECISION_CHANGED`, `ALREADY_APPROVED`). condition 이 지금 회차 goConditions 에 글자 그대로 없으면 400 `CONDITION_UNKNOWN`, note 가 비면 400 `CONFIRMATION_NOTE_REQUIRED`, 1000자를 넘으면 400 검증 오류. 승인 조건은 바뀌지 않는다. 응답은 조회와 같다.
 
 **POST /admin/bid-requests/{id}/transition (CR-172)**: GENERATING 진입 때 서버가 문서를 바로 작성하지 않고 기획 회차를 RUNNING 으로 시작해 문서마다 목차 설계와 절 기획을 실행한다(BIZ-125). 절 작성은 목차 확정 뒤에 시작한다. 응답은 그대로다.
 
@@ -1538,4 +1538,34 @@ app.aimbase:
 
 - 연결(connection_id)과 단계 구성은 바뀌지 않는다. 올리기 전에 상용 현행 정의와 연결 등 핵심 칸을 대조한다
 - 수주 전략(win-strategy) 지시는 바꾸지 않는다. 군산 1회차 수주 전략은 장비표를 계열사 소유로 근거 칸에 적었고 2회차는 계열사 장비를 쓰지 않았다(12/04 상용 실측). 입력의 clientDocuments 에는 holder 가 실린다
+
+## CR-221: 고객 미충족 확인이 제출 검사에서 해소로 처리
+
+### 고객 확인 결과
+
+| API | 바뀌는 것 |
+|-----|----------|
+| `POST /admin/bid-requests/{id}/win-strategy/confirmations` | 요청에 `result`(MET, NOT_MET) 필수. 없거나 다른 값이면 400 검증 오류이고 기록하지 않는다. 같은 조건을 다시 기록하면 result 도 바뀐다 |
+| `GET /admin/bid-requests/{id}/win-strategy` | `strategy.confirmations[]` 줄에 `result` |
+| `GET /admin/bid-requests/{id}/submission-check` | `conditions[].confirmation` 에 `result`. `resolved` 는 `note`(관리자 해소 근거)가 있거나 `confirmation.result` 가 MET 이면 true 다. NOT_MET 이면 note 가 있어야 true 이고, `blockers[]` 의 CONDITION_UNRESOLVED 는 resolved false 인 조건을 센다 |
+
+- `PUT`, `DELETE .../submission-check/conditions/{key}` 는 그대로다. 미충족 확인이 있는 조건의 근거를 DELETE 하면 다시 미해결이다
+
+### MCP 도구
+
+| 도구 | 바뀌는 것 |
+|------|----------|
+| get_win_strategy_input (STRATEGY) | `conditionConfirmations[]` 줄에 `result`(MET, NOT_MET) |
+| save_win_strategy (STRATEGY) | 저장 검사: MET 기록이 있는 조건의 해소 줄은 status RESOLVED, needsCustomer false 여야 하고, NOT_MET 기록이 있는 조건의 해소 줄은 needsCustomer false 여야 한다(status 는 RESOLVED, OPEN 가운데 지시문 9항대로). 어기면 지금처럼 거부하고 경로는 conditionResolutions[i] |
+| get_section_context, get_section_verify_input | `conditionConfirmations` 에 result 가 MET 인 기록만 싣는다. 칸 꼴(condition, note, confirmedAt)은 그대로다 |
+
+### 워크플로우
+
+| 워크플로우 | 바뀌는 지시 |
+|-----------|-----------|
+| win-strategy | 1항 입력 설명의 conditionConfirmations 에 result. 9항: result MET 은 지금처럼 note 로 해소 방안을 쓰고 RESOLVED, needsCustomer false. result NOT_MET 은 고객이 충족하지 못한다고 확인한 조건이라 고객 충족으로 해소하지 않는다. instruction 에 고객 충족이 아닌 다른 해소 방법(협력사 수행 등)이 있으면 그 방법을 해소 방안으로 RESOLVED, 없으면 고객이 충족하지 못한다는 것과 남은 길을 해소 방안에 적고 OPEN. 둘 다 needsCustomer false 이고 그 조건으로 확인 필요를 올리지 않는다. note 는 회사 사실로 옮기지 않는다 |
+
+- proposal-write-section, proposal-verify-fidelity 지시문은 바꾸지 않는다. 서버가 충족 확인만 전달한다
+- 연결(connection_id)과 단계 구성은 바뀌지 않는다. 올리기 전에 상용 현행 정의와 연결 등 핵심 칸을 대조한다
+- MCP 도구 응답 칸이 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
 

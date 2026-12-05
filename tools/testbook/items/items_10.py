@@ -4014,13 +4014,99 @@ dict(id='IT-10-220', flow='AI 제안서 작성', kind='예외', title='Aimbase �
 
 dict(id='IT-10-221', flow='AI 제안서 작성', kind='예외', title='고객 확인에 계열사 장비 제공 약정이 있으면 절이 확인 내용대로 제공을 쓰고 검증이 환각으로 보지 않는다',
      pre='상용, IT-10-216 의 입찰 건, 입찰 분석 결정 조건에 계열사 장비 제공 약정 확인 줄이 있고 결정이 조건부 Go. 고객 확인 기록은 상용 쓰기라 사용자 승인 뒤',
-     steps='1. 관리자가 수주 전략 화면에서 그 조건에 고객 확인(제공 약정 내용)을 기록하고 수주 전략을 다시 실행해 승인한다\n'
+     steps='1. 관리자가 수주 전략 화면에서 그 조건에 고객 확인(확인 결과 충족, 제공 약정 내용. CR-221)을 기록하고 수주 전략을 다시 실행해 승인한다\n'
            '2. 장비를 다루는 절을 다시 작성한다\n'
            '3. 그 절의 본문 블록과 verification_log 마지막 LLM 검증을 본다',
      expect='1. 3단계 본문이 확인 내용에 적힌 만큼 계열사 장비 제공을 쓰고, 확인 내용에 없는 수량, 기간, 약정 종류는 그 값 자리만 자리표시다\n'
             '2. 3단계 검증 환각 가운데 그 제공 문장이 사유인 것이 0건이다',
      judge=['서버', '서버'],
      pair={1: [3], 2: [3]},
-     req=['BID-DOC-009'], fc=['BID-DOC-005', 'BID-DOC-009'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-219']),
+     req=['BID-DOC-009'], fc=['BID-DOC-005', 'BID-DOC-009'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-219', 'CR-221']),
+
+dict(id='IT-10-222', flow='수주 전략', kind='정상', title='고객 확인 창에서 미충족을 선택해 기록하면 결과가 보이고 다음 회차가 그 조건을 고객 충족으로 해소하지 않으며 고객에게 다시 묻지 않는다',
+     pre='관리자 계정(입찰 요청 관리 메뉴), 분석 중이고 결정이 Go 나 조건부 Go 인 입찰 건 1건, 수주 전략 회차 작성 완료이고 승인 전, 조건 해소 표에 조건이 하나 이상, 화면 폭 1280',
+     steps='1. 입찰 상세 수주 전략 영역 수행전략 탭 조건 해소 표의 한 조건 줄에서 「고객 확인」 을 누른다\n'
+           '2. 확인 결과 「미충족」 을 선택하고 내용 "당사는 이 등록증을 보유하고 있지 않습니다" 를 적어 저장한다\n'
+           '3. 다시 쓰기를 지시 없이 실행해 작성 완료를 기다린다\n'
+           '4. 그 조건 줄과 확인 필요 목록, 승인 단추를 본다',
+     expect='1. 1단계 창에 조건 글, 확인 결과 「충족」 「미충족」 둘 다 선택 없음, 저장 잠김이 한 화면에 보인다\n'
+            '2. 2단계 「미충족」 선택 뒤 창 설명이 "미충족으로 기록한 조건은 해소로 작성되지 않고 승인이 막힙니다" 로 시작하고, 저장 뒤 그 줄 고객 확인 열에 「미충족」 꼬리표, 내용, 기록한 관리자, 시각이 보인다\n'
+            '3. 4단계 그 조건 줄은 미해소 꼬리표이고 고객 확인 필요 꼬리표가 없으며, 확인 필요 목록에 그 조건을 묻는 줄이 없다\n'
+            '4. 4단계 승인 단추가 잠기고 사유 "해소되지 않은 조건이 있습니다" 가 보인다',
+     judge=['가상', '가상', '서버', '가상'],
+     pair={1: [1], 2: [2], 3: [4], 4: [4]},
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='관리자 /bid-requests/{id}', pri='High', src=['CR-221']),
+
+dict(id='IT-10-223', flow='수주 전략', kind='예외', title='확인 결과를 선택하지 않으면 고객 확인을 저장할 수 없고 서버도 결과 없는 기록을 받지 않는다',
+     pre='IT-10-222 와 같은 입찰 건(작성 완료, 승인 전), 고객 확인을 기록하지 않은 조건 1개',
+     steps='1. 그 조건 줄의 「고객 확인」 을 누르고 결과를 선택하지 않은 채 내용만 적는다\n'
+           '2. POST /api/admin/bid-requests/{입찰 건 id}/win-strategy/confirmations 를 본문 {condition: 그 조건 글, note: "확인함"} 으로 부른다\n'
+           '3. 같은 요청을 result "UNKNOWN" 으로 부른다\n'
+           '4. GET /api/admin/bid-requests/{입찰 건 id}/win-strategy 를 부른다',
+     expect='1. 1단계 저장 단추가 잠겨 있다\n'
+            '2. 2단계, 3단계 응답이 400 이다\n'
+            '3. 4단계 strategy.confirmations 에 그 조건 줄이 없다',
+     judge=['가상', '서버', '서버'],
+     pair={1: [1], 2: [2, 3], 3: [4]},
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='관리자 /bid-requests/{id}', pri='High', src=['CR-221']),
+
+dict(id='IT-10-224', flow='수주 전략', kind='예외', title='같은 조건을 충족으로 기록한 뒤 미충족으로 다시 기록하면 한 줄로 결과가 바뀌고 반영 안내가 다시 보인다',
+     pre='IT-10-222 와 같은 입찰 건(작성 완료, 승인 전), 고객 확인을 기록하지 않은 조건 1개',
+     steps='1. 그 조건을 결과 「충족」, 내용 "보유 확인" 으로 기록한다\n'
+           '2. 같은 조건의 「고객 확인」 을 다시 눌러 창을 본다\n'
+           '3. 결과를 「미충족」 으로 바꾸고 내용 "보유하지 않음" 으로 저장한다\n'
+           '4. GET /api/admin/bid-requests/{입찰 건 id}/win-strategy 를 부른다',
+     expect='1. 2단계 창에 「충족」 이 선택되어 있고 내용 칸에 "보유 확인" 이 채워져 있다\n'
+            '2. 3단계 뒤 그 줄 고객 확인 열이 「미충족」, "보유하지 않음" 이고 막는 사유 아래 반영 안내가 보인다\n'
+            '3. 4단계 strategy.confirmations 에 그 조건이 한 줄이고 result 가 NOT_MET 이다',
+     judge=['가상', '가상', '서버'],
+     pair={1: [2], 2: [3], 3: [4]},
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-221']),
+
+dict(id='IT-10-225', flow='제출 검사', kind='정상', title='미충족 확인만 있는 결정 조건은 제출 검사에서 미해결이고 해소 근거를 적으면 해소, 지우면 다시 미해결이다',
+     pre='관리자 계정, 문서 작성 중이나 관리자 검토인 입찰 건 1건, 승인된 수주 전략에 결정 조건 하나의 미충족 고객 확인(회차 시작 전 기록)이 있고 그 조건에 관리자 해소 근거 없음',
+     steps='1. 입찰 상세 제출 검사 영역의 결정 조건을 본다\n'
+           '2. 그 조건의 「해소 근거 적기」 로 "협력사 등록증으로 수행합니다" 를 저장한다\n'
+           '3. 그 조건의 「삭제」 를 누른다\n'
+           '4. 각 단계 뒤 GET /api/admin/bid-requests/{입찰 건 id}/submission-check 의 그 조건 줄과 blockers 를 본다',
+     expect='1. 1단계 그 조건이 미해결 꼬리표이고 "고객 확인(미충족): <확인 내용>" 과 "고객이 충족하지 못한다고 확인한 조건입니다. 해소 근거를 적어야 해소됩니다" 가 보인다\n'
+            '2. 2단계 뒤 해소 꼬리표, "해소 근거: 협력사 등록증으로 수행합니다" 아래 고객 확인(미충족) 줄, 안내 줄 없음\n'
+            '3. 3단계 뒤 다시 미해결 꼬리표와 안내 줄\n'
+            '4. 4단계 resolved 가 false, true, false 로 바뀌고 confirmation.result 는 NOT_MET 그대로이며 CONDITION_UNRESOLVED 수가 그에 맞게 1 줄고 1 는다',
+     judge=['가상', '가상', '가상', '서버'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4]},
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='High', src=['CR-221']),
+
+dict(id='IT-10-226', flow='제출 검사', kind='예외', title='결과 칸이 생기기 전에 남긴 고객 확인은 충족으로 보이고 제출 검사 해소가 그대로다',
+     pre='V77 적용 전에 고객 확인을 남긴 입찰 건 1건(상용 시험 계정 건), 그 조건에 관리자 해소 근거 없음',
+     steps='1. V77 적용 뒤 DB 의 win_strategy_confirmations 에서 result 별 줄 수를 센다\n'
+           '2. 그 입찰 건 수주 전략 영역 조건 해소 표의 고객 확인 열을 본다\n'
+           '3. GET /api/admin/bid-requests/{입찰 건 id}/submission-check 의 그 조건 줄을 본다',
+     expect='1. 1단계 result 가 비어 있는 줄이 없고 적용 전 줄은 모두 MET 이다\n'
+            '2. 2단계 고객 확인 열에 「충족」 꼬리표와 앞 내용\n'
+            '3. 3단계 resolved true, confirmation.result MET',
+     judge=['서버', '가상', '서버'],
+     pair={1: [1], 2: [2], 3: [3]},
+     req=['BID-DOC-010'], fc=['BID-DOC-010', 'BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-221']),
+
+dict(id='IT-10-227', flow='AI 제안서 작성', kind='예외', title='절 작성과 절 검증 입력에는 충족 확인만 실리고 미충족 확인은 실리지 않는다',
+     pre='승인된 수주 전략에 충족 확인 1건과 미충족 확인 1건(둘 다 회차 시작 전 기록)이 있는 입찰 건 1건, 그 입찰의 절 1개',
+     steps='1. MCP get_section_context 를 그 절로 부른다\n'
+           '2. MCP get_section_verify_input 을 그 절로 부른다',
+     expect='1. 1단계 conditionConfirmations 가 충족 확인 한 줄이고 미충족 확인의 조건 글이 없다\n'
+            '2. 2단계 conditionConfirmations 가 1단계와 같다',
+     judge=['서버', '서버'],
+     pair={1: [1], 2: [2]},
+     req=['BID-DOC-009'], fc=['BID-DOC-010', 'BID-DOC-005'], screen='', pri='High', src=['CR-221']),
+
+dict(id='IT-10-228', flow='AI 제안서 작성', kind='예외', title='Aimbase 워크플로우 win-strategy 가 연결을 바꾸지 않고 미충족 확인 규칙이 든 지시문으로 올라간다',
+     pre='상용 Aimbase, 올리기 전에 받아 둔 상용 현행 win-strategy 정의',
+     steps='1. 올리기 전과 뒤의 win-strategy 정의 connection_id 를 맞댄다\n'
+           '2. 올린 지시문 1항과 9항을 본다',
+     expect='1. 1단계 connection_id 가 올리기 전과 같다\n'
+            '2. 2단계 1항 conditionConfirmations 설명에 result 가 있고, 9항에 result MET 은 RESOLVED, needsCustomer false, result NOT_MET 은 고객 충족으로 해소하지 않고 지시의 다른 해소 방법이 있을 때만 RESOLVED, 아니면 OPEN, 둘 다 needsCustomer false 이고 확인 필요를 올리지 않는다는 줄이 있다',
+     judge=['서버', '서버'],
+     pair={1: [1], 2: [2]},
+     req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='Aimbase 워크플로우', pri='High', src=['CR-221']),
 
 ]
