@@ -74,6 +74,12 @@ public class WinStrategyException extends RuntimeException {
                 "고객에게 확인한 내용을 적으세요");
     }
 
+    /** CR-221: 고객 확인은 충족, 미충족 가운데 하나를 받아야 기록한다 */
+    public static WinStrategyException confirmationResultRequired() {
+        return new WinStrategyException(HttpStatus.BAD_REQUEST, "CONFIRMATION_RESULT_REQUIRED", null, null,
+                "확인 결과를 선택하세요");
+    }
+
     /** BIZ-120: 지금 결정에 연결된 승인 전략이 있어야 문서 작성 중으로 전환한다 */
     public static WinStrategyException required() {
         return new WinStrategyException(HttpStatus.CONFLICT, "WIN_STRATEGY_REQUIRED", null, null,

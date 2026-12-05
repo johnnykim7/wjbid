@@ -728,10 +728,13 @@ public class ProposalMcpTool {
         return toJson(result);
     }
 
-    /** BIZ-109: 절 작성과 절 검증이 같은 고객 확인을 받는다. 제출 검사의 결정 조건 해소와 같은 목록이다 */
+    /** BIZ-109: 절 작성과 절 검증이 같은 고객 확인을 받는다. 미충족 확인은 근거가 아니라 충족 확인만 싣는다(CR-221) */
     private List<Map<String, Object>> conditionConfirmations(UUID bidRequestId) {
         List<Map<String, Object>> out = new ArrayList<>();
         for (var c : winStrategyService.confirmedConditions(bidRequestId)) {
+            if (!c.met()) {
+                continue;
+            }
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("condition", c.condition());
             m.put("note", c.note());

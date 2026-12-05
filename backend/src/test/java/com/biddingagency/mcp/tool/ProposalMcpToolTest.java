@@ -739,7 +739,8 @@ class ProposalMcpToolTest {
         java.time.LocalDateTime at = java.time.LocalDateTime.of(2026, 11, 22, 10, 0);
         given(winStrategyService.confirmedConditions(f.bidRequest.getId())).willReturn(List.of(
                 new com.biddingagency.domain.strategy.service.WinStrategyService.ConfirmedCondition(
-                        "보증 확보", "고객이 이행보증서 발급을 확인함", UUID.randomUUID(), at)));
+                        "보증 확보", com.biddingagency.domain.strategy.entity.ConfirmationResult.MET,
+                        "고객이 이행보증서 발급을 확인함", UUID.randomUUID(), at)));
         Map<String, Object> args = Map.of("sectionId", section.getId().toString());
 
         com.fasterxml.jackson.databind.JsonNode context = objectMapper.readTree(tool.getSectionContext(args));
@@ -753,6 +754,39 @@ class ProposalMcpToolTest {
                         "[{\"condition\":\"보증 확보\",\"note\":\"고객이 이행보증서 발급을 확인함\",\"confirmedAt\":\"2026-11-22T10:00\"}]",
                         "[{\"condition\":\"보증 확보\",\"note\":\"고객이 이행보증서 발급을 확인함\",\"confirmedAt\":\"2026-11-22T10:00\"}]",
                         "[\"보증 확보\",\"인력 확보\"]");
+    }
+
+    // TC-DOC-745: 미충족 확인은 근거가 아니라 절 작성과 절 검증 입력에 싣지 않는다 (CR-221, BIZ-109)
+    @Test
+    @DisplayName("IT-10-227 1 TC-DOC-745 절작성입력_미충족확인_뺌")
+    void 절작성입력_미충족확인_뺌() throws Exception {
+        ProposalSection section = f.section("Quality", List.of("REQ-001"));
+        givenMatrix(req1);
+        given(proposalService.getSection(section.getId())).willReturn(section);
+        given(proposalService.getChapter(f.chapter.getId())).willReturn(f.chapter);
+        given(proposalService.getBlocks(section.getId())).willReturn(List.of());
+        given(bidRequestService.findByIdWithDetails(f.bidRequest.getId())).willReturn(f.bidRequest);
+        given(bidAnalysisService.decisionConditions(f.bidRequest.getId())).willReturn(
+                new com.biddingagency.domain.analysis.service.BidAnalysisService.DecisionConditions(UUID.randomUUID(), List.of("보증 확보", "등록증 보유")));
+        java.time.LocalDateTime at = java.time.LocalDateTime.of(2026, 12, 5, 10, 0);
+        given(winStrategyService.confirmedConditions(f.bidRequest.getId())).willReturn(List.of(
+                new com.biddingagency.domain.strategy.service.WinStrategyService.ConfirmedCondition(
+                        "보증 확보", com.biddingagency.domain.strategy.entity.ConfirmationResult.MET,
+                        "고객이 이행보증서 발급을 확인함", UUID.randomUUID(), at),
+                new com.biddingagency.domain.strategy.service.WinStrategyService.ConfirmedCondition(
+                        "등록증 보유", com.biddingagency.domain.strategy.entity.ConfirmationResult.NOT_MET,
+                        "당사는 이 등록증을 보유하고 있지 않습니다", UUID.randomUUID(), at)));
+        Map<String, Object> args = Map.of("sectionId", section.getId().toString());
+
+        com.fasterxml.jackson.databind.JsonNode context = objectMapper.readTree(tool.getSectionContext(args));
+        com.fasterxml.jackson.databind.JsonNode verify = objectMapper.readTree(tool.getSectionVerifyInput(args));
+
+        org.assertj.core.api.Assertions.assertThat(List.of(
+                context.get("conditionConfirmations").toString(),
+                verify.get("conditionConfirmations").toString()))
+                .containsExactly(
+                        "[{\"condition\":\"보증 확보\",\"note\":\"고객이 이행보증서 발급을 확인함\",\"confirmedAt\":\"2026-12-05T10:00\"}]",
+                        "[{\"condition\":\"보증 확보\",\"note\":\"고객이 이행보증서 발급을 확인함\",\"confirmedAt\":\"2026-12-05T10:00\"}]");
     }
 
     // TC-DOC-357: 승인된 지금 수주 전략을 목차 설계 입력에 싣는다 (CR-171, BIZ-121)

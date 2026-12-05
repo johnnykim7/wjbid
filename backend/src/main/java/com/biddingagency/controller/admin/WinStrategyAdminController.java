@@ -3,6 +3,7 @@ package com.biddingagency.controller.admin;
 import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.strategy.dto.WinStrategyDto.Overview;
+import com.biddingagency.domain.strategy.entity.ConfirmationResult;
 import com.biddingagency.domain.strategy.entity.MethodChoice;
 import com.biddingagency.domain.strategy.service.WinStrategyService;
 import com.biddingagency.security.CustomUserDetails;
@@ -75,15 +76,16 @@ public class WinStrategyAdminController {
     }
 
     @PostMapping("/confirmations")
-    @Operation(summary = "결정 조건 고객 확인 기록", description = "작성 완료이고 승인 전인 지금 회차의 조건마다. 다시 쓰기 회차에서 해소로 작성된다(BIZ-124)")
+    @Operation(summary = "결정 조건 고객 확인 기록", description = "작성 완료이고 승인 전인 지금 회차의 조건마다 결과(MET, NOT_MET)와 내용. 충족 확인만 다시 쓰기 회차에서 해소로 작성된다(BIZ-124 CR-221)")
     public ResponseEntity<Overview> confirm(@PathVariable UUID id,
                                             @Valid @RequestBody ConfirmRequest request,
                                             @AuthenticationPrincipal CustomUserDetails userDetails) {
-        return ResponseEntity.ok(strategyService.confirm(id, request.condition(), request.note(),
+        return ResponseEntity.ok(strategyService.confirm(id, request.condition(), request.result(), request.note(),
                 userDetails.getMember().getId()));
     }
 
-    public record ConfirmRequest(@NotNull String condition, @Size(max = 1000) String note) {
+    /** result 가 비면 서비스가 CONFIRMATION_RESULT_REQUIRED 로 거부해 화면이 칸 오류를 보인다 */
+    public record ConfirmRequest(@NotNull String condition, ConfirmationResult result, @Size(max = 1000) String note) {
     }
 
     public record RerunRequest(@Size(max = 2000) String instruction) {

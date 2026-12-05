@@ -1,6 +1,8 @@
 import type { StateTone } from '../utils/bidState'
 import { docTypeLabel } from '../utils/documentType'
 import type { Person } from './bidAnalysis'
+import { CONFIRMATION_RESULT_LABEL } from './winStrategy'
+import type { ConfirmationResult } from './winStrategy'
 
 export type LineStatus =
   | 'MET'
@@ -50,12 +52,18 @@ export interface ConditionRow {
   confirmation: ConfirmationView | null
 }
 
-/** 승인된 수주 전략의 고객 확인 (CR-210, BIZ-109). 제출 검사에서는 지우지 않는다 */
+/** 승인된 수주 전략의 고객 확인 (CR-210, BIZ-109). 제출 검사에서는 지우지 않는다. 미충족은 해소가 아니다(CR-221) */
 export interface ConfirmationView {
+  result: ConfirmationResult
   note: string
   confirmedBy: string | null
   confirmedAt: string
 }
+
+export const confirmationLine = (c: ConfirmationView) =>
+  `고객 확인(${CONFIRMATION_RESULT_LABEL[c.result]}): ${c.note}`
+
+export const NOT_MET_UNRESOLVED_MESSAGE = '고객이 충족하지 못한다고 확인한 조건입니다. 해소 근거를 적어야 해소됩니다'
 
 export type PriceStatus = 'NOT_READY' | 'NOT_APPLICABLE' | 'INCOMPLETE' | 'COMPLETE'
 

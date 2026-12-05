@@ -35,7 +35,7 @@ public class WinStrategyMcpTool {
                 + "평가와 낙찰에 관한 공고 사실(보완 회차면 공고 사실 전부와 공고 원문 본문), 매트릭스 줄 요약. step STRATEGY: 공고 메타, "
                 + "평가 방식 판정 결과 evaluation{method, choice, effective, factors, conflicts}, 입찰 분석의 종합 분석 리포트와 캡처플랜, "
                 + "Bid/No-Bid 결정, 해소할 조건 goConditions, 고객 회사 칸, 고객 서류 사실, 참가 자격 답, 매트릭스 줄 요약, 다시 쓰기 지시, "
-                + "앞 단계 확인 필요.",
+                + "앞 단계 확인 필요, 관리자가 고객에게 확인한 조건 conditionConfirmations{condition, result(MET 충족, NOT_MET 미충족), note}.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
@@ -52,7 +52,8 @@ public class WinStrategyMcpTool {
                 + "앞 단계가 없으면 거부합니다. 본문 꼴이 틀리면 틀린 곳의 경로(예: hotButtons[0].reqIds[1])를 응답하고 거부하니 고쳐 "
                 + "다시 저장하세요. EVALUATION 을 저장하면 서버가 평가 방식(LPTA, TRADEOFF, UNKNOWN)을 계산해 응답의 effectiveMethod 로 "
                 + "줍니다. STRATEGY 의 method 는 그 값과 같아야 하고, conditionResolutions 의 condition 은 goConditions 와 글자 그대로 "
-                + "같아야 하며, reqIds 는 매트릭스에 있는 번호만 씁니다. STRATEGY 를 저장하면 작성 완료로 바꿉니다.",
+                + "같아야 하며, reqIds 는 매트릭스에 있는 번호만 씁니다. conditionConfirmations 의 result 가 MET 인 조건은 status RESOLVED, "
+                + "needsCustomer false 이고, NOT_MET 인 조건은 needsCustomer false 여야 합니다. STRATEGY 를 저장하면 작성 완료로 바꿉니다.",
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(

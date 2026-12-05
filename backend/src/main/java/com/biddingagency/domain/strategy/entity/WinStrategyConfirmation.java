@@ -39,6 +39,10 @@ public class WinStrategyConfirmation extends BaseEntity {
     @Column(name = "condition_hash", nullable = false, length = 64, columnDefinition = "CHAR(64)")
     private String conditionHash;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "result", nullable = false, length = 10)
+    private ConfirmationResult result;
+
     @Column(name = "note", nullable = false, length = 1000)
     private String note;
 
@@ -48,8 +52,9 @@ public class WinStrategyConfirmation extends BaseEntity {
     @Column(name = "confirmed_at", nullable = false)
     private LocalDateTime confirmedAt;
 
-    /** 같은 조건을 다시 기록하면 내용, 기록한 관리자, 시각을 바꾼다 */
-    public void rewrite(String note, UUID confirmedBy, LocalDateTime confirmedAt) {
+    /** 같은 조건을 다시 기록하면 결과, 내용, 기록한 관리자, 시각을 바꾼다 */
+    public void rewrite(ConfirmationResult result, String note, UUID confirmedBy, LocalDateTime confirmedAt) {
+        this.result = result;
         this.note = note;
         this.confirmedBy = confirmedBy;
         this.confirmedAt = confirmedAt;

@@ -327,8 +327,9 @@ export const chooseWinStrategyMethod = (bidRequestId: string, choice: string, re
 export const approveWinStrategy = (bidRequestId: string, note: string | null) =>
   api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/approve`, { note })
 
-export const confirmWinStrategyCondition = (bidRequestId: string, condition: string, note: string) =>
-  api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/confirmations`, { condition, note })
+export const confirmWinStrategyCondition = (bidRequestId: string, condition: string, result: 'MET' | 'NOT_MET',
+  note: string) =>
+  api.post(`/admin/bid-requests/${bidRequestId}/win-strategy/confirmations`, { condition, result, note })
 
 // CR-172 목차와 절 기획과 목차 확정 관문
 export const getProposalPlanning = (bidRequestId: string) =>

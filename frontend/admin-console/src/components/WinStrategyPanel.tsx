@@ -33,14 +33,19 @@ import {
   APPROVAL_NOTE_MAX,
   APPROVE_BLOCKER_LABEL,
   CONFIRMATION_NOTE_MAX,
+  CONFIRMATION_RESULTS,
+  CONFIRMATION_RESULT_LABEL,
   INSTRUCTION_MAX,
   METHOD_CHOICE_LABEL,
   METHOD_LABEL,
   METHOD_REASON_MAX,
   STRATEGY_STATUS_LABEL,
+  confirmationDialogDescription,
   unappliedConfirmationsMessage,
 } from './winStrategy'
-import type { MethodChoice, WinStrategy, WinStrategyOverview, WinStrategyStatus } from './winStrategy'
+import type {
+  ConfirmationResult, MethodChoice, WinStrategy, WinStrategyOverview, WinStrategyStatus,
+} from './winStrategy'
 import { Loading } from './LoadState'
 import { strategyResult, useAreaReport, type AreaReport } from './bidSteps'
 import { ToneBadge } from './StateBadge'
@@ -52,6 +57,7 @@ const TOO_LONG_MESSAGE = (max: number) => `${max}자까지 입력할 수 있습�
 const NO_RUN_MESSAGE = 'Bid/No-Bid 결정을 Go 나 조건부 Go 로 저장하면 수주 전략을 작성합니다'
 const NOTICE_NOT_READY_MESSAGE = '공고 분석이 끝나야 수주 전략을 작성할 수 있습니다'
 const CONFIRMATION_NOTE_REQUIRED_MESSAGE = '고객에게 확인한 내용을 적으세요'
+const CONFIRMATION_RESULT_REQUIRED_MESSAGE = '확인 결과를 선택하세요'
 const CONDITION_UNKNOWN_MESSAGE = '이 회차의 결정 조건이 아닙니다'
 
 const STATUS_TONE: Record<WinStrategyStatus, StateTone> = {
@@ -141,6 +147,7 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
   const [approvalError, setApprovalError] = useState('')
 
   const [confirmCondition, setConfirmCondition] = useState<string | null>(null)
+  const [confirmResult, setConfirmResult] = useState<ConfirmationResult | null>(null)
   const [confirmNote, setConfirmNote] = useState('')
   const [confirmError, setConfirmError] = useState('')
 
@@ -315,6 +322,7 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
 
   const openConfirm = (condition: string) => {
     const found = (strategy?.confirmations ?? []).find((c) => c.condition === condition)
+    setConfirmResult(found?.result ?? null)
     setConfirmNote(found?.note ?? '')
     setConfirmError('')
     setConfirmCondition(condition)
@@ -322,6 +330,10 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
 
   const confirm = async () => {
     if (confirmCondition === null) return
+    if (confirmResult === null) {
+      setConfirmError(CONFIRMATION_RESULT_REQUIRED_MESSAGE)
+      return
+    }
     if (!confirmNote.trim()) {
       setConfirmError(CONFIRMATION_NOTE_REQUIRED_MESSAGE)
       return
@@ -332,7 +344,7 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
     }
     setBusy(true)
     try {
-      const { data } = await confirmWinStrategyCondition(bidRequestId, confirmCondition, confirmNote.trim())
+      const { data } = await confirmWinStrategyCondition(bidRequestId, confirmCondition, confirmResult, confirmNote.trim())
       apply(data)
       setConfirmCondition(null)
     } catch (err) {
@@ -344,6 +356,8 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
           toast.error(CONDITION_UNKNOWN_MESSAGE)
           setConfirmCondition(null)
           load(true)
+        } else if (code === 'CONFIRMATION_RESULT_REQUIRED') {
+          setConfirmError(CONFIRMATION_RESULT_REQUIRED_MESSAGE)
         } else {
           setConfirmError(code === 'CONFIRMATION_NOTE_REQUIRED'
             ? CONFIRMATION_NOTE_REQUIRED_MESSAGE : TOO_LONG_MESSAGE(CONFIRMATION_NOTE_MAX))
@@ -507,15 +521,24 @@ export default function WinStrategyPanel({ bidRequestId, bidState, noticeId, rel
         open={confirmCondition !== null}
         onOpenChange={(open) => { if (!open) setConfirmCondition(null) }}
         title="고객 확인"
-        description="기록한 내용은 다음 회차 작성에 들어가고 그 조건은 해소로 작성됩니다. 다시 쓰기를 실행해야 반영됩니다"
+        description={confirmationDialogDescription(confirmResult)}
         confirmLabel="저장"
         onConfirm={confirm}
         isLoading={busy}
-        disabled={!confirmNote.trim()}
+        disabled={confirmResult === null || !confirmNote.trim()}
         error={confirmError || undefined}
       >
         <div className="space-y-3">
           <p className="text-sm text-foreground whitespace-pre-line rounded-md bg-muted px-3 py-2">{confirmCondition}</p>
+          <RadioGroup value={confirmResult ?? ''} disabled={busy} className="flex flex-wrap gap-5" aria-label="고객 확인"
+            onValueChange={(v) => { setConfirmResult(v as ConfirmationResult); setConfirmError('') }}>
+            {CONFIRMATION_RESULTS.map((r) => (
+              <div key={r} className="flex items-center gap-2">
+                <RadioGroupItem value={r} id={`win-confirm-result-${r}`} />
+                <Label htmlFor={`win-confirm-result-${r}`}>{CONFIRMATION_RESULT_LABEL[r]}</Label>
+              </div>
+            ))}
+          </RadioGroup>
           <div className="space-y-1">
             <Label htmlFor="win-confirm-note">고객에게 확인한 내용</Label>
             <Textarea id="win-confirm-note" rows={4} value={confirmNote} maxLength={CONFIRMATION_NOTE_MAX}

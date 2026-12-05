@@ -4,6 +4,7 @@ import com.biddingagency.domain.analysis.dto.BidAnalysisDto.Person;
 import com.biddingagency.domain.analysis.entity.BidDecision;
 import com.biddingagency.domain.strategy.WinStrategyException.ApproveBlocker;
 import com.biddingagency.domain.strategy.WinStrategyException.Reason;
+import com.biddingagency.domain.strategy.entity.ConfirmationResult;
 import com.biddingagency.domain.strategy.entity.EvaluationMethod;
 import com.biddingagency.domain.strategy.entity.MethodChoice;
 import com.biddingagency.domain.strategy.entity.WinStrategyStatus;
@@ -54,6 +55,7 @@ public final class WinStrategyDto {
     }
 
     /** 고객 확인 (CR-171 후속, BIZ-124). 회차의 입력 결정에 묶인 기록 */
-    public record Confirmation(String condition, String note, Person confirmedBy, LocalDateTime confirmedAt) {
+    public record Confirmation(String condition, ConfirmationResult result, String note, Person confirmedBy,
+                               LocalDateTime confirmedAt) {
     }
 }

@@ -37,8 +37,12 @@ export interface WinStrategy {
   unappliedConfirmations: number
 }
 
+/** 고객 확인 결과 (CR-221, BIZ-124) */
+export type ConfirmationResult = 'MET' | 'NOT_MET'
+
 export interface ConditionConfirmation {
   condition: string
+  result: ConfirmationResult
   note: string
   confirmedBy: Person | null
   confirmedAt: string | null
@@ -147,6 +151,25 @@ export const CONFIRMATION_NOTE_MAX = 1000
 
 export const unappliedConfirmationsMessage = (count: number) =>
   `고객 확인 ${count}건이 아직 반영되지 않았습니다. 다시 쓰기를 실행하세요`
+
+export const CONFIRMATION_RESULTS: ConfirmationResult[] = ['MET', 'NOT_MET']
+
+export const CONFIRMATION_RESULT_LABEL: Record<ConfirmationResult, string> = {
+  MET: '충족',
+  NOT_MET: '미충족',
+}
+
+export const CONFIRMATION_RESULT_TONE: Record<ConfirmationResult, 'success' | 'destructive'> = {
+  MET: 'success',
+  NOT_MET: 'destructive',
+}
+
+/** 고객 확인 창 설명. 미충족은 해소로 작성되지 않고 승인이 막힌다(T3-3 CR-221) */
+export function confirmationDialogDescription(result: ConfirmationResult | null): string {
+  return result === 'NOT_MET'
+    ? '미충족으로 기록한 조건은 해소로 작성되지 않고 승인이 막힙니다. 다른 해소 방법이 있으면 다시 쓰기 지시에 적으세요'
+    : '기록한 내용은 다음 회차 작성에 들어가고 충족으로 기록한 조건은 해소로 작성됩니다. 다시 쓰기를 실행해야 반영됩니다'
+}
 
 export function isTradeoff(method: EvaluationMethod | null | undefined): boolean {
   return method === 'TRADEOFF'

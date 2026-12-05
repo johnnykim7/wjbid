@@ -139,10 +139,18 @@ def pick_vault_docs(key, items, vault):
 
 
 def answer_condition(key, condition, context):
+    """가상 고객이 조건을 충족하는지(MET, NOT_MET)와 확인 내용을 답한다(CR-221, BIZ-124)."""
     prompt = (f"회사 자료:\n{company_text(key)}\n\n입찰 공고: {context}\n\n"
               f"입찰 대행사가 진행 전에 확인을 요청한 조건입니다.\n조건: {condition}\n\n"
-              "이 조건에 대한 회사의 확인 내용을 500자 이내로 답하십시오. 근거가 회사 자료의 어느 항목인지 함께 씁니다.")
-    return clean_note(ask_claude(CUSTOMER_SYSTEM, prompt))
+              "회사가 이 조건을 충족하면 MET, 충족하지 못하면 NOT_MET 으로 판단하고, 확인 내용을 500자 이내로 씁니다. "
+              "확인 내용에는 근거가 회사 자료의 어느 항목인지 함께 씁니다. "
+              '다음 JSON 하나만 출력합니다: {"result": "MET 또는 NOT_MET", "note": "<확인 내용>"}')
+    raw = ask_claude(CUSTOMER_SYSTEM, prompt)
+    m = re.search(r"\{.*\}", raw, re.S)
+    answer = json.loads(m.group(0)) if m else {}
+    if answer.get("result") not in ("MET", "NOT_MET") or not str(answer.get("note") or "").strip():
+        raise RuntimeError(f"가상 고객 답의 꼴이 틀림: {raw[:300]}")
+    return answer["result"], clean_note(str(answer["note"]))
 
 
 class Case:
@@ -313,14 +321,20 @@ class Case:
                 self.admin.post(self.bid("/win-strategy/method"),
                                 {"choice": "PROCEED_UNKNOWN", "reason": f"{NOTE}: 평가 방식 미확정 상태로 진행합니다."})
             if "CONDITION_OPEN" in blockers:
-                confirmed = {c["condition"] for c in s.get("confirmations") or []}
-                opened = [r["condition"] for r in (s.get("strategy") or {}).get("conditionResolutions") or []
-                          if r.get("status") != "RESOLVED" and r["condition"] not in confirmed]
+                results = {c["condition"]: c.get("result") for c in s.get("confirmations") or []}
+                unresolved = [r["condition"] for r in (s.get("strategy") or {}).get("conditionResolutions") or []
+                              if r.get("status") != "RESOLVED"]
+                opened = [c for c in unresolved if c not in results]
                 if not opened:
+                    not_met = [c for c in unresolved if results.get(c) == "NOT_MET"]
+                    if not_met:
+                        # 미충족 조건의 다른 해소 방법은 관리자가 정할 일이라 시뮬레이션이 지어내지 않는다
+                        raise RuntimeError(f"고객이 미충족으로 확인한 조건이 있어 수주 전략을 승인할 수 없음: {not_met}")
                     raise RuntimeError(f"열린 조건이 있으나 답할 조건을 찾지 못함: {blockers}")
                 for cond in opened:
-                    note = answer_condition(self.key, cond, context)
-                    self.admin.post(self.bid("/win-strategy/confirmations"), {"condition": cond, "note": note})
+                    result, note = answer_condition(self.key, cond, context)
+                    self.admin.post(self.bid("/win-strategy/confirmations"),
+                                    {"condition": cond, "result": result, "note": note})
                     answered.append(cond)
                 self.admin.post(self.bid("/win-strategy/rerun"), {})
                 continue

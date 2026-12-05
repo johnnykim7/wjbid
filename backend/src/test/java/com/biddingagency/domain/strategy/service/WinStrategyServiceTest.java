@@ -17,6 +17,7 @@ import com.biddingagency.domain.strategy.WinStrategyException;
 import com.biddingagency.domain.strategy.WinStrategyException.ApproveBlocker;
 import com.biddingagency.domain.strategy.WinStrategyException.Reason;
 import com.biddingagency.domain.strategy.dto.WinStrategyDto.Overview;
+import com.biddingagency.domain.strategy.entity.ConfirmationResult;
 import com.biddingagency.domain.strategy.entity.EvaluationMethod;
 import com.biddingagency.domain.strategy.entity.EvaluationRating;
 import com.biddingagency.domain.strategy.entity.MethodChoice;
@@ -520,10 +521,15 @@ class WinStrategyServiceTest {
         return done(new EvaluationRating[]{PASS_FAIL}, gateStrategy("LPTA", List.of(COND), "OPEN"));
     }
 
-    /** 회차가 끝난 뒤 시각에 고객 확인을 기록한다 */
+    /** 회차가 끝난 뒤 시각에 충족 확인을 기록한다 */
     private Overview confirmLater(String note) {
+        return confirmLater(ConfirmationResult.MET, note);
+    }
+
+    /** 회차가 끝난 뒤 시각에 고객 확인을 그 결과로 기록한다 (CR-221) */
+    private Overview confirmLater(ConfirmationResult result, String note) {
         clock.advance(Duration.ofMinutes(1));
-        return service.confirm(bid.getId(), COND, note, adminId);
+        return service.confirm(bid.getId(), COND, result, note, adminId);
     }
 
     private WinStrategy rerunLater() {
@@ -577,7 +583,7 @@ class WinStrategyServiceTest {
     void 고객확인기록_목록에없는조건_400() {
         doneWithOpenCondition();
 
-        assertThat(codeOf(() -> service.confirm(bid.getId(), "없는 조건", "확인함", adminId)))
+        assertThat(codeOf(() -> service.confirm(bid.getId(), "없는 조건", ConfirmationResult.MET, "확인함", adminId)))
                 .isEqualTo("CONDITION_UNKNOWN");
     }
 
@@ -586,7 +592,7 @@ class WinStrategyServiceTest {
     void 고객확인기록_빈내용_400() {
         doneWithOpenCondition();
 
-        assertThat(codeOf(() -> service.confirm(bid.getId(), COND, "  ", adminId)))
+        assertThat(codeOf(() -> service.confirm(bid.getId(), COND, ConfirmationResult.MET, "  ", adminId)))
                 .isEqualTo("CONFIRMATION_NOTE_REQUIRED");
     }
 
@@ -595,7 +601,7 @@ class WinStrategyServiceTest {
     void 고객확인기록_작성중_409() {
         decide(BidDecision.GO, null);
 
-        assertThat(reasonOf(() -> service.confirm(bid.getId(), COND, "확인함", adminId))).isEqualTo(Reason.NOT_DONE);
+        assertThat(reasonOf(() -> service.confirm(bid.getId(), COND, ConfirmationResult.MET, "확인함", adminId))).isEqualTo(Reason.NOT_DONE);
     }
 
     @Test
@@ -604,7 +610,7 @@ class WinStrategyServiceTest {
         doneLpta();
         service.approve(bid.getId(), null, adminId);
 
-        assertThat(reasonOf(() -> service.confirm(bid.getId(), COND, "확인함", adminId)))
+        assertThat(reasonOf(() -> service.confirm(bid.getId(), COND, ConfirmationResult.MET, "확인함", adminId)))
                 .isEqualTo(Reason.ALREADY_APPROVED);
     }
 
@@ -615,7 +621,7 @@ class WinStrategyServiceTest {
         clock.advance(Duration.ofMinutes(1));
         analysis.decide(BidDecision.GO, null, adminId, now());
 
-        assertThat(reasonOf(() -> service.confirm(bid.getId(), COND, "확인함", adminId)))
+        assertThat(reasonOf(() -> service.confirm(bid.getId(), COND, ConfirmationResult.MET, "확인함", adminId)))
                 .isEqualTo(Reason.DECISION_CHANGED);
     }
 
@@ -628,7 +634,7 @@ class WinStrategyServiceTest {
         WinStrategy next = rerunLater();
 
         assertThat(service.conditionConfirmations(next))
-                .containsExactly(Map.of("condition", COND, "note", "고객이 이행보증서 발급을 확인함"));
+                .containsExactly(Map.of("condition", COND, "result", "MET", "note", "고객이 이행보증서 발급을 확인함"));
     }
 
     @Test
@@ -686,6 +692,121 @@ class WinStrategyServiceTest {
         rerunLater();
 
         assertThat(service.overview(bid.getId()).strategy().unappliedConfirmations()).isZero();
+    }
+
+    private static final String COND_2 = "등록증 보유";
+
+    /** 결정 조건 둘이 미해소인 작성 완료 회차 */
+    private WinStrategy doneWithTwoOpenConditions() {
+        given(analysisService.decisionConditions(bid.getId()))
+                .willAnswer(inv -> new DecisionConditions(analysis.getId(), List.of(COND, COND_2)));
+        return done(new EvaluationRating[]{PASS_FAIL}, gateStrategy("LPTA", List.of(COND, COND_2), "OPEN"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> notMetResolution(String status, boolean needsCustomer) {
+        Map<String, Object> body = gateStrategy("LPTA", List.of(COND), status);
+        ((Map<String, Object>) ((List<Object>) body.get("conditionResolutions")).get(0)).put("needsCustomer", needsCustomer);
+        return body;
+    }
+
+    /** 미충족 확인을 기록하고 그 확인을 입력으로 받은 다음 회차를 평가 방식까지 저장한다 */
+    private WinStrategy notMetThenRerun() {
+        doneWithOpenCondition();
+        confirmLater(ConfirmationResult.NOT_MET, "당사는 이 등록증을 보유하고 있지 않습니다");
+        WinStrategy next = rerunLater();
+        service.save(bid.getId(), next.getId(), Part.EVALUATION, evaluation(PASS_FAIL), List.of());
+        return next;
+    }
+
+    @Test
+    @DisplayName("IT-10-222 2 TC-DOC-737 고객확인기록_미충족_개요에실림")
+    void 고객확인기록_미충족_개요에실림() {
+        doneWithOpenCondition();
+
+        Overview o = confirmLater(ConfirmationResult.NOT_MET, "당사는 이 등록증을 보유하고 있지 않습니다");
+
+        assertThat(List.<Object>of(o.strategy().confirmations().get(0).result(), o.strategy().confirmations().get(0).note()))
+                .containsExactly(ConfirmationResult.NOT_MET, "당사는 이 등록증을 보유하고 있지 않습니다");
+    }
+
+    @Test
+    @DisplayName("IT-10-223 2 TC-DOC-738 고객확인기록_결과없음_거부")
+    void 고객확인기록_결과없음_거부() {
+        doneWithOpenCondition();
+
+        String code = codeOf(() -> service.confirm(bid.getId(), COND, null, "확인함", adminId));
+
+        assertThat(List.<Object>of(code, service.overview(bid.getId()).strategy().confirmations().size()))
+                .containsExactly("CONFIRMATION_RESULT_REQUIRED", 0);
+    }
+
+    @Test
+    @DisplayName("IT-10-224 3 TC-DOC-739 고객확인기록_같은조건다시_결과바뀜")
+    void 고객확인기록_같은조건다시_결과바뀜() {
+        doneWithOpenCondition();
+        confirmLater(ConfirmationResult.MET, "보유 확인");
+
+        Overview o = confirmLater(ConfirmationResult.NOT_MET, "보유하지 않음");
+
+        assertThat(List.<Object>of(o.strategy().confirmations().size(), o.strategy().confirmations().get(0).result(),
+                o.strategy().confirmations().get(0).note()))
+                .containsExactly(1, ConfirmationResult.NOT_MET, "보유하지 않음");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-740 전략입력_고객확인_결과실림")
+    void 전략입력_고객확인_결과실림() {
+        doneWithTwoOpenConditions();
+        clock.advance(Duration.ofMinutes(1));
+        service.confirm(bid.getId(), COND, ConfirmationResult.MET, "발급 확인", adminId);
+        service.confirm(bid.getId(), COND_2, ConfirmationResult.NOT_MET, "보유하지 않음", adminId);
+
+        WinStrategy next = rerunLater();
+
+        assertThat(service.conditionConfirmations(next)).containsExactly(
+                Map.of("condition", COND, "result", "MET", "note", "발급 확인"),
+                Map.of("condition", COND_2, "result", "NOT_MET", "note", "보유하지 않음"));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-741 전략저장_미충족확인조건OPEN_DONE")
+    void 전략저장_미충족확인조건OPEN_DONE() {
+        WinStrategy next = notMetThenRerun();
+
+        service.save(bid.getId(), next.getId(), Part.STRATEGY, notMetResolution("OPEN", false), List.of());
+
+        assertThat(next.getStatus()).isEqualTo(WinStrategyStatus.DONE);
+    }
+
+    @Test
+    @DisplayName("IT-10-225 TC-DOC-742 전략저장_미충족확인조건RESOLVED_DONE")
+    void 전략저장_미충족확인조건RESOLVED_DONE() {
+        WinStrategy next = notMetThenRerun();
+
+        service.save(bid.getId(), next.getId(), Part.STRATEGY, notMetResolution("RESOLVED", false), List.of());
+
+        assertThat(next.getStatus()).isEqualTo(WinStrategyStatus.DONE);
+    }
+
+    @Test
+    @DisplayName("IT-10-222 3 TC-DOC-743 전략저장_미충족확인조건고객확인필요_거부")
+    void 전략저장_미충족확인조건고객확인필요_거부() {
+        WinStrategy next = notMetThenRerun();
+
+        assertThatThrownBy(() -> service.save(bid.getId(), next.getId(), Part.STRATEGY,
+                notMetResolution("OPEN", true), List.of()))
+                .hasMessageStartingWith("conditionResolutions[0]");
+    }
+
+    @Test
+    @DisplayName("IT-10-222 4 TC-DOC-744 승인_미충족확인조건OPEN_막힘")
+    void 승인_미충족확인조건OPEN_막힘() {
+        WinStrategy next = notMetThenRerun();
+        service.save(bid.getId(), next.getId(), Part.STRATEGY, notMetResolution("OPEN", false), List.of());
+
+        assertThat(blockersOf(() -> service.approve(bid.getId(), null, adminId)))
+                .containsExactly(ApproveBlocker.CONDITION_OPEN);
     }
 
     /** 고객 확인을 기록하고 그 확인을 입력으로 받은 다음 회차를 작성 완료까지 만든다. 기록 시각을 돌려준다 */

@@ -1545,7 +1545,7 @@ app.aimbase:
 
 | API | 바뀌는 것 |
 |-----|----------|
-| `POST /admin/bid-requests/{id}/win-strategy/confirmations` | 요청에 `result`(MET, NOT_MET) 필수. 없거나 다른 값이면 400 검증 오류이고 기록하지 않는다. 같은 조건을 다시 기록하면 result 도 바뀐다 |
+| `POST /admin/bid-requests/{id}/win-strategy/confirmations` | 요청에 `result`(MET, NOT_MET) 필수. 없으면 400 `CONFIRMATION_RESULT_REQUIRED`("확인 결과를 선택하세요"), 다른 값이면 400(요청 본문 해석 오류)이고 둘 다 기록하지 않는다. 같은 조건을 다시 기록하면 result 도 바뀐다 |
 | `GET /admin/bid-requests/{id}/win-strategy` | `strategy.confirmations[]` 줄에 `result` |
 | `GET /admin/bid-requests/{id}/submission-check` | `conditions[].confirmation` 에 `result`. `resolved` 는 `note`(관리자 해소 근거)가 있거나 `confirmation.result` 가 MET 이면 true 다. NOT_MET 이면 note 가 있어야 true 이고, `blockers[]` 의 CONDITION_UNRESOLVED 는 resolved false 인 조건을 센다 |
 

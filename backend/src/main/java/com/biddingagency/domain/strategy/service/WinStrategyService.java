@@ -18,6 +18,7 @@ import com.biddingagency.domain.strategy.WinStrategyException.Reason;
 import com.biddingagency.domain.strategy.dto.WinStrategyDto.Confirmation;
 import com.biddingagency.domain.strategy.dto.WinStrategyDto.Overview;
 import com.biddingagency.domain.strategy.dto.WinStrategyDto.Strategy;
+import com.biddingagency.domain.strategy.entity.ConfirmationResult;
 import com.biddingagency.domain.strategy.entity.EvaluationMethod;
 import com.biddingagency.domain.strategy.entity.EvaluationRating;
 import com.biddingagency.domain.strategy.entity.MethodChoice;
@@ -189,11 +190,14 @@ public class WinStrategyService {
     }
 
     /**
-     * 고객 확인 기록(BIZ-124). 지금 회차가 그 결정으로 작성 완료되고 승인 전일 때, 그 회차의 조건마다 남긴다.
+     * 고객 확인 기록(BIZ-124). 지금 회차가 그 결정으로 작성 완료되고 승인 전일 때, 그 회차의 조건마다 결과와 내용을 남긴다.
      * 기록은 회차의 입력 결정에 묶이고 같은 조건을 다시 기록하면 바뀐다. 승인 조건은 바뀌지 않아 다시 쓰기로 반영한다
      */
     @Transactional
-    public Overview confirm(UUID bidRequestId, String condition, String note, UUID adminId) {
+    public Overview confirm(UUID bidRequestId, String condition, ConfirmationResult result, String note, UUID adminId) {
+        if (result == null) {
+            throw WinStrategyException.confirmationResultRequired();
+        }
         String trimmed = blankToNull(note);
         if (trimmed == null) {
             throw WinStrategyException.confirmationNoteRequired();
@@ -223,18 +227,19 @@ public class WinStrategyService {
         LocalDateTime now = now();
         confirmationRepository.findByBidAnalysisIdAndInputDecidedAtAndConditionHash(
                         current.getBidAnalysisId(), current.getInputDecidedAt(), hash)
-                .ifPresentOrElse(c -> c.rewrite(trimmed, adminId, now),
+                .ifPresentOrElse(c -> c.rewrite(result, trimmed, adminId, now),
                         () -> confirmationRepository.save(WinStrategyConfirmation.builder()
                                 .bidRequestId(bidRequestId)
                                 .bidAnalysisId(current.getBidAnalysisId())
                                 .inputDecidedAt(current.getInputDecidedAt())
                                 .conditionText(condition)
                                 .conditionHash(hash)
+                                .result(result)
                                 .note(trimmed)
                                 .confirmedBy(adminId)
                                 .confirmedAt(now)
                                 .build()));
-        log.info("[CR-171] 고객 확인 기록: bidRequest={}, strategy={}", bidRequestId, current.getId());
+        log.info("[CR-171] 고객 확인 기록: bidRequest={}, strategy={}, result={}", bidRequestId, current.getId(), result);
         return overviewOf(bidRequest);
     }
 
@@ -245,6 +250,7 @@ public class WinStrategyService {
         for (WinStrategyConfirmation c : appliedConfirmations(strategy)) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("condition", c.getConditionText());
+            m.put("result", c.getResult().name());
             m.put("note", c.getNote());
             out.add(m);
         }
@@ -269,11 +275,17 @@ public class WinStrategyService {
         Set<String> texts = Set.copyOf(dc.texts());
         return appliedConfirmations(current).stream()
                 .filter(c -> texts.contains(c.getConditionText()))
-                .map(c -> new ConfirmedCondition(c.getConditionText(), c.getNote(), c.getConfirmedBy(), c.getConfirmedAt()))
+                .map(c -> new ConfirmedCondition(c.getConditionText(), c.getResult(), c.getNote(), c.getConfirmedBy(),
+                        c.getConfirmedAt()))
                 .toList();
     }
 
-    public record ConfirmedCondition(String condition, String note, UUID confirmedBy, LocalDateTime confirmedAt) {
+    /** result 가 MET 인 것만 해소와 절 작성 근거가 된다(BIZ-109 CR-221) */
+    public record ConfirmedCondition(String condition, ConfirmationResult result, String note, UUID confirmedBy,
+                                     LocalDateTime confirmedAt) {
+        public boolean met() {
+            return result.met();
+        }
     }
 
     // ─── 입찰 분석 결정과 상태 전이 ─────────────────────────────────────
@@ -394,8 +406,9 @@ public class WinStrategyService {
                 if (s.getEvaluationJson() == null) {
                     throw new IllegalArgumentException("평가 방식 판정(EVALUATION)을 먼저 저장해야 합니다");
                 }
-                Set<String> confirmed = appliedConfirmations(s).stream()
-                        .map(WinStrategyConfirmation::getConditionText).collect(Collectors.toSet());
+                Map<String, ConfirmationResult> confirmed = appliedConfirmations(s).stream()
+                        .collect(Collectors.toMap(WinStrategyConfirmation::getConditionText,
+                                WinStrategyConfirmation::getResult, (a, b) -> b));
                 WinStrategyBodyValidator.strategy(body, s.effectiveMethod(), goConditions(s), matrixReqIds(bidRequestId),
                         confirmed);
                 s.markDone(toJson(body), now());
@@ -581,7 +594,7 @@ public class WinStrategyService {
                 parse(s.getStrategyJson()), parseQuestions(s.getQuestionsJson()),
                 analysisService.person(s.getApprovedBy()), s.getApprovedAt(), s.getApprovalNote(),
                 analysisService.person(s.getStartedBy()),
-                confirmations.stream().map(c -> new Confirmation(c.getConditionText(), c.getNote(),
+                confirmations.stream().map(c -> new Confirmation(c.getConditionText(), c.getResult(), c.getNote(),
                         analysisService.person(c.getConfirmedBy()), c.getConfirmedAt())).toList(),
                 unapplied);
     }

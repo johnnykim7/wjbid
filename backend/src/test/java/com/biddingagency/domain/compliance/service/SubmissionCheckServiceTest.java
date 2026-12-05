@@ -33,6 +33,7 @@ import com.biddingagency.domain.proposal.service.FormFillService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.proposal.service.VerificationLogService;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
+import com.biddingagency.domain.strategy.entity.ConfirmationResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -348,15 +349,20 @@ class SubmissionCheckServiceTest {
     private static final LocalDateTime CONFIRMED_AT = LocalDateTime.of(2026, 11, 20, 9, 30);
     private static final UUID CONFIRMED_BY = UUID.randomUUID();
 
-    /** 결정 조건 둘. 첫 조건에 승인된 수주 전략의 고객 확인을 둔다 */
+    /** 결정 조건 둘. 첫 조건에 승인된 수주 전략의 충족 확인을 둔다 */
     private void givenTwoConditionsFirstConfirmed() {
+        givenTwoConditionsFirstConfirmed(ConfirmationResult.MET);
+    }
+
+    /** 결정 조건 둘. 첫 조건에 승인된 수주 전략의 고객 확인을 그 결과로 둔다 (CR-221) */
+    private void givenTwoConditionsFirstConfirmed(ConfirmationResult result) {
         record(shall(), FulfillmentStatus.FULFILLED);
         givenVerdict(Verdict.PASS);
         given(bidAnalysisService.decisionConditions(bidRequestId))
                 .willReturn(new BidAnalysisService.DecisionConditions(ANALYSIS_ID, List.of("보증 확보", "인력 확보")));
         given(winStrategyService.confirmedConditions(bidRequestId)).willReturn(List.of(
                 new com.biddingagency.domain.strategy.service.WinStrategyService.ConfirmedCondition(
-                        "보증 확보", "고객이 이행보증서 발급을 확인함", CONFIRMED_BY, CONFIRMED_AT)));
+                        "보증 확보", result, "고객이 이행보증서 발급을 확인함", CONFIRMED_BY, CONFIRMED_AT)));
         given(bidAnalysisService.person(CONFIRMED_BY))
                 .willReturn(new com.biddingagency.domain.analysis.dto.BidAnalysisDto.Person(CONFIRMED_BY, "운영자"));
     }
@@ -385,7 +391,7 @@ class SubmissionCheckServiceTest {
         SubmissionCheckService.ConditionRow row = check.conditions().get(0);
         assertThat(List.<Object>of(row.resolved(), row.note() == null, row.confirmation(), unresolvedCount(check)))
                 .containsExactly(true, true, new SubmissionCheckService.ConfirmationView(
-                        "고객이 이행보증서 발급을 확인함", "운영자", CONFIRMED_AT), 1L);
+                        "MET", "고객이 이행보증서 발급을 확인함", "운영자", CONFIRMED_AT), 1L);
     }
 
     @Test
@@ -414,6 +420,52 @@ class SubmissionCheckServiceTest {
 
         assertThat(List.<Object>of(row.resolved(), row.note() == null, row.confirmation() != null))
                 .containsExactly(true, true, true);
+    }
+
+    /** 관리자 근거를 지우면 저장소에서도 빠지게 한다 */
+    private SubmissionCheckNote deletableConditionNote(int index) {
+        SubmissionCheckNote note = conditionNote(index);
+        given(noteRepository.findByBidRequestIdAndTargetTypeAndTargetKey(bidRequestId,
+                SubmissionNoteTarget.DECISION_CONDITION, ANALYSIS_ID + ":" + index)).willReturn(Optional.of(note));
+        org.mockito.Mockito.doAnswer(inv -> notes.remove(inv.<SubmissionCheckNote>getArgument(0)))
+                .when(noteRepository).delete(any(SubmissionCheckNote.class));
+        return note;
+    }
+
+    @Test
+    @DisplayName("IT-10-225 4 TC-COMP-101 결정조건_미충족확인만있음_미해결")
+    void 결정조건_미충족확인만있음_미해결() {
+        givenTwoConditionsFirstConfirmed(ConfirmationResult.NOT_MET);
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        SubmissionCheckService.ConditionRow row = check.conditions().get(0);
+        assertThat(List.<Object>of(row.resolved(), row.confirmation().result(), unresolvedCount(check)))
+                .containsExactly(false, "NOT_MET", 2L);
+    }
+
+    @Test
+    @DisplayName("IT-10-225 4 TC-COMP-102 결정조건_미충족확인과근거_해소")
+    void 결정조건_미충족확인과근거_해소() {
+        givenTwoConditionsFirstConfirmed(ConfirmationResult.NOT_MET);
+        conditionNote(0);
+
+        SubmissionCheckService.ConditionRow row = service.check(bidRequestId).conditions().get(0);
+
+        assertThat(List.<Object>of(row.resolved(), row.note().reason(), row.confirmation().result()))
+                .containsExactly(true, "관리자 해소 근거", "NOT_MET");
+    }
+
+    @Test
+    @DisplayName("IT-10-225 4 TC-COMP-103 결정조건_미충족확인_근거지우면_미해결")
+    void 결정조건_미충족확인_근거지우면_미해결() {
+        givenTwoConditionsFirstConfirmed(ConfirmationResult.NOT_MET);
+        deletableConditionNote(0);
+
+        SubmissionCheckService.ConditionRow row = service.clearCondition(bidRequestId, ANALYSIS_ID + ":0").conditions().get(0);
+
+        assertThat(List.<Object>of(row.resolved(), row.note() == null, row.confirmation() != null))
+                .containsExactly(false, true, true);
     }
 
     @Test

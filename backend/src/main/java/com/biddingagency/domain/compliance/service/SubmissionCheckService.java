@@ -430,11 +430,12 @@ public class SubmissionCheckService {
             String text = current.texts().get(i);
             SubmissionCheckNote note = notes.get(noteKey(SubmissionNoteTarget.DECISION_CONDITION, key));
             WinStrategyService.ConfirmedCondition c = confirmed.get(text);
-            // BIZ-109: 관리자 해소 근거나 승인된 수주 전략의 고객 확인 가운데 하나라도 있으면 해소다
-            rows.add(new ConditionRow(key, text, note != null || c != null,
+            // BIZ-109: 관리자 해소 근거나 승인된 수주 전략의 충족 확인 가운데 하나라도 있으면 해소다. 미충족 확인은 근거가 있어야 해소다(CR-221)
+            rows.add(new ConditionRow(key, text, note != null || (c != null && c.met()),
                     note == null ? null
                             : new NoteView(note.getDisposition().name(), note.getReason(), null, note.getDecidedBy(), note.getDecidedAt()),
-                    c == null ? null : new ConfirmationView(c.note(), personName(c.confirmedBy()), c.confirmedAt())));
+                    c == null ? null : new ConfirmationView(c.result().name(), c.note(), personName(c.confirmedBy()),
+                            c.confirmedAt())));
         }
         return rows;
     }
@@ -589,8 +590,8 @@ public class SubmissionCheckService {
     public record ConditionRow(String key, String text, boolean resolved, NoteView note, ConfirmationView confirmation) {
     }
 
-    /** 수주 전략에서 기록한 고객 확인 (CR-171 후속, BIZ-124) */
-    public record ConfirmationView(String note, String confirmedBy, LocalDateTime confirmedAt) {
+    /** 수주 전략에서 기록한 고객 확인 (CR-171 후속, BIZ-124). result 는 MET, NOT_MET (CR-221) */
+    public record ConfirmationView(String result, String note, String confirmedBy, LocalDateTime confirmedAt) {
     }
 
     public record NoteView(String disposition, String reason, String sourceRef, String decidedBy, LocalDateTime decidedAt) {

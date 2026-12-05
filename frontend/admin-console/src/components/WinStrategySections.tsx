@@ -10,6 +10,8 @@ import {
   AXIS_ORDER,
   BLUE_TEAM_CHECKS,
   BLUE_TEAM_RESULT_LABEL,
+  CONFIRMATION_RESULT_LABEL,
+  CONFIRMATION_RESULT_TONE,
   DELIVERY_LABEL,
   DELIVERY_ORDER,
   POSITION_LABEL,
@@ -206,6 +208,9 @@ function ConfirmationCell({ condition, confirmations, onConfirm }: ConfirmationP
     <div className="space-y-1.5">
       {found && (
         <>
+          {found.result && (
+            <Tag tone={CONFIRMATION_RESULT_TONE[found.result]}>{CONFIRMATION_RESULT_LABEL[found.result]}</Tag>
+          )}
           <p className="whitespace-pre-line">{found.note}</p>
           <p className="text-xs text-muted-foreground">{found.confirmedBy?.name ?? '-'} · {formatDateTime(found.confirmedAt)}</p>
         </>

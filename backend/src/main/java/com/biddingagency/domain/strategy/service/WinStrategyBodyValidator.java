@@ -1,5 +1,6 @@
 package com.biddingagency.domain.strategy.service;
 
+import com.biddingagency.domain.strategy.entity.ConfirmationResult;
 import com.biddingagency.domain.strategy.entity.EvaluationMethod;
 import com.biddingagency.domain.strategy.entity.EvaluationRating;
 
@@ -87,12 +88,15 @@ public final class WinStrategyBodyValidator {
      */
     public static void strategy(Map<String, Object> body, EvaluationMethod effective, List<String> goConditions,
                                 Set<String> matrixReqIds) {
-        strategy(body, effective, goConditions, matrixReqIds, Set.of());
+        strategy(body, effective, goConditions, matrixReqIds, Map.of());
     }
 
-    /** confirmedConditions 는 그 회차가 받은 고객 확인의 조건이다. 그 조건의 줄은 해소로 써야 한다(BIZ-124) */
+    /**
+     * confirmations 는 그 회차가 받은 고객 확인의 조건과 결과다. 충족 조건의 줄은 해소로 쓰고, 미충족 조건은 고객 충족으로
+     * 해소하지 않으며 지시에 다른 해소 방법이 있을 때만 해소로 쓴다. 둘 다 고객에게 다시 묻지 않는다(BIZ-124 CR-221)
+     */
     public static void strategy(Map<String, Object> body, EvaluationMethod effective, List<String> goConditions,
-                                Set<String> matrixReqIds, Set<String> confirmedConditions) {
+                                Set<String> matrixReqIds, Map<String, ConfirmationResult> confirmations) {
         if (!effective.name().equals(body.get("method"))) {
             throw invalid("method", "이 회차가 따르는 평가 방식 " + effective.name() + " 여야 합니다");
         }
@@ -118,7 +122,7 @@ public final class WinStrategyBodyValidator {
         }
         delivery(array(body.get("delivery"), "delivery"));
         conditionResolutions(array(body.get("conditionResolutions"), "conditionResolutions"), goConditions,
-                confirmedConditions);
+                confirmations);
 
         if (tradeoff || body.get("winningTheme") != null) {
             winningTheme(object(body.get("winningTheme"), "winningTheme"), tradeoff);
@@ -232,7 +236,7 @@ public final class WinStrategyBodyValidator {
 
     /** BIZ-119: 조건은 회차 입력 조건과 글자 그대로 같고, 조건마다 한 줄이다 */
     private static void conditionResolutions(List<Object> rows, List<String> goConditions,
-                                             Set<String> confirmedConditions) {
+                                             Map<String, ConfirmationResult> confirmations) {
         List<String> remaining = new ArrayList<>(goConditions);
         for (int i = 0; i < rows.size(); i++) {
             String p = "conditionResolutions[" + i + "]";
@@ -243,9 +247,13 @@ public final class WinStrategyBodyValidator {
             }
             text(c.get("resolution"), p + ".resolution");
             String status = oneOf(c.get("status"), RESOLUTION_STATUSES, p + ".status");
-            if (confirmedConditions.contains(condition)
+            ConfirmationResult confirmed = confirmations.get(condition);
+            if (confirmed == ConfirmationResult.MET
                     && (!"RESOLVED".equals(status) || !Boolean.FALSE.equals(c.get("needsCustomer")))) {
-                throw invalid(p, "고객 확인(conditionConfirmations)이 있는 조건은 status RESOLVED, needsCustomer false 여야 합니다");
+                throw invalid(p, "고객 확인(conditionConfirmations) result 가 MET 인 조건은 status RESOLVED, needsCustomer false 여야 합니다");
+            }
+            if (confirmed == ConfirmationResult.NOT_MET && !Boolean.FALSE.equals(c.get("needsCustomer"))) {
+                throw invalid(p, "고객 확인(conditionConfirmations) result 가 NOT_MET 인 조건은 needsCustomer false 여야 합니다");
             }
         }
         if (!remaining.isEmpty()) {

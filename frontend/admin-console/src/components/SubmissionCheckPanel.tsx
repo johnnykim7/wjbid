@@ -57,6 +57,8 @@ import {
   VERDICT,
   blockerLabel,
   finalFileLabel,
+  NOT_MET_UNRESOLVED_MESSAGE,
+  confirmationLine,
   finalHitPlace,
   foldLines,
   formatNumber,
@@ -709,7 +711,10 @@ export default function SubmissionCheckPanel({
                     <p className="whitespace-pre-wrap text-xs text-muted-foreground">해소 근거: {c.note.reason}</p>
                   )}
                   {c.confirmation && (
-                    <p className="whitespace-pre-wrap text-xs text-muted-foreground">고객 확인: {c.confirmation.note}</p>
+                    <p className="whitespace-pre-wrap text-xs text-muted-foreground">{confirmationLine(c.confirmation)}</p>
+                  )}
+                  {c.confirmation?.result === 'NOT_MET' && !c.resolved && (
+                    <p className="text-xs text-destructive">{NOT_MET_UNRESOLVED_MESSAGE}</p>
                   )}
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={() => setCondition(c)}>
