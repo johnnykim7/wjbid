@@ -78,12 +78,37 @@ export interface PeriodMismatch {
   months: number
 }
 
+/** 하위 CLIN 을 거느린 머리 번호에 수량이 붙은 가격 표 줄 (CR-222, BIZ-171) */
+export interface HeaderMismatch {
+  clin: string
+  period: string | null
+  quantity: number
+  unit: string | null
+  subClins: string[]
+}
+
+export type SourceMismatchKind = 'MISSING' | 'EXTRA' | 'QUANTITY'
+
+/** 공고 가격 표 원문 줄과 다른 가격 표 줄 (CR-222, BIZ-171) */
+export interface SourceMismatch {
+  kind: SourceMismatchKind
+  clin: string
+  period: string | null
+  quantity: number | null
+  unit: string | null
+  sourceQuantity: number | null
+  sourceUnit: string | null
+  sourceRef: string | null
+}
+
 export interface PriceSummary {
   status: PriceStatus
   lineCount: number
   filledCount: number
   total: number | null
   periodMismatches: PeriodMismatch[]
+  headerMismatches?: HeaderMismatch[]
+  sourceMismatches?: SourceMismatch[]
 }
 
 export interface FinalCheckHit {
@@ -216,6 +241,32 @@ export function finalHitPlace(hit: FinalCheckHit): string {
 
 export function periodMismatchText(m: PeriodMismatch): string {
   return `${m.clin} (${m.period}): 수량 ${formatNumber(m.quantity)} ${m.unit}, 계약 기간 ${m.periodStart} ~ ${m.periodEnd} (${m.months}개월)`
+}
+
+function clinPlace(clin: string, period: string | null): string {
+  return period ? `${clin} (${period})` : clin
+}
+
+function amount(quantity: number | null, unit: string | null): string {
+  if (quantity == null) return '없음'
+  return unit ? `${formatNumber(quantity)} ${unit}` : formatNumber(quantity)
+}
+
+export function headerMismatchText(m: HeaderMismatch): string {
+  const subs = m.subClins.length > 0 ? `하위 줄 ${m.subClins.join(', ')} 가 있는 ` : ''
+  return `${clinPlace(m.clin, m.period)}: 수량 ${amount(m.quantity, m.unit)}, ${subs}머리 줄`
+}
+
+export function sourceMismatchText(m: SourceMismatch): string {
+  const ref = m.sourceRef ? `, ${m.sourceRef}` : ''
+  if (m.kind === 'MISSING') {
+    return `${m.clin}: 공고 가격 표에 있으나 가격 표에 없음 (${amount(m.sourceQuantity, m.sourceUnit)}${ref})`
+  }
+  if (m.kind === 'EXTRA') {
+    return `${clinPlace(m.clin, m.period)}: 공고 가격 표에 없는 줄`
+  }
+  const where = m.sourceRef ? ` (${m.sourceRef})` : ''
+  return `${clinPlace(m.clin, m.period)}: 수량 ${amount(m.quantity, m.unit)}, 공고 가격 표 ${amount(m.sourceQuantity, m.sourceUnit)}${where}`
 }
 
 const LINE_BLOCKER_PREFIX = 'LINE_'

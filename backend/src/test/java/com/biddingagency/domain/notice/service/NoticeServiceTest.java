@@ -83,7 +83,7 @@ class NoticeServiceTest {
         newAnalyzingNotice(noticeId);
 
         Notice result = noticeService.saveResult(
-                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null);
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null, null);
 
         assertThat(result.getGenerationStatus()).isEqualTo(NoticeGenerationStatus.COMPLETED);
         then(eventPublisher).should(never()).publishEvent(any(OpportunityAnalysisCompletedEvent.class));
@@ -97,7 +97,7 @@ class NoticeServiceTest {
         newAnalyzingNotice(noticeId);
 
         Notice result = noticeService.saveResult(
-                noticeId, "  ", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null);
+                noticeId, "  ", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null, null);
 
         assertThat(result.getGenerationStatus()).isEqualTo(NoticeGenerationStatus.FAILED);
         assertThat(result.getErrorMessage()).contains("koreanTitle");
@@ -111,7 +111,7 @@ class NoticeServiceTest {
         newAnalyzingNotice(noticeId);
 
         Notice result = noticeService.saveResult(
-                noticeId, "한글 제목", Map.of("scope", "범위만 있음"), null, validRequiredDocs(), null, null, null, null, null, null);
+                noticeId, "한글 제목", Map.of("scope", "범위만 있음"), null, validRequiredDocs(), null, null, null, null, null, null, null);
 
         assertThat(result.getGenerationStatus()).isEqualTo(NoticeGenerationStatus.FAILED);
         assertThat(result.getErrorMessage()).contains("summary.overview");
@@ -125,7 +125,7 @@ class NoticeServiceTest {
         newAnalyzingNotice(noticeId);
 
         Notice result = noticeService.saveResult(
-                noticeId, "한글 제목", validSummary(), null, Map.of("documents", List.of()), null, null, null, null, null, null);
+                noticeId, "한글 제목", validSummary(), null, Map.of("documents", List.of()), null, null, null, null, null, null, null);
 
         assertThat(result.getGenerationStatus()).isEqualTo(NoticeGenerationStatus.COMPLETED);
     }
@@ -138,7 +138,7 @@ class NoticeServiceTest {
         newAnalyzingNotice(noticeId);
 
         Notice result = noticeService.saveResult(
-                noticeId, "한글 제목", validSummary(), null, Map.of("eligibility", List.of()), null, null, null, null, null, null);
+                noticeId, "한글 제목", validSummary(), null, Map.of("eligibility", List.of()), null, null, null, null, null, null, null);
 
         assertThat(result.getErrorMessage()).contains("requiredDocuments.documents");
     }
@@ -150,7 +150,7 @@ class NoticeServiceTest {
         UUID noticeId = UUID.randomUUID();
         newAnalyzingNotice(noticeId);
 
-        noticeService.saveResult(noticeId, null, null, null, null, null, null, null, null, null, null);
+        noticeService.saveResult(noticeId, null, null, null, null, null, null, null, null, null, null, null);
 
         ArgumentCaptor<OpportunityAnalysisCompletedEvent> captor =
                 ArgumentCaptor.forClass(OpportunityAnalysisCompletedEvent.class);
@@ -363,7 +363,7 @@ class NoticeServiceTest {
                 "factors", List.of(Map.of("factorId", "1", "title", "Technical", "relativeImportance", "most important")));
 
         Notice result = noticeService.saveResult(
-                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, factorTree, null);
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, factorTree, null, null);
 
         assertThat(result.getFactorTreeJson()).isEqualTo(factorTree);
     }
@@ -378,7 +378,7 @@ class NoticeServiceTest {
         notice.updateFactorTree(null, priceItems);
 
         Notice result = noticeService.saveResult(
-                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null);
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null, null);
 
         assertThat(result.getPriceItemsJson()).isEqualTo(priceItems);
     }
@@ -394,9 +394,114 @@ class NoticeServiceTest {
         notice.updateFactorTree(null, priceItems);
 
         Notice result = noticeService.saveResult(
-                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null);
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null, null);
 
         assertThat(result.getPriceItemsJson()).isEqualTo(priceItems);
+    }
+
+    private static List<Map<String, Object>> extractResults(List<Map<String, Object>> lines, List<Map<String, Object>> changes) {
+        return List.of(Map.of("index", 0, "structured_data", Map.of("facts", List.of(), "priceLines", lines, "priceChanges", changes)));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("TC-OPP-057 공고분석저장_원문줄_가격항목에함께담음")
+    void 공고분석저장_원문줄_가격항목에함께담음() {
+        UUID noticeId = UUID.randomUUID();
+        newAnalyzingNotice(noticeId);
+        Map<String, Object> priceItems = Map.of("items", List.of(Map.of("clin", "0001AA", "quantity", 6, "unit", "Months")));
+        java.util.HashMap<String, Object> blankClin = new java.util.HashMap<>();
+        blankClin.put("clin", " ");
+        blankClin.put("quantity", "1");
+
+        Notice result = noticeService.saveResult(
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, priceItems,
+                extractResults(List.of(Map.of("clin", " 0001aa", "quantity", "6", "unit", "Months", "page", 3,
+                                "sourceFile", "RFP.pdf"), blankClin),
+                        List.of(Map.of("clin", "0003AD", "field", "DESCRIPTION", "from", "4 Lot", "to", "2 Lot"))));
+
+        Map<String, Object> sources = result.getPriceSourcesJson();
+        assertThat((List<Map<String, Object>>) sources.get("lines")).singleElement()
+                .satisfies(line -> assertThat(line).containsEntry("clin", "0001AA").containsEntry("header", false));
+        assertThat((List<Map<String, Object>>) sources.get("changes")).singleElement()
+                .satisfies(change -> assertThat(change).containsEntry("clin", "0003AD").containsEntry("field", "DESCRIPTION"));
+        assertThat(result.getPriceItemsJson()).isEqualTo(priceItems);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("TC-OPP-059 공고분석저장_가격항목만_원문줄비움")
+    void 공고분석저장_가격항목만_원문줄비움() {
+        UUID noticeId = UUID.randomUUID();
+        Notice notice = newAnalyzingNotice(noticeId);
+        notice.updateFactorTree(null, Map.of("items", List.of(), "sources",
+                Map.of("lines", List.of(Map.of("clin", "0001AA", "quantity", "6")), "changes", List.of())));
+
+        Notice result = noticeService.saveResult(
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null,
+                Map.of("items", List.of(Map.of("clin", "0001AA", "quantity", 6))), null);
+
+        assertThat((List<Object>) result.getPriceSourcesJson().get("lines")).isEmpty();
+        assertThat((List<Object>) result.getPriceSourcesJson().get("changes")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("TC-OPP-060 공고분석저장_가격항목안보냄_원문줄앞값")
+    void 공고분석저장_가격항목안보냄_원문줄앞값() {
+        UUID noticeId = UUID.randomUUID();
+        Notice notice = newAnalyzingNotice(noticeId);
+        Map<String, Object> items = Map.of("items", List.of(Map.of("clin", "0001AA", "quantity", 6)),
+                "periods", List.of(Map.of("period", "Base Period", "start", "2025-06-15", "end", "2025-12-14")));
+        Map<String, Object> sources = Map.of("lines", List.of(Map.of("clin", "0001AA", "quantity", "6")), "changes", List.of());
+        java.util.Map<String, Object> stored = new java.util.LinkedHashMap<>(items);
+        stored.put("sources", sources);
+        notice.updateFactorTree(null, stored);
+
+        Notice result = noticeService.saveResult(
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, null,
+                extractResults(List.of(Map.of("clin", "9999AA", "quantity", "1")), List.of()));
+
+        assertThat(result.getPriceItemsJson()).isEqualTo(items);
+        assertThat(result.getPriceSourcesJson()).isEqualTo(sources);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("TC-OPP-061 공고분석저장_원문꼴이상_건너뜀")
+    void 공고분석저장_원문꼴이상_건너뜀() {
+        UUID noticeId = UUID.randomUUID();
+        newAnalyzingNotice(noticeId);
+        List<Map<String, Object>> results = List.of(
+                Map.of("index", 0, "error", "chunk failed"),
+                Map.of("index", 1, "structured_data", Map.of(
+                        "priceLines", List.of(Map.of("clin", "0001AA", "quantity", "6")),
+                        "priceChanges", List.of(Map.of("clin", "0001AA", "field", "PRICE"),
+                                Map.of("clin", "0003AD", "field", "quantity")))));
+
+        Notice result = noticeService.saveResult(
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null,
+                Map.of("items", List.of()), results);
+
+        assertThat(result.getGenerationStatus()).isEqualTo(NoticeGenerationStatus.COMPLETED);
+        assertThat((List<Map<String, Object>>) result.getPriceSourcesJson().get("lines")).hasSize(1);
+        assertThat((List<Map<String, Object>>) result.getPriceSourcesJson().get("changes")).singleElement()
+                .satisfies(change -> assertThat(change).containsEntry("clin", "0003AD").containsEntry("field", "QUANTITY"));
+    }
+
+    @Test
+    @DisplayName("TC-OPP-062 가격항목읽기_원문줄안보임")
+    void 가격항목읽기_원문줄안보임() {
+        UUID noticeId = UUID.randomUUID();
+        newAnalyzingNotice(noticeId);
+        Map<String, Object> priceItems = Map.of("items", List.of(Map.of("clin", "0001AA", "quantity", 6)),
+                "periods", List.of(Map.of("period", "Base Period", "start", "2025-06-15", "end", "2025-12-14")));
+
+        Notice result = noticeService.saveResult(
+                noticeId, "한글 제목", validSummary(), null, validRequiredDocs(), null, null, null, null, null, priceItems,
+                extractResults(List.of(Map.of("clin", "0001AA", "quantity", "6")), List.of()));
+
+        assertThat(result.getPriceItemsJson()).isEqualTo(priceItems).doesNotContainKey("sources");
+        assertThat(result.getPriceSourcesJson()).isNotNull();
     }
 
     @Test

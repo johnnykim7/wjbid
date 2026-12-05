@@ -1,5 +1,6 @@
 package com.biddingagency.domain.notice.service;
 
+import com.biddingagency.domain.bid.service.PriceSourceCheck;
 import com.biddingagency.domain.document.entity.DocumentTemplate;
 import com.biddingagency.domain.document.entity.DocumentType;
 import com.biddingagency.domain.document.service.DocumentTemplateService;
@@ -392,7 +393,8 @@ public class NoticeService {
                              List<Map<String, Object>> extractedFactsJson,
                              Map<String, Object> complianceMatrixJson,
                              Map<String, Object> factorTreeJson,
-                             Map<String, Object> priceItemsJson) {
+                             Map<String, Object> priceItemsJson,
+                             List<Map<String, Object>> priceSources) {
         Notice notice = findById(noticeId);
 
         // CR-004: 정제 출력 필수키 검증 — 누락 시 COMPLETED 대신 FAILED로 전이해 빈 한글화 노출 차단
@@ -411,7 +413,9 @@ public class NoticeService {
         notice.markCompleted(koreanTitle, summaryJson, documentFormatsJson, requiredDocumentsJson, llmPromptPresetJson, contentJson, extractedFactsJson);
         // CR-159, CR-189: 매트릭스, 평가 항목 구조, 가격 항목. 보내지 않은 저장(교정 채팅 등)은 앞 분석 값을 그대로 둔다
         notice.updateComplianceMatrix(complianceMatrixJson);
-        notice.updateFactorTree(factorTreeJson, priceItemsJson);
+        // CR-222: 가격 항목을 보낸 저장은 읽기 단계가 옮긴 공고 가격 표 원문 줄도 같이 담는다(BIZ-100, BIZ-171)
+        notice.updateFactorTree(factorTreeJson,
+                priceItemsJson == null ? null : PriceSourceCheck.withSources(priceItemsJson, priceSources));
         Notice saved = noticeRepository.save(notice);
         requirementSyncService.syncFromNotice(saved);
 

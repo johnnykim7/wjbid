@@ -4,6 +4,7 @@ import com.biddingagency.domain.analysis.service.BidAnalysisService;
 import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
 import com.biddingagency.domain.bid.service.BidPriceService;
+import com.biddingagency.domain.bid.service.PriceSourceCheck;
 import com.biddingagency.domain.bid.service.BidRequestService;
 import com.biddingagency.domain.compliance.entity.FulfillmentStatus;
 import com.biddingagency.domain.compliance.entity.FulfillmentType;
@@ -511,6 +512,45 @@ class SubmissionCheckServiceTest {
 
         assertThat(check.blockers()).contains(new SubmissionCheckService.Blocker("PRICE_PERIOD_MISMATCH", 17));
         assertThat(check.price().periodMismatches()).hasSize(17).allMatch(m -> m.months() == 6);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-120 제출검사_머리줄과다른줄_막는이유")
+    void 제출검사_머리줄과다른줄_막는이유() {
+        givenAllClear();
+        given(notice.getPriceItemsJson()).willReturn(Map.of("items", List.of(
+                Map.of("clin", "0001", "quantity", 6, "unit", "Month", "period", "Base Period"),
+                Map.of("clin", "1003AD", "quantity", 2, "unit", "Lot", "period", "Option Period 1"))));
+        given(notice.getPriceSourcesJson()).willReturn(Map.of("lines", List.of(
+                Map.of("clin", "0001", "header", true),
+                Map.of("clin", "0001AA", "quantity", "6", "unit", "Months", "header", false, "sourceFile", "RFP.pdf", "page", 3),
+                Map.of("clin", "1003AD", "quantity", "4", "unit", "Lot", "header", false, "sourceFile", "RFP.pdf", "page", 6)),
+                "changes", List.of()));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(check.blockers()).contains(new SubmissionCheckService.Blocker("PRICE_HEADER_QUANTITY", 1),
+                new SubmissionCheckService.Blocker("PRICE_SOURCE_MISMATCH", 2));
+        assertThat(check.price().headerMismatches()).extracting(PriceSourceCheck.HeaderMismatch::clin).containsExactly("0001");
+        assertThat(check.price().sourceMismatches()).extracting(PriceSourceCheck.SourceMismatch::kind)
+                .containsExactly(PriceSourceCheck.Kind.MISSING, PriceSourceCheck.Kind.QUANTITY);
+    }
+
+    @Test
+    @DisplayName("TC-COMP-120 제출검사_머리줄과다른줄없음_막는이유없음")
+    void 제출검사_머리줄과다른줄없음_막는이유없음() {
+        givenAllClear();
+        given(notice.getPriceItemsJson()).willReturn(Map.of("items", List.of(
+                Map.of("clin", "0001AA", "quantity", 6, "unit", "Months", "period", "Base Period"))));
+        given(notice.getPriceSourcesJson()).willReturn(Map.of("lines", List.of(
+                Map.of("clin", "0001", "header", true),
+                Map.of("clin", "0001AA", "quantity", "6", "unit", "Months", "header", false)), "changes", List.of()));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(check.blockers()).noneMatch(b -> b.code().equals("PRICE_HEADER_QUANTITY") || b.code().equals("PRICE_SOURCE_MISMATCH"));
+        assertThat(check.price().headerMismatches()).isEmpty();
+        assertThat(check.price().sourceMismatches()).isEmpty();
     }
 
     @Test

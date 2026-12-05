@@ -61,7 +61,15 @@ public final class PricePeriodCheck {
         return mismatches;
     }
 
-    private static boolean isMonthUnit(String unit) {
+    /** 공고문 가격 항목의 기간 글자마다 달 수. 원문 옮김 대조(CR-222)가 달 단위 줄 수량을 설명할 때 쓴다 */
+    static Map<String, Integer> monthsOf(Map<String, Object> priceItemsJson) {
+        if (priceItemsJson == null || !(priceItemsJson.get("periods") instanceof List<?> periods)) {
+            return Map.of();
+        }
+        return monthsByPeriod(spans(periods));
+    }
+
+    static boolean isMonthUnit(String unit) {
         return MONTH_UNITS.contains(unit.replace(".", "").trim().toUpperCase(Locale.ROOT));
     }
 

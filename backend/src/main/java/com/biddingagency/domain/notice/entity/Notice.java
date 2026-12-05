@@ -37,6 +37,8 @@ import java.util.UUID;
 public class Notice extends BaseEntity {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    /** CR-222: price_items_json 안의 공고 가격 표 원문 줄 칸 */
+    public static final String PRICE_SOURCES_KEY = "sources";
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "opportunity_id", nullable = false, columnDefinition = "BINARY(16)")
@@ -135,9 +137,23 @@ public class Notice extends BaseEntity {
         return parseJson(factorTreeJsonRaw);
     }
 
-    /** CR-028: Price 항목·수량·단위 추천 (단가 제외) */
+    /**
+     * CR-028: Price 항목·수량·단위 추천 (단가 제외).
+     * CR-222: 공고 가격 표 원문 줄(sources)은 제출 검사 대조만 읽으므로 절 작성, 가격 표, 입찰 분석이 받는 이 값에서는 제외한다.
+     */
     public Map<String, Object> getPriceItemsJson() {
-        return parseJson(priceItemsJsonRaw);
+        Map<String, Object> all = parseJson(priceItemsJsonRaw);
+        if (all == null || !all.containsKey(PRICE_SOURCES_KEY)) return all;
+        Map<String, Object> items = new java.util.LinkedHashMap<>(all);
+        items.remove(PRICE_SOURCES_KEY);
+        return items;
+    }
+
+    /** CR-222: 공고 가격 표 원문 줄 {lines, changes}. 이 CR 전에 분석한 공고는 null */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> getPriceSourcesJson() {
+        Map<String, Object> all = parseJson(priceItemsJsonRaw);
+        return all != null && all.get(PRICE_SOURCES_KEY) instanceof Map<?, ?> sources ? (Map<String, Object>) sources : null;
     }
 
     /** CR-159: 컴플라이언스 매트릭스. NULL 이면 매트릭스를 내지 않은 분석 */

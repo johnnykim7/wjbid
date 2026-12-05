@@ -56,10 +56,10 @@ public class OpportunityAnalysisMcpTool {
             "description", "공고문(Notice) 한글화/요약 결과를 저장합니다 (Aimbase 워크플로우 콜백용).",
             "inputSchema", Map.of(
                 "type", "object",
-                "properties", Map.of(
-                    "noticeId", Map.of("type", "string", "description", "공고문 UUID"),
-                    "koreanTitle", Map.of("type", "string", "description", "한글화된 공고 제목"),
-                    "summary", Map.ofEntries(
+                "properties", Map.ofEntries(
+                    Map.entry("noticeId", Map.of("type", "string", "description", "공고문 UUID")),
+                    Map.entry("koreanTitle", Map.of("type", "string", "description", "한글화된 공고 제목")),
+                    Map.entry("summary", Map.ofEntries(
                         Map.entry("type", "object"),
                         Map.entry("description", "공고 요약본"),
                         Map.entry("properties", Map.of(
@@ -71,8 +71,8 @@ public class OpportunityAnalysisMcpTool {
                             "budgetInfo", Map.of("type", "string", "description", "예산 정보"),
                             "specialNotes", Map.of("type", "array", "description", "특이사항 목록")
                         ))
-                    ),
-                    "documentFormats", Map.ofEntries(
+                    )),
+                    Map.entry("documentFormats", Map.ofEntries(
                         Map.entry("type", "object"),
                         Map.entry("description", "문서 양식 정보"),
                         Map.entry("properties", Map.of(
@@ -80,8 +80,8 @@ public class OpportunityAnalysisMcpTool {
                             "formats", Map.of("type", "array", "description", "섹션별 양식 [{section, description, pageLimit, fileFormat, fontRequirements}]"),
                             "submissionMethod", Map.of("type", "string", "description", "제출 방법")
                         ))
-                    ),
-                    "requiredDocuments", Map.ofEntries(
+                    )),
+                    Map.entry("requiredDocuments", Map.ofEntries(
                         Map.entry("type", "object"),
                         Map.entry("description", "필요 서류·제출물 (CR-033: FACTOR>Subfactor 정밀추출). Instructions to Offerors(52.212-1 Addendum)·PWS를 읽어 추출"),
                         Map.entry("properties", Map.of(
@@ -98,8 +98,8 @@ public class OpportunityAnalysisMcpTool {
                                 "evidenceBy(이 자격을 증빙하는 서류 슬롯 name — factors의 subfactor.name과 연결, 없으면 null), " +
                                 "isGate(boolean — 미충족 시 평가 제외/입찰 부적격), sourceRef(근거 위치)}]")
                         ))
-                    ),
-                    "complianceMatrix", Map.ofEntries(
+                    )),
+                    Map.entry("complianceMatrix", Map.ofEntries(
                         Map.entry("type", "object"),
                         Map.entry("description", "컴플라이언스 매트릭스 (CR-159). 요구 하나에 한 줄, 원문 그대로. REQ ID 는 서버가 준다"),
                         Map.entry("properties", Map.of(
@@ -109,20 +109,25 @@ public class OpportunityAnalysisMcpTool {
                                 "fulfillmentParty('CLIENT_UPLOAD'|'PLATFORM_GENERATED'|'SYSTEM_FORM', SYSTEM_FORM=" + SYSTEM_FORM_RULE + "), factorId, factorTitle, " +
                                 "queryCandidate(boolean), ambiguity(모호한 점), draftQuery(질의안)}]")
                         ))
-                    ),
-                    "factorTree", Map.of("type", "object", "description",
+                    )),
+                    Map.entry("factorTree", Map.of("type", "object", "description",
                         "평가 항목 구조 (CR-159). {method('LPTA'|'BEST_VALUE_TRADEOFF'), coverLetterRequired(boolean), " +
                         "factors:[{factorId, title, relativeImportance, documentType('TECHNICAL_PROPOSAL'|'PAST_PERFORMANCE'|'PRICING_SUMMARY'), subfactors:[{subfactorId, title}]}]}. " +
                         "CR-180: documentType 은 Section L 이 그 평가 항목을 담으라고 한 문서(볼륨)이고 볼륨 구분이 없으면 TECHNICAL_PROPOSAL, " +
-                        "coverLetterRequired 는 Section L 이 cover letter 나 transmittal letter 를 요구할 때만 true"),
-                    "priceItems", Map.of("type", "object", "description",
+                        "coverLetterRequired 는 Section L 이 cover letter 나 transmittal letter 를 요구할 때만 true")),
+                    Map.entry("priceItems", Map.of("type", "object", "description",
                         "가격 항목 (CR-189, BIZ-100). {items:[{clin, description, quantity, unit, period, sourceRef}], " +
                         "periods:[{period, start, end, sourceRef}]}. " +
                         "공고 가격 표(Schedule, CLIN)를 옵션 연도까지 줄마다 담고 단가와 금액은 담지 않는다. 가격 표가 없으면 빈 배열. " +
                         "CR-213: 수정 공고가 바꾼 줄, 수량, 단위, 기간, 날짜는 수정 공고 값이고 sourceRef 는 수정 공고 파일과 쪽, 수정 공고가 여럿이면 나중 것이 이긴다. " +
-                        "periods 는 기간마다 시작일, 종료일(YYYY-MM-DD)과 근거이고 period 는 items 의 period 와 같은 글자, 원문에 날짜가 없으면 start, end 를 비운다"),
-                    "llmPromptPreset", Map.of("type", "object", "description", "LLM 프롬프트 프리셋 (내부용)"),
-                    "contentJson", Map.of("type", "object", "description", "TipTap JSON 본문 — NOTICE_VIEW 템플릿 골격을 채워서 반환 (PDF 풍부도). 노드 타입: noticeHeader/metaGrid/kvTable/dataTable/groupedList/calloutList 등 커스텀 + heading/paragraph/bulletList 표준")
+                        "periods 는 기간마다 시작일, 종료일(YYYY-MM-DD)과 근거이고 period 는 items 의 period 와 같은 글자, 원문에 날짜가 없으면 start, end 를 비운다")),
+                    Map.entry("priceSources", Map.of("type", "array", "description",
+                        "공고 가격 표 원문 줄 (CR-222, BIZ-171). 읽기 단계(extract_facts) 결과 목록을 그대로 보낸다. " +
+                        "원소마다 {index, structured_data:{priceLines:[{clin, description, quantity, unit, period, page, header, sourceFile}], " +
+                        "priceChanges:[{clin, field('DESCRIPTION'|'QUANTITY'|'UNIT'|'PERIOD_OF_PERFORMANCE'|'ADDED'|'DELETED'), from, to, page, sourceFile}]}}. " +
+                        "서버는 priceLines, priceChanges 만 꺼내 제출 검사 대조에 쓴다. priceItems 를 보내고 이것을 보내지 않으면 앞 원문 줄을 비운다")),
+                    Map.entry("llmPromptPreset", Map.of("type", "object", "description", "LLM 프롬프트 프리셋 (내부용)")),
+                    Map.entry("contentJson", Map.of("type", "object", "description", "TipTap JSON 본문 — NOTICE_VIEW 템플릿 골격을 채워서 반환 (PDF 풍부도). 노드 타입: noticeHeader/metaGrid/kvTable/dataTable/groupedList/calloutList 등 커스텀 + heading/paragraph/bulletList 표준"))
                 ),
                 "required", List.of("noticeId")
             )
@@ -185,6 +190,8 @@ public class OpportunityAnalysisMcpTool {
         Map<String, Object> complianceMatrix = coerceToMap(args.get("complianceMatrix"));
         Map<String, Object> factorTree = coerceToMap(args.get("factorTree"));
         Map<String, Object> priceItems = coerceToMap(args.get("priceItems"));
+        // CR-222: 읽기 단계가 옮긴 공고 가격 표 원문 줄. 없으면 null 이고 가격 항목을 보낸 저장이면 서버가 원문 줄을 비운다
+        List<Map<String, Object>> priceSources = coerceToList(args.get("priceSources"));
         List<String> unknownTypes = DocumentComposition.unknownDocumentTypes(factorTree);
         if (!unknownTypes.isEmpty()) {
             // BIZ-096: 저장은 하고 그 평가 항목은 구성의 첫 평가받는 문서가 받는다
@@ -193,7 +200,7 @@ public class OpportunityAnalysisMcpTool {
 
         Notice notice = noticeService.saveResult(
                 noticeId, koreanTitle, summary, documentFormats, requiredDocuments, llmPromptPreset, contentJson, facts,
-                complianceMatrix, factorTree, priceItems);
+                complianceMatrix, factorTree, priceItems, priceSources);
 
         log.info("MCP save_opportunity_analysis: noticeId={}, status={}", noticeId, notice.getGenerationStatus());
 

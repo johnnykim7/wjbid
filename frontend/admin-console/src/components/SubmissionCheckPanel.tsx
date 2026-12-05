@@ -65,6 +65,8 @@ import {
   lineReason,
   pageOf,
   periodMismatchText,
+  headerMismatchText,
+  sourceMismatchText,
   type ConditionRow,
   type FinalCheck,
   type FinalCheckFile,
@@ -590,6 +592,8 @@ export default function SubmissionCheckPanel({
     const priceStatus = PRICE_STATUS[check.price.status]
     const hasPrice = check.price.status === 'INCOMPLETE' || check.price.status === 'COMPLETE'
     const periodMismatches = check.price.periodMismatches ?? []
+    const headerMismatches = check.price.headerMismatches ?? []
+    const sourceMismatches = check.price.sourceMismatches ?? []
     return (
       <div className="space-y-6">
         <section className="space-y-2">
@@ -756,6 +760,20 @@ export default function SubmissionCheckPanel({
               {periodMismatches.map((m) => (
                 <li key={`${m.clin}-${m.period}`} className="break-words text-warning">
                   {periodMismatchText(m)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {headerMismatches.length + sourceMismatches.length > 0 && (
+            <ul className="space-y-1 text-sm">
+              {headerMismatches.map((m) => (
+                <li key={`header-${m.clin}-${m.period}`} className="break-words text-warning">
+                  {headerMismatchText(m)}
+                </li>
+              ))}
+              {sourceMismatches.map((m) => (
+                <li key={`${m.kind}-${m.clin}-${m.period}`} className="break-words text-warning">
+                  {sourceMismatchText(m)}
                 </li>
               ))}
             </ul>

@@ -7,6 +7,7 @@ import com.biddingagency.domain.bid.entity.ClientDocument;
 import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
 import com.biddingagency.domain.bid.service.BidPriceService;
 import com.biddingagency.domain.bid.service.PricePeriodCheck;
+import com.biddingagency.domain.bid.service.PriceSourceCheck;
 import com.biddingagency.domain.bid.service.BidRequestService;
 import com.biddingagency.domain.compliance.entity.FulfillmentStatus;
 import com.biddingagency.domain.compliance.entity.FulfillmentType;
@@ -88,6 +89,8 @@ public class SubmissionCheckService {
     private static final String BLOCKER_CONDITION_UNRESOLVED = "CONDITION_UNRESOLVED";
     private static final String BLOCKER_PRICE_INCOMPLETE = "PRICE_INCOMPLETE";
     private static final String BLOCKER_PRICE_PERIOD_MISMATCH = "PRICE_PERIOD_MISMATCH";
+    private static final String BLOCKER_PRICE_HEADER_QUANTITY = "PRICE_HEADER_QUANTITY";
+    private static final String BLOCKER_PRICE_SOURCE_MISMATCH = "PRICE_SOURCE_MISMATCH";
     private static final String BLOCKER_LINE_PREFIX = "LINE_";
 
     private final BidRequestService bidRequestService;
@@ -127,10 +130,13 @@ public class SubmissionCheckService {
         List<ConditionRow> conditions = conditions(bidRequestId, notes);
         BidPriceService.PriceTable table = bidPriceService.adminTable(bidRequestId);
         // BIZ-168: 저장하지 않고 열 때마다 지금 가격 항목으로 센다
-        List<PricePeriodCheck.Mismatch> periodMismatches = notice == null ? List.of()
-                : PricePeriodCheck.mismatches(notice.getPriceItemsJson());
+        Map<String, Object> priceItems = notice == null ? null : notice.getPriceItemsJson();
+        Map<String, Object> priceSources = notice == null ? null : notice.getPriceSourcesJson();
+        List<PricePeriodCheck.Mismatch> periodMismatches = PricePeriodCheck.mismatches(priceItems);
+        // BIZ-171: 머리 줄과 원문 옮김도 같이 센다. 원문 줄이 없는 옛 분석은 머리 줄만 센다
         PriceSummary price = new PriceSummary(table.status(), table.lineCount(), table.filledCount(), table.total(),
-                periodMismatches);
+                periodMismatches, PriceSourceCheck.headerMismatches(priceItems, priceSources),
+                PriceSourceCheck.sourceMismatches(priceItems, priceSources));
 
         FinalFileCheckDto.View finalCheck = finalFileCheckService.latest(bidRequestId);
         // BIZ-144: 리뷰는 막는 사유가 아니고 알림 줄로만 보인다
@@ -471,6 +477,8 @@ public class SubmissionCheckService {
             blockers.add(new Blocker(BLOCKER_PRICE_INCOMPLETE, Math.max(1, price.lineCount() - price.filledCount())));
         }
         addIfAny(blockers, BLOCKER_PRICE_PERIOD_MISMATCH, price.periodMismatches().size());
+        addIfAny(blockers, BLOCKER_PRICE_HEADER_QUANTITY, price.headerMismatches().size());
+        addIfAny(blockers, BLOCKER_PRICE_SOURCE_MISMATCH, price.sourceMismatches().size());
         // BIZ-148: 최종 파일 검사가 지났으면 FINAL_STALE 하나만, 아니면 파일에서 센 사유
         FinalFileCheckService.blockers(finalCheck).forEach((code, count) -> blockers.add(new Blocker(code, count)));
         return blockers;
@@ -598,6 +606,8 @@ public class SubmissionCheckService {
     }
 
     public record PriceSummary(String status, long lineCount, long filledCount, BigDecimal total,
-                               List<PricePeriodCheck.Mismatch> periodMismatches) {
+                               List<PricePeriodCheck.Mismatch> periodMismatches,
+                               List<PriceSourceCheck.HeaderMismatch> headerMismatches,
+                               List<PriceSourceCheck.SourceMismatch> sourceMismatches) {
     }
 }

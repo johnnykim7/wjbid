@@ -44,14 +44,14 @@ class OpportunityAnalysisMcpToolTest {
         Map<String, Object> factorTree = Map.of("method", "LPTA", "coverLetterRequired", false, "factors", List.of(
                 Map.of("factorId", "F1", "documentType", "TECHNICAL_PROPOSAL"),
                 Map.of("factorId", "F2", "documentType", "PAST_PERFORMANCE")));
-        given(noticeService.saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        given(noticeService.saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(TestHelper.withId(Notice.builder().generationStatus(NoticeGenerationStatus.COMPLETED).build()));
 
         tool.saveOpportunityAnalysis(Map.of("noticeId", noticeId.toString(), "koreanTitle", "제목", "factorTree", factorTree));
 
         ArgumentCaptor<Map<String, Object>> saved = ArgumentCaptor.forClass(Map.class);
         then(noticeService).should().saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(),
-                saved.capture(), any());
+                saved.capture(), any(), any());
         assertThat(saved.getValue()).isEqualTo(factorTree);
     }
 
@@ -66,14 +66,14 @@ class OpportunityAnalysisMcpToolTest {
         String priceItems = "{\"items\":["
                 + "{\"clin\":\"0001AA\",\"description\":\"Grounds Maintenance\",\"quantity\":843.5,\"unit\":\"Acre\",\"period\":\"Base Year\",\"sourceRef\":\"Section B\"},"
                 + "{\"clin\":\"1001AA\",\"description\":\"Grounds Maintenance\",\"quantity\":843.5,\"unit\":\"Acre\",\"period\":\"Option Year 1\",\"sourceRef\":\"Section B\"}]}";
-        given(noticeService.saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        given(noticeService.saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(TestHelper.withId(Notice.builder().generationStatus(NoticeGenerationStatus.COMPLETED).build()));
 
         tool.saveOpportunityAnalysis(Map.of("noticeId", noticeId.toString(), "koreanTitle", "제목", "priceItems", priceItems));
 
         ArgumentCaptor<Map<String, Object>> saved = ArgumentCaptor.forClass(Map.class);
         then(noticeService).should().saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), saved.capture());
+                any(), saved.capture(), any());
         assertThat((List<Map<String, Object>>) saved.getValue().get("items"))
                 .extracting(item -> item.get("clin"), item -> item.get("period"))
                 .containsExactly(
@@ -91,14 +91,14 @@ class OpportunityAnalysisMcpToolTest {
         String priceItems = "{\"items\":[{\"clin\":\"0001AA\",\"quantity\":6,\"unit\":\"Months\",\"period\":\"Base Period\","
                 + "\"sourceRef\":\"Amendment 0002 p.1\"}],"
                 + "\"periods\":[{\"period\":\"Base Period\",\"start\":\"2025-06-15\",\"end\":\"2025-12-14\",\"sourceRef\":\"Amendment 0002 p.1\"}]}";
-        given(noticeService.saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        given(noticeService.saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .willReturn(TestHelper.withId(Notice.builder().generationStatus(NoticeGenerationStatus.COMPLETED).build()));
 
         tool.saveOpportunityAnalysis(Map.of("noticeId", noticeId.toString(), "koreanTitle", "제목", "priceItems", priceItems));
 
         ArgumentCaptor<Map<String, Object>> saved = ArgumentCaptor.forClass(Map.class);
         then(noticeService).should().saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), saved.capture());
+                any(), saved.capture(), any());
         assertThat((List<Map<String, Object>>) saved.getValue().get("periods")).containsExactly(Map.of(
                 "period", "Base Period", "start", "2025-06-15", "end", "2025-12-14", "sourceRef", "Amendment 0002 p.1"));
     }
@@ -114,6 +114,44 @@ class OpportunityAnalysisMcpToolTest {
         String description = (String) ((Map<String, Object>) properties.get("priceItems")).get("description");
 
         assertThat(description).contains("periods").contains("수정 공고");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("TC-OPP-058 공고분석저장_원문줄JSON글_받음")
+    void 공고분석저장_원문줄JSON글_받음() {
+        OpportunityAnalysisMcpTool tool = new OpportunityAnalysisMcpTool(noticeService, bidRequestRepository,
+                bidDocumentRepository, new ObjectMapper());
+        UUID noticeId = UUID.randomUUID();
+        // 저장 단계는 읽기 단계 결과 목록을 {{extract_facts.structured_data}} 로 넘겨 JSON 글로 오기도 한다
+        String priceSources = "[{\"index\":0,\"structured_data\":{\"priceLines\":[{\"clin\":\"0001AA\",\"quantity\":\"6\"}],"
+                + "\"priceChanges\":[{\"clin\":\"0003AD\",\"field\":\"DESCRIPTION\"}]}}]";
+        given(noticeService.saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .willReturn(TestHelper.withId(Notice.builder().generationStatus(NoticeGenerationStatus.COMPLETED).build()));
+
+        tool.saveOpportunityAnalysis(Map.of("noticeId", noticeId.toString(), "koreanTitle", "제목",
+                "priceItems", Map.of("items", List.of()), "priceSources", priceSources));
+
+        ArgumentCaptor<List<Map<String, Object>>> saved = ArgumentCaptor.forClass(List.class);
+        then(noticeService).should().saveResult(eq(noticeId), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), saved.capture());
+        assertThat(saved.getValue()).hasSize(1);
+        Map<String, Object> data = (Map<String, Object>) saved.getValue().get(0).get("structured_data");
+        assertThat((List<Map<String, Object>>) data.get("priceLines")).extracting(line -> line.get("clin")).containsExactly("0001AA");
+        assertThat((List<Map<String, Object>>) data.get("priceChanges")).extracting(change -> change.get("field")).containsExactly("DESCRIPTION");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("TC-OPP-063 공고분석도구설명_priceSources")
+    void 공고분석도구설명_priceSources() {
+        Map<String, Object> save = OpportunityAnalysisMcpTool.TOOL_DEFINITIONS.stream()
+                .filter(tool -> "save_opportunity_analysis".equals(tool.get("name")))
+                .findFirst().orElseThrow();
+        Map<String, Object> properties = (Map<String, Object>) ((Map<String, Object>) save.get("inputSchema")).get("properties");
+
+        assertThat(properties).containsKey("priceSources").containsKey("priceItems").containsKey("noticeId");
+        assertThat((String) ((Map<String, Object>) properties.get("priceSources")).get("description")).contains("읽기 단계");
     }
 
     @Test
