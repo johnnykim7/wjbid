@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform Sprint 구조도
 
-> 설계 버전: 1.30 | 최종 수정: 2026-12-05 | 관련 CR: CR-221, CR-219, CR-220, CR-216, CR-215, CR-213, CR-212, CR-207, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-137, CR-140, CR-141, CR-142, CR-146, CR-147, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186
+> 설계 버전: 1.31 | 최종 수정: 2026-12-06 | 관련 CR: CR-222, CR-221, CR-219, CR-220, CR-216, CR-215, CR-213, CR-212, CR-207, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-137, CR-140, CR-141, CR-142, CR-146, CR-147, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186
 
 > 단계: 1. Requirements | 설계
 
@@ -150,6 +150,8 @@ flowchart LR
 | BID-DOC-012 | 전체 리뷰 실패한 단계부터 이어 하기 (CR-220) | 작업 CR-220-1, Aimbase CR-219 | 실패 회차만 이어 함, 완료된 실행은 다시 부르지 않음, 실패한 실행의 저장분을 지우고 같은 실행 줄로 다시 부름, 옛 Aimbase 실행 중지 요청, 이어 할 수 없는 사유 409, 구독 한도가 풀리는 시각 표시 | BE, FE | 설계중 |
 | 작업 CR-213-1 | 워크플로우 셋 지시문(opportunity-analysis 4-2 와 응답 꼴 priceItems.periods, proposal-write-section 가격 줄, proposal-verify-fidelity 환각 기준)과 Aimbase 반영 (CR-213) | 없음 | 올리기 전 상용 현행 정의와 연결 대조, 군산 시험 공고를 다시 분석하면 기준 기간 17줄이 6 Months 이고 근거가 수정공고 0002, periods 6개 | Aimbase | 설계중 |
 | BID-DOC-001, BID-COMP-004 | 가격 표 수정공고와 CLIN 번호 대조 (CR-213) | 작업 CR-213-1, BID-DOC-008 | X006AF 가 든 절이 실패로 저장되고 고칠 것에 그 번호, X005AA 는 통과, 11 Months 와 6개월 기간이면 막는 이유 17건과 불일치 줄 17개 | BE, FE | 설계중 |
+| 작업 CR-222-1 | 워크플로우 opportunity-analysis 지시문(읽기 단계 priceLines, priceChanges 옮겨 적기와 4-2 가격 항목 원천, 머리 줄, 수정 공고 범위)과 저장 단계 priceSources, Aimbase 반영 (CR-222) | 작업 CR-213-1 | 올리기 전 상용 현행 정의와 연결, 단계 대조, 군산 원본 수정공고와 OCR 판 두 입력이 모두 86줄이고 하위 CLIN 이 갈리고 옵션 연도 x003AD 4 Lot, x003AE 2 Lot | Aimbase | 설계중 |
+| BID-OPP-006, BID-COMP-004 | 가격 표 원문 줄 저장과 머리 줄, 원문 옮김 대조 (CR-222) | 작업 CR-222-1, BID-COMP-004(CR-213) | 원문 줄이 price_items_json 에 함께 저장되고 기존 화면, 문서 작성에는 보이지 않음, 3회차 가격 표로 열면 수량이 붙은 머리 줄 15, 다른 줄 빠짐 35와 수량 다름 8, 새 분석이면 0, 원문 줄이 없는 옛 공고는 대조 안 함 | BE, FE | 설계중 |
 | 작업 CR-215-1 | 한글 번역 표 bid_document_translations, 마이그레이션 V75, 워크플로우 translate-bid-document 정의와 Aimbase 등록 (CR-215) | 없음 | Flyway 로 한 번 돈다, 올리기 전 상용 번역 워크플로우 연결과 대조, 문단 둘을 보내면 같은 id 둘의 한글이 온다 | BE | 설계중 |
 | BID-EDIT-004 | 한글 번역 보기 (CR-215) | 작업 CR-215-1, BID-EDIT-001, BID-DOC-003 | 「한글 번역 만들기」 뒤 진행 수가 오르고 번역 끝이면 문서 전체가 같은 짜임의 한글로 보임, 영문 저장 뒤 예전 버전 번역 줄과 「다시 번역」, 문서 PDF 와 Word 파일에 한글 없음 | BE, FE | 설계중 |
 | 작업 CR-219-1 | 워크플로우 다섯 지시문(client-document-read 사실 주인 규칙과 응답 꼴 holder, bid-analysis 다른 회사 자원과 결정 조건, proposal-section-plan, proposal-write-section, proposal-verify-fidelity 다른 회사 사실 기준)과 Aimbase 반영 (CR-219) | 없음 | 올리기 전 상용 현행 정의와 연결 대조, 다섯 정의의 연결이 그대로이고 지시문에 다른 회사 사실 기준이 있음 | BE | 설계중 |

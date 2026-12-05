@@ -4109,4 +4109,80 @@ dict(id='IT-10-228', flow='AI 제안서 작성', kind='예외', title='Aimbase �
      pair={1: [1], 2: [2]},
      req=['BID-DOC-010'], fc=['BID-DOC-010'], screen='Aimbase 워크플로우', pri='High', src=['CR-221']),
 
+dict(id='IT-10-229', flow='가격 표', kind='정상', title='원본 수정공고(그림 PDF)로 분석한 군산 공고의 가격 표가 실제 제출본과 같은 86줄이고 하위 CLIN 과 옵션 연도 수량이 원문 그대로다',
+     pre='상용, CR-222 서버와 워크플로우 반영 뒤, 군산 RFP 와 원본 수정공고 IV.SF30_A0001.pdf, IV.SF30_A0002.pdf 로 새로 만든 시험 공고(91e7cd45 는 쓰지 않음)',
+     steps='1. 관리자 공고문 관리에서 그 공고문을 분석하고 끝날 때까지 기다린다\n'
+           '2. 그 공고문의 price_items_json 을 조회한다\n'
+           '3. 그 공고로 입찰 건을 만들고 GET /admin/bid-requests/{id}/submission-check 를 부른다',
+     expect='1. 2단계 items 가 86줄이다(기준 연도 18줄, 옵션 연도마다 17줄)\n'
+            '2. 2단계 items 에 0001, 0002, 0003 과 1001 ~ 4003 의 머리 번호 줄과 x004 줄이 없고 0001AA, 0001AB, 0002AA, 0002AB, 0003AA, 0003AB, 0003AC 가 기간마다 있다\n'
+            '3. 2단계 0003AD 2 Lot, 0003AE 1 Lot 이고 sourceRef 가 수정공고 0002 이며, 1003AD ~ 4003AD 는 4 Lot, 1003AE ~ 4003AE 는 2 Lot 이다\n'
+            '4. 2단계 기준 연도 달 단위 줄 수량이 6 이고 periods 가 6개다\n'
+            '5. 2단계 sources.lines 에 머리 줄 표시(header true)가 0001, 0002, 0003 과 옵션 연도 같은 번호에 있다\n'
+            '6. 3단계 blockers 에 PRICE_HEADER_QUANTITY, PRICE_SOURCE_MISMATCH, PRICE_PERIOD_MISMATCH 가 없다',
+     judge=['서버', '서버', '서버', '서버', '서버', '서버'],
+     pair={1: [2], 2: [2], 3: [2], 4: [2], 5: [2], 6: [3]},
+     req=['BID-OPP-006'], fc=['BID-OPP-006', 'BID-DOC-008', 'BID-COMP-004'], screen='관리자 /notices/{id}, 관리자 /bid-requests/{id}', pri='High', src=['CR-222']),
+
+dict(id='IT-10-230', flow='가격 표', kind='정상', title='수정공고 OCR 판으로 분석해도 원본 수정공고와 같은 줄 수와 수량이다',
+     pre='상용, CR-222 반영 뒤, 군산 RFP 와 수정공고 OCR 판(제출 업체의 한국어 OCR)으로 새로 만든 시험 공고, IT-10-229 의 결과',
+     steps='1. 그 공고문을 분석하고 끝날 때까지 기다린다\n'
+           '2. price_items_json 의 items 를 IT-10-229 2단계와 번호마다 맞댄다',
+     expect='1. 2단계 줄 수가 86 으로 같다\n'
+            '2. 2단계 번호마다 수량과 단위가 같다',
+     judge=['서버', '서버'],
+     pair={1: [2], 2: [2]},
+     req=['BID-OPP-006'], fc=['BID-OPP-006', 'BID-DOC-008'], screen='관리자 /notices/{id}', pri='High', src=['CR-222']),
+
+dict(id='IT-10-231', flow='제출 검사', kind='예외', title='하위 CLIN 이 머리 번호로 묶인 가격 표는 제출 검사에서 수량이 붙은 머리 줄과 공고 가격 표와 다른 줄로 막힌다',
+     pre='로컬, CR-222 서버와 관리자 화면, 군산 3회차 가격 항목 66줄과 CR-222 읽기 단계가 옮긴 원문 줄을 넣은 공고문의 입찰 건',
+     steps='1. GET /admin/bid-requests/{id}/submission-check 를 부른다\n'
+           '2. 관리자 입찰 상세 제출 검사 탭을 연다',
+     expect='1. 1단계 blockers 에 PRICE_HEADER_QUANTITY 15, PRICE_SOURCE_MISMATCH 43 이 있다\n'
+            '2. 1단계 sourceMismatches 가 MISSING 35줄, QUANTITY 8줄(1003AD ~ 4003AE)이고 0003AD, 0003AE 는 없다\n'
+            '3. 2단계 막는 이유에 「수량이 붙은 머리 줄 15」, 「공고 가격 표와 다른 가격 표 줄 43」\n'
+            '4. 2단계 가격 표 요약 아래 「1003AD (Option Period 1): 수량 2 Lot, 공고 가격 표 4 Lot (...)」 꼴의 줄이 있다',
+     judge=['서버', '서버', '가상', '가상'],
+     pair={1: [1], 2: [1], 3: [2], 4: [2]},
+     req=['BID-COMP-004'], fc=['BID-COMP-004', 'BID-DOC-008'], screen='관리자 /bid-requests/{id}', pri='High', src=['CR-222']),
+
+dict(id='IT-10-232', flow='제출 검사', kind='예외', title='원문 줄이 없거나 대조할 수 없는 줄은 원문 대조 불일치를 만들지 않고 머리 줄 대조는 가격 항목만으로 한다',
+     pre='서버 레포 단위시험(PriceSourceCheckTest, SubmissionCheckServiceTest, NoticeServiceTest)',
+     steps='1. 원문 줄이 없는 가격 항목(0002 수량 6, 0002AA 수량 6)으로 센다\n'
+           '2. 수정 공고가 지운 번호, 더한 번호, 수량 없는 원문 줄(0004, 1004)로 센다\n'
+           '3. 이행 기간만 바뀐 달 단위 줄 6 Months(기간 6개월)와 Lot 줄로 센다\n'
+           '4. 원문 줄이 있는 공고에 priceItems 없이 저장한다',
+     expect='1. 1단계 머리 줄 1줄, 원문 대조 불일치 없음\n'
+            '2. 2단계 불일치 없음\n'
+            '3. 3단계 달 단위 줄은 불일치 없음, Lot 줄은 수량 다름 1줄\n'
+            '4. 4단계 items, periods, sources 가 앞 값 그대로',
+     judge=['단위', '단위', '단위', '단위'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4]},
+     req=['BID-COMP-004'], fc=['BID-COMP-004', 'BID-OPP-006'], screen='', pri='Medium', src=['CR-222']),
+
+dict(id='IT-10-233', flow='제출 검사', kind='예외', title='CR-222 전에 분석한 공고의 입찰 건은 원문 대조 없이 가격 항목의 하위 번호로만 머리 줄을 센다',
+     pre='상용, CR-222 반영 뒤, 군산 3회차 공고문 91e7cd45 의 입찰 건(원문 줄 없음, 읽기만 함)',
+     steps='1. GET /admin/bid-requests/{id}/submission-check 를 부른다\n'
+           '2. 1단계 전과 뒤의 price_items_json 을 맞댄다',
+     expect='1. 1단계 price.sourceMismatches 가 빈 배열이고 PRICE_SOURCE_MISMATCH 가 없다\n'
+            '2. 1단계 headerMismatches 가 0003, 1003, 2003, 3003, 4003 다섯 줄이다(0001, 0002 는 가격 항목에 하위 번호가 없어 세지 않음)\n'
+            '3. 2단계 price_items_json 이 바뀌지 않는다',
+     judge=['서버', '서버', '서버'],
+     pair={1: [1], 2: [1], 3: [2]},
+     req=['BID-COMP-004'], fc=['BID-COMP-004'], screen='관리자 /bid-requests/{id}', pri='Medium', src=['CR-222']),
+
+dict(id='IT-10-234', flow='공고 분석', kind='예외', title='Aimbase 워크플로우 opportunity-analysis 가 연결과 단계를 바꾸지 않고 가격 표 원문 옮김 지시와 저장 인자로 올라간다',
+     pre='상용 Aimbase, 올리기 전에 받아 둔 상용 현행 opportunity-analysis 정의',
+     steps='1. 올리기 전과 뒤의 정의에서 단계 이름과 순서, 단계마다 connection_id 를 맞댄다\n'
+           '2. extract_facts 지시와 response_schema 를 본다\n'
+           '3. build_compliance_matrix 지시 4-2 를 본다\n'
+           '4. save 단계 인자를 본다',
+     expect='1. 1단계 단계와 connection_id 가 같다\n'
+            '2. 2단계 priceLines(header 포함)와 priceChanges(field 여섯) 지시와 응답 꼴이 있다\n'
+            '3. 3단계 원천이 priceLines 이고, 요약 사실과 스크립트로 줄을 만들지 않고, 머리 줄과 안내 줄을 넣지 않고, 수정 공고는 적은 번호만 바꾼다는 줄이 있다\n'
+            '4. 4단계 priceSources 가 {{extract_facts.structured_data}} 이다',
+     judge=['서버', '서버', '서버', '서버'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4]},
+     req=['BID-OPP-006'], fc=['BID-OPP-006'], screen='Aimbase 워크플로우', pri='High', src=['CR-222']),
+
 ]

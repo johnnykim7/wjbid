@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.73 | 최종 수정: 2026-12-05 | 관련 CR: CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.74 | 최종 수정: 2026-12-06 | 관련 CR: CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1569,3 +1569,33 @@ app.aimbase:
 - 연결(connection_id)과 단계 구성은 바뀌지 않는다. 올리기 전에 상용 현행 정의와 연결 등 핵심 칸을 대조한다
 - MCP 도구 응답 칸이 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
 
+
+## CR-222: 가격 표 원문 줄과 머리 줄, 원문 옮김 대조
+
+### MCP 도구 변경
+
+| 도구 | 바뀌는 것 |
+|------|----------|
+| save_opportunity_analysis | 인자 `priceSources` 를 더한다. 읽기 단계 결과 목록(`{{extract_facts.structured_data}}`, 파일마다 `{index, structured_data:{priceLines, priceChanges, ...}}`)을 그대로 받는다. 객체 목록과 JSON 글 둘 다 받는다. 서버는 원소마다 structured_data 의 priceLines `{clin, description, quantity, unit, period, page, header, sourceFile}` 와 priceChanges `{clin, field, from, to, page, sourceFile}` 만 꺼내 공고문 가격 항목에 `sources:{lines, changes}` 로 담는다. 번호는 대문자로 맞추고 빈칸을 빼며 번호가 빈 줄은 버린다. field 가 정한 여섯(DESCRIPTION, QUANTITY, UNIT, PERIOD_OF_PERFORMANCE, ADDED, DELETED) 밖이면 그 변경 줄을 버린다. 꼴이 맞지 않는 원소는 건너뛰고 저장은 실패시키지 않는다. priceItems 를 보내고 priceSources 가 없으면 sources 를 비운다. priceItems 를 보내지 않으면 sources 도 앞 값을 둔다(BIZ-100) |
+| get_section_context, get_section_verify_input, 가격 표, 입찰 분석 입력 | 공고문 가격 항목에서 sources 를 빼고 items 와 periods 만 준다. 꼴은 그대로다 |
+
+### 제출 검사 응답 변경
+
+`GET /admin/bid-requests/{id}/submission-check` 의 `price` 에 둘을 더한다. 줄이 없으면 빈 배열이다(BIZ-171).
+
+| 칸 | 꼴 | 뜻 |
+|----|----|----|
+| headerMismatches[] | `{clin, period, quantity, unit, subClins[]}` | 수량이 붙은 머리 줄. subClins 는 그 머리 번호의 하위 번호(가격 항목과 원문 줄에서 모은 것, 정렬) |
+| sourceMismatches[] | `{kind, clin, period, quantity, unit, sourceQuantity, sourceUnit, sourceRef}` | 공고 가격 표와 다른 가격 표 줄. kind 는 MISSING(원문 금액 줄이 가격 항목에 없음, period, quantity, unit 은 원문 줄 값), EXTRA(가격 항목 줄이 원문에 없음, source 칸 비움), QUANTITY(수량이 원문과 다름). sourceRef 는 원문 줄의 `<sourceFile> p.<page>` |
+
+- `blockers[]` 에 `PRICE_HEADER_QUANTITY`(건수 = headerMismatches 수), `PRICE_SOURCE_MISMATCH`(건수 = sourceMismatches 수)를 더한다. 다른 칸은 그대로다
+- 원문 금액 줄이 없는 공고는 sourceMismatches 가 빈 배열이다. 머리 줄 대조는 원문 줄이 없어도 가격 항목의 하위 번호로 한다
+
+### 워크플로우
+
+| 워크플로우 | 바뀌는 것 |
+|-----------|----------|
+| opportunity-analysis (v3) | extract_facts 지시와 응답에 priceLines, priceChanges(원문 그대로 옮김, 머리 줄 표시, 수정 공고가 적은 번호만). build_compliance_matrix 지시 4-2 를 원천(priceLines), 하지 않는 것(요약 사실로 줄 만들기, 기간마다 스크립트로 찍어 내기), 머리 줄과 안내 줄 제외, 줄마다 원문 확인(글자 층은 검색, 그림은 Read), 수정 공고 범위, 기간 길이 규칙 범위로 고친다. save 단계 인자에 `"priceSources": "{{extract_facts.structured_data}}"` |
+
+- 연결(connection_id)과 단계 구성은 바뀌지 않는다. 올리기 전에 상용 현행 정의와 연결, 단계 등 핵심 칸을 대조한다
+- MCP 도구 인자가 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
