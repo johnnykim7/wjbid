@@ -216,6 +216,8 @@ const BLOCKER_LABEL: Record<string, string> = {
   CONDITION_UNRESOLVED: '해소하지 않은 결정 조건',
   PRICE_INCOMPLETE: '단가가 없는 가격 표 줄',
   PRICE_PERIOD_MISMATCH: '계약 기간과 수량이 다른 가격 표 줄',
+  PRICE_HEADER_QUANTITY: '수량이 붙은 머리 줄',
+  PRICE_SOURCE_MISMATCH: '공고 가격 표와 다른 가격 표 줄',
   FINAL_PLACEHOLDER: '파일에 남은 자리표시',
   FINAL_MARKER: '파일에 남은 내부 표기',
   FINAL_EMPTY: '글이 없는 절이나 문서',
