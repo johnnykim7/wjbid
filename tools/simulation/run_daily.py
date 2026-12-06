@@ -20,7 +20,8 @@ import traceback
 
 import yaml
 
-from simlib import COMPANY_KEYS, HERE, KST, Api, ApiError, ensure_account_secret, load_env, prod_db, wait_until
+from render_docs import make_env, to_pdf
+from simlib import COMPANY_KEYS, HERE, KST, Api, ApiError, ensure_account_secret, load_env, prod_db, today_kst, wait_until
 
 STATE = HERE / "state"
 LEDGER = STATE / "ledger.json"
@@ -138,6 +139,62 @@ def pick_vault_docs(key, items, vault):
     return {k: v for k, v in picked.items() if v in valid}
 
 
+DOC_SYSTEM = (
+    "당신은 아래 회사 자료의 회사에서 입찰 서류를 만드는 담당자입니다. 시험용 가상 회사이며, 서류의 모든 쪽 아래에 "
+    "가상 문서라는 표기가 따로 붙습니다. 서류 본문은 실제로 제출하는 서류처럼 씁니다. 답만 출력합니다.")
+
+SLOT_DOC_RULES = (
+    "공고가 요구하는 서류 칸에 맞는 서류가 회사 서류함에 없어, 회사가 이 칸에 낼 서류를 시험용 가상 문서로 작성합니다.\n"
+    "1. 미국 정부 입찰 서류이므로 영문으로 씁니다.\n"
+    "2. 회사 자료의 사실(인력, 실적, 면허, 장비, 금액, 주소)과 어긋나지 않게 씁니다. 자료에 없는 내용은 새로 정해도 되지만 자료와 모순되면 안 됩니다.\n"
+    "3. 회사가 스스로 작성하는 서류(확인서, 계획서, 사양 충족표 같은 것)는 회사 명의로 씁니다.\n"
+    "4. 외부 기관이 발급하는 인정서, 인증서처럼 회사가 갖고 있지 않은 것은 SIMUL 로 시작하는 가상 협력사 명의로 만들고, "
+    "이 협력사와 함께 수행한다는 문장을 intro 에 넣습니다.\n"
+    "5. 실제 기관, 실제 회사, 실제 사람의 이름과 약칭은 칸 이름에 나오더라도 본문, 제목, 번호 어디에도 쓰지 않습니다. "
+    "발급 기관과 인정 기관은 SIMUL 로 시작하는 지어낸 이름으로 씁니다.\n"
+    "6. 번호는 SIM- 으로 시작하고, 전화번호는 000 으로 시작하고, 메일은 .example 도메인을 씁니다.\n"
+    "7. 줄표, 이모지, 화살표를 쓰지 않습니다. 분량은 A4 한두 쪽(sections 2개에서 5개)입니다.\n"
+    "8. 시험, 시뮬레이션, 가상이라는 말과 '(회사 판단)' 같은 작성 경위 표시는 본문에 쓰지 않습니다.\n"
+    '다음 JSON 하나만 출력합니다: {"title": "<서류 제목>", "issuer": "<발급하거나 작성한 곳>", "reference_no": "<SIM- 번호>", '
+    '"intro": "<첫 문단>", "sections": [{"heading": "<제목>", "paragraphs": ["<문단>"], "rows": [["<항목>", "<내용>"]]}], '
+    '"signatory": {"name": "<서명자>", "title": "<직위>"}}')
+
+
+def _clean(v):
+    if isinstance(v, str):
+        return re.sub(r"[—–]", ",", v).replace("->", ", ").replace("→", ", ")
+    if isinstance(v, list):
+        return [_clean(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _clean(x) for k, x in v.items()}
+    return v
+
+
+def make_slot_document(key, item, context, folder):
+    """서류함에 맞는 서류가 없는 필수 칸에 낼 가상 문서를 가상 고객이 작성하고 PDF 로 만든다."""
+    slot = {"title": item["title"], "description": (item.get("description") or "")[:800]}
+    prompt = (f"회사 자료:\n{company_text(key)}\n\n입찰 공고: {context}\n\n"
+              f"서류 칸:\n{json.dumps(slot, ensure_ascii=False)}\n\n{SLOT_DOC_RULES}")
+    raw = ask_claude(DOC_SYSTEM, prompt)
+    m = re.search(r"\{.*\}", raw, re.S)
+    d = _clean(json.loads(m.group(0))) if m else {}
+    if not d.get("title") or not d.get("sections"):
+        raise RuntimeError(f"가상 서류 답의 꼴이 틀림: {raw[:300]}")
+    co = yaml.safe_load(company_text(key))["company"]
+    html = make_env().get_template("90_slot_document.html.j2").render(
+        d=d, co=co, doc_no=d.get("reference_no") or "SIM", doc_title=d["title"], issued=today_kst())
+    stem = f"slot_{item['requirementItemId']}"
+    html_path = folder / f"{stem}.html"
+    html_path.write_text(html, encoding="utf-8")
+    pdf_path = folder / f"{re.sub(r'[^A-Za-z0-9]+', '_', d['title']).strip('_')[:60]}.pdf"
+    to_pdf(html_path, pdf_path)
+    return pdf_path
+
+
+class NoBid(Exception):
+    """가상 고객이 공고의 자격 조건을 충족하지 못한다고 확인해 입찰할 수 없는 건."""
+
+
 def answer_condition(key, condition, context):
     """가상 고객이 조건을 충족하는지(MET, NOT_MET)와 확인 내용을 답한다(CR-221, BIZ-124)."""
     prompt = (f"회사 자료:\n{company_text(key)}\n\n입찰 공고: {context}\n\n"
@@ -253,24 +310,35 @@ class Case:
         self.cust.post(f"/bid-requests/{bid}/required-document-slots/auto-fill")
         pre = self.cust.get(f"/bid-requests/{bid}/pre-check")
         empty = [i for i in pre["clientItems"] if not i.get("document")]
-        picked, missing = {}, []
+        picked, made, missing = {}, [], []
         if empty:
             raw = self.cust.get("/member-documents")
             vault = [f["document"] for s in raw["fixedSlots"] for f in s["files"] if f.get("document")] + raw["others"]
             picked = pick_vault_docs(self.key, empty, vault)
+            folder = FILES / self.sol
+            folder.mkdir(parents=True, exist_ok=True)
+            context = f"{self.rec['title']} ({self.sol})"
             for i in empty:
                 rid = str(i["requirementItemId"])
                 if rid in picked:
                     self.cust.post(f"/bid-requests/{bid}/required-document-slots/{rid}/from-vault",
                                    {"memberDocumentId": picked[rid]})
                 elif i["mandatory"]:
-                    missing.append(i["title"])
+                    pdf = make_slot_document(self.key, i, context, folder)
+                    with pdf.open("rb") as f:
+                        self.cust.call("POST", f"/bid-requests/{bid}/required-document-slots/{rid}/upload",
+                                       files={"file": (pdf.name, f, "application/pdf")}, timeout=300)
+                    made.append(i["title"])
+                    log(f"{self.sol} 서류함에 없는 필수 서류를 가상 문서로 만들어 올림: {i['title']} ({pdf.name})")
         pre = self.cust.get(f"/bid-requests/{bid}/pre-check")
+        missing = [i["title"] for i in pre["clientItems"] if i["mandatory"] and not i.get("document")]
+        self.rec["generatedSlots"] = made
         self.rec["missingSlots"] = missing
         if not pre["canTransition"]:
             raise RuntimeError(f"고객 서류 칸이 비어 제출할 수 없음: {missing} {pre['summary']}")
         self.cust.patch(f"/bid-requests/{bid}/state", {"toState": "DOCS_RECEIVED", "notes": NOTE})
-        self.done("신청과 서류", items=len(pre["clientItems"]), autoPicked=len(picked), summary=pre["summary"])
+        self.done("신청과 서류", items=len(pre["clientItems"]), autoPicked=len(picked), generated=len(made),
+                  summary=pre["summary"])
 
     def analyze(self):
         if not self.stage("입찰 분석"):
@@ -328,8 +396,8 @@ class Case:
                 if not opened:
                     not_met = [c for c in unresolved if results.get(c) == "NOT_MET"]
                     if not_met:
-                        # 미충족 조건의 다른 해소 방법은 관리자가 정할 일이라 시뮬레이션이 지어내지 않는다
-                        raise RuntimeError(f"고객이 미충족으로 확인한 조건이 있어 수주 전략을 승인할 수 없음: {not_met}")
+                        # 미충족 조건의 다른 해소 방법은 관리자가 정할 일이라 시뮬레이션이 지어내지 않고 입찰 불가로 끝낸다
+                        raise NoBid(f"고객이 충족하지 못한다고 확인한 조건: {', '.join(not_met)}")
                     raise RuntimeError(f"열린 조건이 있으나 답할 조건을 찾지 못함: {blockers}")
                 for cond in opened:
                     result, note = answer_condition(self.key, cond, context)
@@ -365,6 +433,13 @@ class Case:
         if ov["planning"]["status"] == "FAILED":
             log(f"{self.sol} 목차 기획 실패, 다시 돌림: {ov['planning'].get('failureReason')}")
             self.admin.post(self.bid("/proposal-planning/rerun"), {})
+            ov = wait_until(planned, 40 * 60, POLL, "목차와 절 기획")
+        if ov["planning"]["status"] == "WAITING" and not ov["confirmable"]:
+            # 관리자 화면에서 기획의 빈 곳을 메우는 길은 다시 기획하기뿐이라 관리자처럼 한 번 다시 돌린다
+            log(f"{self.sol} 목차 확정 불가, 한 번 다시 기획: {ov['confirmBlockers']}")
+            self.admin.post(self.bid("/proposal-planning/rerun"), {})
+            wait_until(lambda: None if (self.admin.get(self.bid("/proposal-planning")).get("planning") or {}).get("status")
+                       in ("WAITING", "CONFIRMED", "FAILED") else True, 10 * 60, 5, "다시 기획 시작")
             ov = wait_until(planned, 40 * 60, POLL, "목차와 절 기획")
         if ov["planning"]["status"] == "WAITING":
             if not ov["confirmable"]:
@@ -423,6 +498,15 @@ class Case:
         self.rec["result"] = {"submittable": chk["submittable"], "blockers": chk["blockers"],
                               "price": chk.get("price", {}).get("status")}
         self.done("제출 검사", **self.rec["result"])
+
+    def close_no_bid(self, reason):
+        """실제 고객이라도 입찰할 수 없는 건은 관리자가 종료하듯 입찰 건을 종료하고 입찰 불가로 기록한다."""
+        self.admin.post(self.bid("/transition"), {"toState": "CLOSED", "notes": f"{NOTE}: 입찰 불가. {reason}"[:950]})
+        self.rec["status"] = "NO_BID"
+        self.rec["noBidReason"] = reason
+        self.save()
+        log(f"{self.sol} 입찰 불가로 종료: {reason}")
+        self.check_no_mail()
 
     def check_no_mail(self):
         """CR-214: 테스트 공고 건은 관리자와 고객 모두에게 알림 메일이 기록되지 않아야 한다."""
@@ -483,6 +567,8 @@ def main():
         try:
             case.run()
             log(f"{r['sol']} 완료 {json.dumps(r.get('result'), ensure_ascii=False)}")
+        except NoBid as e:
+            case.close_no_bid(str(e))
         except Exception as e:
             r["status"] = "STOPPED"
             r["stopReason"] = str(e)[:500]

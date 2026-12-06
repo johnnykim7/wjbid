@@ -100,11 +100,7 @@ def render_company(env, path):
         html_path = html_dir / f"{no}_{slug}.html"
         html_path.write_text(html, encoding="utf-8")
         pdf_path = out_dir / f"{no}_{slug}.pdf"
-        subprocess.run(
-            [CHROME, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-             f"--print-to-pdf={pdf_path}", html_path.as_uri()],
-            check=True, capture_output=True, timeout=120,
-        )
+        to_pdf(html_path, pdf_path)
         manifest.append({
             "file": pdf_path.name,
             "category": category,
@@ -117,7 +113,15 @@ def render_company(env, path):
     return key, len(manifest)
 
 
-def main(keys):
+def to_pdf(html_path, pdf_path):
+    subprocess.run(
+        [CHROME, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+         f"--print-to-pdf={pdf_path}", html_path.as_uri()],
+        check=True, capture_output=True, timeout=120,
+    )
+
+
+def make_env():
     env = jinja2.Environment(
         loader=jinja2.FileSystemLoader(TEMPLATES),
         autoescape=jinja2.select_autoescape(["html", "j2"]),
@@ -125,6 +129,11 @@ def main(keys):
     )
     env.filters.update(ko_date=f_ko_date, en_date=f_en_date, ym=f_ym, num=f_num, usd=f_usd, krw=f_krw)
     env.globals.update(pct=f_pct)
+    return env
+
+
+def main(keys):
+    env = make_env()
     paths = sorted(p for p in COMPANIES.glob("*.yaml") if not p.name.startswith("_"))
     if keys:
         paths = [p for p in paths if p.stem in keys]

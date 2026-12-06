@@ -1,0 +1,22 @@
+{% extends "_base.html.j2" %}
+{% block body %}
+<div class="page">
+  <div class="head">
+    <div><h1 style="margin:0">{{ d.title }}</h1><div class="muted">{{ d.get("issuer") or co.name_en }}</div></div>
+    <div class="co">{{ d.get("reference_no") or "" }}<br>{{ issued|en_date }}</div>
+  </div>
+  {% if d.get("intro") %}<p>{{ d.intro }}</p>{% endif %}
+  {% for s in d.sections %}
+  <h2>{{ s.get("heading") or "" }}</h2>
+  {% for para in s.get("paragraphs") or [] %}<p>{{ para }}</p>{% endfor %}
+  {% if s.get("rows") %}
+  <table class="kv">
+    {% for r in s.rows %}<tr><th>{{ r[0] }}</th><td>{{ r[1] if r|length > 1 else "" }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+  {% endfor %}
+  {% if d.get("signatory") %}
+  <p style="margin-top:10mm">{{ d.signatory.get("name") or "" }}<br><span class="muted">{{ d.signatory.get("title") or "" }}, {{ d.get("issuer") or co.name_en }}</span></p>
+  {% endif %}
+</div>
+{% endblock %}

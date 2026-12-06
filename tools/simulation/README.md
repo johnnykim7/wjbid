@@ -50,6 +50,9 @@ python3 tools/simulation/run_daily.py --sol W90VN727RA003      # 한 공고만(�
 - 상용에 수집된 공고 가운데 마감이 3일 넘게 남고 첨부가 있는 것을 고르고, 장부(state/ledger.json)에 없는 것만 돌립니다
 - 진행 기록은 state/ledger.json, 로그는 state/logs/<날짜>.log 에 남습니다(커밋하지 않음)
 - 가상 고객의 확인 메모는 맥의 claude -p 로 씁니다. 상용 DB 는 tools/testbook/prod_db_cmd.sh 로 읽기만 합니다
+- 공고가 요구하는 필수 서류 가운데 서류함에 맞는 것이 없으면, 가상 고객이 그 칸에 낼 가상 문서를 만들어 올립니다(templates/90_slot_document.html.j2, 파일은 state/files/<공고 번호>/). 실제 기관 이름은 쓰지 않고 발급 기관은 SIMUL 로 시작하는 지어낸 이름입니다
+- 가상 고객이 결정 조건을 충족하지 못한다고 확인한 건은 실제 고객이라도 입찰할 수 없으므로, 입찰 건을 종료하고 장부에 NO_BID(입찰 불가)로 남깁니다
+- 오류로 멈춘 건(장부의 STOPPED)은 다음 날 다시 돌지 않습니다. 원인을 고친 뒤 --sol 로 이어 합니다
 
 맥에서는 launchd 가 매일 01:00 에 돌립니다.
 
