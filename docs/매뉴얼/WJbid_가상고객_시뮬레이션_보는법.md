@@ -1,6 +1,6 @@
 # WJbid 가상 고객 시뮬레이션 보는 법
 
-관리자 화면에서 매일 시뮬레이션 결과를 확인하는 방법입니다. 2026년 12월 6일 기준
+관리자 화면에서 매일 시뮬레이션 결과를 확인하는 방법입니다. 2026년 12월 8일 기준
 
 ## 시뮬레이션이란
 
@@ -10,7 +10,7 @@
 
 | 가상 고객사 | 회원 메일 | 맡는 공고 |
 |---|---|---|
-| (주)시뮬시설관리<br>SIMUL Facility Services Co., Ltd. | sim-facility@example.com | 청소, 정비, 점검 용역 |
+| (주)시뮬시설관리<br>SIMUL Facility Services Co., Ltd. | sim-facility@example.com | 청소, 정비, 점검 용역, 폐기물 수집, 토양 정화 |
 | (주)시뮬건설<br>SIMUL Construction Co., Ltd. | sim-construction@example.com | 활주로, 전기, 통신 공사 |
 | (주)시뮬상사<br>SIMUL Trading Co., Ltd. | sim-supply@example.com | 차량, 장비, 보호구, 가스 납품 |
 

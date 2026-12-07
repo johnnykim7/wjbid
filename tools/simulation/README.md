@@ -6,7 +6,7 @@
 
 | 순번 | 파일 | 회사 | 돌리는 공고 |
 |---|---|---|---|
-| 1 | companies/facility.yaml | (주)시뮬시설관리 | 청소, 정비, 점검 용역 |
+| 1 | companies/facility.yaml | (주)시뮬시설관리 | 청소, 정비, 점검 용역, 폐기물 수집, 토양 정화 |
 | 2 | companies/construction.yaml | (주)시뮬건설 | 활주로, 전기, 통신 같은 공사 |
 | 3 | companies/supply.yaml | (주)시뮬상사 | 차량, 보호구, 목재, 가스 같은 물품 납품 |
 
@@ -38,6 +38,8 @@ python3 tools/simulation/render_docs.py facility   # 한 회사만
 | 10 | 보험 증명 | OTHER |
 
 맥의 Google Chrome 과 Pretendard 글꼴, python3 의 jinja2, PyYAML 이 필요합니다.
+
+상용 계정과 서류함은 `python3 tools/simulation/setup_customers.py [회사키]` 로 맞춥니다. 서류함에 없는 서류는 올리고, 회사 파일을 고쳐 다시 작성한 서류는 서류함의 같은 서류를 교체합니다.
 
 ## 매일 돌리기
 

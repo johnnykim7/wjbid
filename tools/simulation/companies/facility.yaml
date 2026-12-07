@@ -1,8 +1,8 @@
 # 가상 고객사 (주)시뮬시설관리, 이 회사의 서류 PDF 는 전부 이 한 벌에서 만든다
 
 key: facility
-industry: 청소·정비
-match_naics_prefixes: ["5617", "5612", "8113", "8114", "9221"]
+industry: 청소·정비·환경
+match_naics_prefixes: ["5617", "5612", "8113", "8114", "9221", "5621", "5622", "5629"]
 usd_krw_rate: 1380
 
 company:
@@ -23,7 +23,7 @@ company:
   cage: OSIM1
   employees: 182
   business_type_ko: 서비스
-  business_items_ko: [건물위생관리, 소독, 소방시설관리, 기계설비성능점검, 시설물유지관리]
+  business_items_ko: [건물위생관리, 소독, 소방시설관리, 기계설비성능점검, 시설물유지관리, 폐기물수집운반, 토양정화]
   tax_office_ko: 시뮬세무서
   tax_office_en: Simul District Tax Office
   naics:
@@ -34,6 +34,8 @@ company:
     - {code: "811310", title: "Commercial and Industrial Machinery and Equipment (except Automotive and Electronic) Repair and Maintenance"}
     - {code: "811490", title: Other Personal and Household Goods Repair and Maintenance}
     - {code: "922160", title: Fire Protection}
+    - {code: "562111", title: Solid Waste Collection}
+    - {code: "562910", title: Remediation Services}
   sam_status: Active registration (fictional), foreign vendor located in the Republic of Korea, not a U.S. small business
   sam_purpose: All Awards
   sam_activated: 2026-03-12
@@ -43,7 +45,8 @@ overview_en: >
   SIMUL Facility Services Co., Ltd. is a Korean facility services contractor headquartered in
   Paengseong-eup, Pyeongtaek, about 2 km from the main gate of Camp Humphreys. Founded in March 2011,
   the company provides custodial services, kitchen exhaust hood and duct cleaning, critical power and
-  mechanical maintenance, fitness equipment maintenance and fire alarm inspection support for
+  mechanical maintenance, fitness equipment maintenance, fire alarm inspection support, waste collection and landfarm treatment of
+  petroleum contaminated soil for
   U.S. Forces Korea installations, Korean public agencies and private industrial clients.
 
   The company has 182 full time employees, including 58 technicians who hold Korean national licenses,
@@ -63,6 +66,7 @@ core_competencies_en:
   - Mechanical maintenance of belt conveyors and fitness equipment by resident and mobile technicians
   - Fire alarm inspection, testing and maintenance to NFPA 72 and UFC 3-601-02 by licensed Korean fire protection engineers
   - Disinfection and pest control under Korean public health registrations
+  - Landfarm operation for petroleum contaminated soil and general waste collection under Korean soil remediation and waste transport registrations, ongoing since 2020
 
 differentiators_en:
   - Head office and maintenance workshop within 10 minutes of Camp Humphreys, with 312 emergency calls answered inside the 2-hour window at Osan Air Base
@@ -144,6 +148,22 @@ licenses:
     issued: 2025-11-15
     expires: 2027-11-14
     scope_en: Building cleaning and facility management services for Korean public procurement
+  - name_ko: 폐기물 수집·운반업 허가증
+    name_en: Waste Collection and Transportation Business Permit
+    number: SIM-L-0006
+    issuer_ko: 시뮬시장
+    issuer_en: Mayor of Simul City
+    issued: 2020-06-15
+    expires: null
+    scope_en: Collection and transportation of general business waste under the Wastes Control Act
+  - name_ko: 토양정화업 등록증
+    name_en: Soil Remediation Business Registration Certificate
+    number: SIM-L-0007
+    issuer_ko: 시뮬도지사
+    issuer_en: Governor of Simul Province
+    issued: 2020-07-01
+    expires: null
+    scope_en: Remediation of contaminated soil, including landfarming of petroleum contaminated soil, under the Soil Environment Conservation Act
 
 certifications:
   - name: ISO 9001:2015 Quality Management System
@@ -214,6 +234,7 @@ personnel:
     certifications:
       - {name: Sanitarian (Korean national license), number: SIM-C-0201, issuer: SIMUL Health Personnel Licensing Board, year: 2010}
       - {name: ISO 9001 Lead Auditor, number: SIM-C-0202, issuer: SIMUL Certification Services, year: 2017}
+      - {name: Soil Environment Engineer (Korean national license), number: SIM-C-0203, issuer: SIMUL Engineering Licensing Board, year: 2019}
     experience:
       - from: 2019-01
         to: present
@@ -223,6 +244,7 @@ personnel:
           - Writes and runs the Quality Control Plan for each contract, aligned with the government QASP
           - Leads joint inspections with QAEs and CORs and closes corrective actions within 5 working days
           - Runs ISO 9001 internal audits across all active contracts twice a year
+          - Oversees the landfarm treatment and waste collection contract since 2020, including the sampling plan and quarterly agency reports
       - from: 2014-07
         to: 2018-12
         employer: SIMUL Facility Services Co., Ltd.
@@ -237,7 +259,7 @@ personnel:
         duties_en:
           - Inspected 420 guest rooms and all public areas against brand cleaning standards
           - Trained 60 housekeeping staff in chemical handling and room inspection
-    assigned_contracts: [PP1, PP2, PP7, PP8]
+    assigned_contracts: [PP1, PP2, PP7, PP8, PP9]
 
   - id: P3
     name_ko: 오상철
@@ -631,6 +653,38 @@ past_performance:
       phone: 000-0000-1108
       email: t.kwon@reference.example
 
+  - id: PP9
+    contract_no: SIM-PUB-20-0047
+    title: Operation of Landfarm Treatment Cells and Waste Collection, Simul City Environmental Facilities
+    customer: Simul City Environmental Corporation (Korean public agency)
+    location: Simul City, Gyeonggi-do, Republic of Korea
+    role: Prime
+    prime_contractor: null
+    contract_type: Firm-Fixed-Price
+    value_usd: null
+    value_krw: 1180000000
+    start: 2020-09-01
+    end: null
+    status: Ongoing
+    workforce: 9
+    scope_en:
+      - Operation of 4 lined landfarm treatment cells totaling 12,000 square meters for diesel and lubricating oil contaminated soil
+      - Spreading of incoming soil in 30 cm lifts, tilling every 2 weeks, moisture control and nutrient addition under the approved treatment plan
+      - Monthly composite sampling for total petroleum hydrocarbons and quarterly reporting of results to the agency
+      - Collection and transport of about 1,900 tons per year of non hazardous solid waste from agency facilities to licensed disposal sites
+      - Maintenance of berms, leachate collection sumps and access roads, with stormwater inspections after every heavy rain
+    relevance_en: Directly matches land farm facility operation and maintenance requirements (NAICS 562111 and 562910), including soil tilling, sampling and waste handling.
+    outcome_en:
+      - 23,400 cubic meters of soil treated below the agency cleanup level of 500 mg per kg TPH since 2020, with every batch released on the first verification sample
+      - No leachate release or stormwater violation over 5 years of operation
+    rating: Very Good
+    reference:
+      name: Hyunwoo Lim
+      title: Environmental Facilities Team Manager
+      organization: Simul City Environmental Corporation
+      phone: 000-0000-1109
+      email: h.lim@simulcity.example
+
 equipment:
   - {item: Rider floor scrubber, make_model: SIMUL CleanTech RS-850, qty: 6, ownership: Owned, year: 2022, notes: 85 cm scrub path for terminals and large corridors}
   - {item: Walk behind automatic scrubber, make_model: SIMUL CleanTech WS-500, qty: 18, ownership: Owned, year: 2023, notes: Battery powered for office and clinic floors}
@@ -647,6 +701,10 @@ equipment:
   - {item: Fitness equipment service tool kit, make_model: General purpose belt alignment and calibration tools, qty: 3, ownership: Owned, year: 2023, notes: Treadmill speed and incline calibration and cable tensioning}
   - {item: Scissor lift, make_model: SIMUL Lift SL-10, qty: 2, ownership: Owned, year: 2023, notes: 10 m working height for high dusting and detector access}
   - {item: Service vehicles, make_model: 1-ton cargo trucks and 12-seat vans, qty: 16, ownership: Leased, year: 2024, notes: Crew and equipment transport between sites}
+  - {item: Hydraulic excavator, make_model: SIMUL Heavy EX-140, qty: 1, ownership: Owned, year: 2021, notes: Loading and spreading of soil in landfarm cells}
+  - {item: Tractor with rotary tiller, make_model: SIMUL Agri RT-90, qty: 2, ownership: Owned, year: 2020, notes: Tilling of landfarm soil to 30 cm depth every 2 weeks}
+  - {item: Waste collection truck, make_model: SIMUL Motors 5-ton compactor, qty: 2, ownership: Owned, year: 2022, notes: General business waste collection under the waste transport permit}
+  - {item: Soil sampling kit and portable TPH analyzer, make_model: SIMUL Instruments SS-1 and TPH-20, qty: 1, ownership: Owned, year: 2021, notes: Field screening before laboratory confirmation samples}
 
 insurance:
   - type: Commercial General Liability
@@ -669,7 +727,7 @@ insurance:
     limit_usd: 500000
     period_from: 2026-08-01
     period_to: 2027-07-31
-    notes: Covers all 16 leased service vehicles, USD 500,000 per occurrence for bodily injury
+    notes: Covers all 16 leased service vehicles and 2 owned waste collection trucks, USD 500,000 per occurrence for bodily injury
 
 suppliers: []
 facilities:

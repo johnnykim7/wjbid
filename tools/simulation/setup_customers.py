@@ -76,20 +76,27 @@ def ensure_membership(admin, member_id, key):
 def ensure_documents(api, key):
     manifest = json.loads((HERE / "out" / key / "manifest.json").read_text(encoding="utf-8"))
     vault = api.get("/member-documents")
-    have = {f["document"]["fileName"] for s in vault["fixedSlots"] for f in s["files"] if f.get("document")}
-    have |= {d["fileName"] for d in vault["others"]}
-    uploaded = 0
+    have = {f["document"]["fileName"]: f["document"] for s in vault["fixedSlots"] for f in s["files"] if f.get("document")}
+    have |= {d["fileName"]: d for d in vault["others"]}
+    uploaded = replaced = 0
     for d in manifest["docs"]:
-        if d["file"] in have:
-            continue
         path = HERE / "out" / key / d["file"]
+        old = have.get(d["file"])
+        if old:
+            # 회사 파일을 고쳐 서류를 다시 작성했으면 고객이 하듯 서류함의 같은 서류를 교체한다
+            if old.get("fileSize") != path.stat().st_size:
+                with path.open("rb") as f:
+                    api.call("PUT", f"/member-documents/{old['id']}", files={"file": (d["file"], f, "application/pdf")},
+                             data={"displayName": old.get("displayName") or d["display_name"]})
+                replaced += 1
+            continue
         data = {"category": d["category"], "displayName": d["display_name"]}
         if d["category"] in LANG:
             data["language"] = LANG[d["category"]]
         with path.open("rb") as f:
             api.call("POST", "/member-documents", files={"file": (d["file"], f, "application/pdf")}, data=data)
         uploaded += 1
-    print(f"{key}: 서류 {uploaded}건 올림")
+    print(f"{key}: 서류 {uploaded}건 올림, {replaced}건 교체")
 
 
 def main(keys):
