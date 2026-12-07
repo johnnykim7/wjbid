@@ -26,7 +26,7 @@ class SamDateTimePolicyTest {
     private SamDateTimePolicy policy;
 
     @Test
-    @DisplayName("TC-OPP-069 시간대설정_미국동부_그시간대")
+    @DisplayName("IT-09-051 4 TC-OPP-069 시간대설정_미국동부_그시간대")
     void 시간대설정_미국동부_그시간대() {
         given(settings.findValue(SamDateTimePolicy.KEY_SAM_UNZONED_TIME_ZONE)).willReturn(Optional.of("America/New_York"));
 
@@ -34,7 +34,7 @@ class SamDateTimePolicyTest {
     }
 
     @Test
-    @DisplayName("TC-OPP-070 시간대설정없음_서울")
+    @DisplayName("IT-09-051 5 TC-OPP-070 시간대설정없음_서울")
     void 시간대설정없음_서울() {
         given(settings.findValue(SamDateTimePolicy.KEY_SAM_UNZONED_TIME_ZONE)).willReturn(Optional.empty());
 
@@ -42,7 +42,7 @@ class SamDateTimePolicyTest {
     }
 
     @Test
-    @DisplayName("TC-OPP-071 시간대설정이름아님_서울")
+    @DisplayName("IT-09-051 5 TC-OPP-071 시간대설정이름아님_서울")
     void 시간대설정이름아님_서울() {
         given(settings.findValue(SamDateTimePolicy.KEY_SAM_UNZONED_TIME_ZONE)).willReturn(Optional.of("Korea Time"));
 

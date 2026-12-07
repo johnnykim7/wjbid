@@ -936,4 +936,21 @@ dict(id='IT-02-085', flow='홈 첫 화면', kind='예외', title='회원 홈 오
      judge=['QA', 'QA'],
      req=['BID-BROWSE-005'], fc=['BID-BROWSE-005'], screen='/', pri='Medium', src=['CR-209']),
 
+dict(id='IT-02-086', flow='홈 첫 화면', kind='정상', title='SAM 원본 마감에 시간대 표시가 없던 공고도 답변 기한 남은 목록에 노출 승인한 공고문과 함께 나온다',
+     pre='비로그인, SAM 원본 마감에 시간대 표시가 없고 마감이 지나지 않은 공고 W90VN827RA002(원본 2027-01-04T11:00:00), 발주사가 노출 승인한 그 공고의 공고문 1건, 상용 서버',
+     steps='1. GET /opportunities/collected?openOnly=true&latestOnly=true&size=100 을 부른다\n'
+           '2. 응답에서 공고번호 W90VN827RA002 줄을 찾는다',
+     expect='1. 응답에 W90VN827RA002 줄이 있다\n'
+            '2. 그 줄의 responseDeadline 이 2027-01-04T11:00:00+09:00 이다\n'
+            '3. 그 줄의 publicNoticeId 가 발주사가 노출 승인한 그 공고의 공고문 번호다',
+     judge=['서버', '서버', '서버'],
+     req=['BID-BROWSE-005', 'BID-OPP-001'], fc=['BID-BROWSE-005'], screen='/', pri='High', src=['CR-223'],
+     probe={n: dict(steps=[('api', 'guest', 'GET', '/api/opportunities/collected?openOnly=true&latestOnly=true&size=100')],
+                    check="r[0]['status'] == 200 and " + c)
+            for n, c in {
+                1: "any(x.get('solicitationNumber') == 'W90VN827RA002' for x in r[0]['body']['content'])",
+                2: "any(x.get('solicitationNumber') == 'W90VN827RA002' and x.get('responseDeadline') == '2027-01-04T11:00:00+09:00' for x in r[0]['body']['content'])",
+                3: "any(x.get('solicitationNumber') == 'W90VN827RA002' and x.get('publicNoticeId') == '1dad5a42-4106-4a31-80bf-b10df44ca78f' for x in r[0]['body']['content'])",
+            }.items()}),
+
 ]

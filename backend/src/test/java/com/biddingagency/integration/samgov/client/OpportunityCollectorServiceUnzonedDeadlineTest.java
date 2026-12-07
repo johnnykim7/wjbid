@@ -45,7 +45,7 @@ class OpportunityCollectorServiceUnzonedDeadlineTest {
     private OpportunityCollectorService service;
 
     @Test
-    @DisplayName("TC-OPP-068 시간대없는마감_수집_마감저장됨")
+    @DisplayName("IT-09-051 1 TC-OPP-068 시간대없는마감_수집_마감저장됨")
     void 시간대없는마감_수집_마감저장됨() {
         OpportunityData data = new OpportunityData();
         data.setNoticeId("40f8230ef2d24bb79426ba2561113fe0");

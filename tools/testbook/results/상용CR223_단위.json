@@ -1,0 +1,47 @@
+{
+ "run": "상용CR223",
+ "results": {
+  "WJBID_09051": {
+   "testId": "WJBID_09051",
+   "result": "OK",
+   "steps": [
+    "pass",
+    "pass",
+    "pass",
+    "pass",
+    "pass"
+   ],
+   "comment": "단위시험 판정 기대결과 5/5개",
+   "date": "2026-12-08",
+   "at": "2026-12-08 05:40:45",
+   "tester": "단위시험",
+   "evidence": {
+    "0": {
+     "q": "OpportunityCollectorServiceParseDateTest IT-09-051 1 TC-OPP-064 시간대없는마감_설정서울_원본시각그대로 / OpportunityCollectorServiceUnzonedDeadlineTest IT-09-051 1 TC-OPP-068 시간대없는마감_수집_마감저장됨",
+     "r": "통과 / 통과",
+     "at": "2026-12-08 05:40:45"
+    },
+    "1": {
+     "q": "OpportunityCollectorServiceParseDateTest IT-09-051 2 서울시각_마감_서울벽시계그대로",
+     "r": "통과",
+     "at": "2026-12-08 05:40:45"
+    },
+    "2": {
+     "q": "OpportunityCollectorServiceParseDateTest IT-09-051 3 TC-OPP-067 읽지못하는형식_빈칸",
+     "r": "통과",
+     "at": "2026-12-08 05:40:45"
+    },
+    "3": {
+     "q": "SamDateTimePolicyTest IT-09-051 4 TC-OPP-069 시간대설정_미국동부_그시간대 / OpportunityCollectorServiceParseDateTest IT-09-051 4 TC-OPP-065 시간대없는마감_설정미국동부_서울시각으로옮겨짐",
+     "r": "통과 / 통과",
+     "at": "2026-12-08 05:40:45"
+    },
+    "4": {
+     "q": "SamDateTimePolicyTest IT-09-051 5 TC-OPP-070 시간대설정없음_서울 / SamDateTimePolicyTest IT-09-051 5 TC-OPP-071 시간대설정이름아님_서울",
+     "r": "통과 / 통과",
+     "at": "2026-12-08 05:40:44"
+    }
+   }
+  }
+ }
+}
