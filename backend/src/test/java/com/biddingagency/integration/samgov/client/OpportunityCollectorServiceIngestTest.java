@@ -7,6 +7,7 @@ import com.biddingagency.domain.opportunity.service.OpportunityService;
 import com.biddingagency.domain.opportunity.service.OpportunityService.UpsertOutcome;
 import com.biddingagency.domain.opportunity.service.OpportunityService.UpsertResult;
 import com.biddingagency.domain.opportunity.service.OpportunityTranslationService;
+import com.biddingagency.domain.opportunity.service.SamCollectionPolicy;
 import com.biddingagency.integration.samgov.dto.SAMOpportunityResponse.OpportunityData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,7 @@ class OpportunityCollectorServiceIngestTest {
     @Mock private IndustryClassifier industryClassifier;
     @Mock private OpportunityTranslationService translationService;
     @Mock private OpportunitySelectionEnricher selectionEnricher;
+    @Mock private SamCollectionPolicy collectionPolicy;
 
     @InjectMocks
     private OpportunityCollectorService service;

@@ -15,10 +15,11 @@ import org.springframework.util.DigestUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.TemporalAccessor;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -207,9 +208,9 @@ public class OpportunityCollectorService {
     private ProcessResult processOpportunity(SAMOpportunityResponse.OpportunityData data) {
         String noticeId = data.getNoticeId();
 
-        // Parse dates
-        LocalDateTime postedDate = parseDate(data.getPostedDate());
-        LocalDateTime responseDeadline = parseDate(data.getResponseDeadLine());
+        ZoneId unzonedZone = collectionPolicy.unzonedTimeZone();
+        LocalDateTime postedDate = parseDate(data.getPostedDate(), unzonedZone);
+        LocalDateTime responseDeadline = parseDate(data.getResponseDeadLine(), unzonedZone);
 
         // Create raw JSON — store all displayable fields for DTO mapping
         Map<String, Object> rawJson = new HashMap<>();
@@ -268,32 +269,36 @@ public class OpportunityCollectorService {
     }
 
     /**
-     * Parse date string from SAM.gov API
-     * Handles multiple formats:
-     * - "yyyy-MM-dd" (postedDate)
-     * - "yyyy-MM-ddTHH:mm:ss±HH:mm" (responseDeadLine, ISO-8601 with timezone)
-     * - "yyyy-MM-dd HH:mm:ss" (legacy fallback)
+     * SAM 날짜 문자열을 서울 시각으로 읽는다. 저장 칸은 서울 벽시계다.
+     * 날짜만 온 값(게시일)은 달력 날짜라 그 날 자정으로 둔다. 시간대 표시가 붙은 날짜 시각은 서울 시각으로 옮긴다.
+     * 시간대 표시가 없는 날짜 시각은 unzonedZone 의 시각으로 보고 서울 시각으로 옮긴다(POL-047).
+     * SAM 문서는 마감의 시간대를 정하지 않고, 시간대 없이 오는 마감이 실제로 있다(CR-223).
      */
-    static LocalDateTime parseDate(String dateStr) {
-        if (dateStr == null || dateStr.isEmpty()) {
+    static LocalDateTime parseDate(String dateStr, ZoneId unzonedZone) {
+        if (dateStr == null || dateStr.isBlank()) {
             return null;
         }
-        // yyyy-MM-dd (date only)
+        String value = dateStr.trim();
         try {
-            return LocalDate.parse(dateStr, DATE_ONLY_FORMATTER).atStartOfDay();
+            return LocalDate.parse(value, DATE_ONLY_FORMATTER).atStartOfDay();
         } catch (DateTimeParseException ignored) {}
-        // ISO-8601 with timezone offset (e.g. 2026-03-05T16:30:00-04:00).
-        // 시각 칸은 서울 벽시계로 저장하므로 시간대 표시를 떼지 않고 서울 시각으로 옮긴다.
         try {
-            return OffsetDateTime.parse(dateStr).atZoneSameInstant(SERVICE_ZONE).toLocalDateTime();
+            TemporalAccessor parsed = DateTimeFormatter.ISO_DATE_TIME.parseBest(value, ZonedDateTime::from, LocalDateTime::from);
+            if (parsed instanceof ZonedDateTime zoned) {
+                return toServiceZone(zoned);
+            }
+            return toServiceZone(((LocalDateTime) parsed).atZone(unzonedZone));
         } catch (DateTimeParseException ignored) {}
-        // yyyy-MM-dd HH:mm:ss
         try {
-            return LocalDateTime.parse(dateStr, DATETIME_FORMATTER);
+            return toServiceZone(LocalDateTime.parse(value, DATETIME_FORMATTER).atZone(unzonedZone));
         } catch (DateTimeParseException ignored) {}
 
         log.warn("Failed to parse date: {}", dateStr);
         return null;
+    }
+
+    private static LocalDateTime toServiceZone(ZonedDateTime dateTime) {
+        return dateTime.withZoneSameInstant(SERVICE_ZONE).toLocalDateTime();
     }
 
     /**
