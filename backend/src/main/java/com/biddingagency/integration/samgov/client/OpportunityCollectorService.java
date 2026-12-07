@@ -5,6 +5,7 @@ import com.biddingagency.domain.opportunity.service.IndustryClassifier;
 import com.biddingagency.domain.opportunity.service.OpportunityService;
 import com.biddingagency.domain.opportunity.service.OpportunityTranslationService;
 import com.biddingagency.domain.opportunity.service.SamCollectionPolicy;
+import com.biddingagency.domain.opportunity.service.SamDateTimePolicy;
 import com.biddingagency.domain.rfp.entity.IndustryType;
 import com.biddingagency.integration.samgov.dto.SAMOpportunityResponse;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class OpportunityCollectorService {
     private final OpportunityTranslationService translationService;
     private final com.biddingagency.domain.opportunity.service.OpportunitySelectionEnricher selectionEnricher;
     private final SamCollectionPolicy collectionPolicy;
+    private final SamDateTimePolicy dateTimePolicy;
 
     /**
      * Determine start date for incremental sync:
@@ -208,7 +210,7 @@ public class OpportunityCollectorService {
     private ProcessResult processOpportunity(SAMOpportunityResponse.OpportunityData data) {
         String noticeId = data.getNoticeId();
 
-        ZoneId unzonedZone = collectionPolicy.unzonedTimeZone();
+        ZoneId unzonedZone = dateTimePolicy.unzonedTimeZone();
         LocalDateTime postedDate = parseDate(data.getPostedDate(), unzonedZone);
         LocalDateTime responseDeadline = parseDate(data.getResponseDeadLine(), unzonedZone);
 

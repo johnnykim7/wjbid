@@ -7,7 +7,7 @@ import com.biddingagency.domain.opportunity.service.OpportunityService;
 import com.biddingagency.domain.opportunity.service.OpportunityService.UpsertOutcome;
 import com.biddingagency.domain.opportunity.service.OpportunityService.UpsertResult;
 import com.biddingagency.domain.opportunity.service.OpportunityTranslationService;
-import com.biddingagency.domain.opportunity.service.SamCollectionPolicy;
+import com.biddingagency.domain.opportunity.service.SamDateTimePolicy;
 import com.biddingagency.integration.samgov.dto.SAMOpportunityResponse.OpportunityData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,7 +39,7 @@ class OpportunityCollectorServiceUnzonedDeadlineTest {
     @Mock private IndustryClassifier industryClassifier;
     @Mock private OpportunityTranslationService translationService;
     @Mock private OpportunitySelectionEnricher selectionEnricher;
-    @Mock private SamCollectionPolicy collectionPolicy;
+    @Mock private SamDateTimePolicy dateTimePolicy;
 
     @InjectMocks
     private OpportunityCollectorService service;
@@ -55,7 +55,7 @@ class OpportunityCollectorServiceUnzonedDeadlineTest {
         data.setOrganizationName("DEPT OF DEFENSE.DEPT OF THE ARMY.AMC.ACC.ACC-OO.411TH CSB.0906 AQ CO     CONTRACTING BAT");
         data.setPostedDate("2026-12-03");
         data.setResponseDeadLine("2027-01-04T11:00:00");
-        given(collectionPolicy.unzonedTimeZone()).willReturn(ZoneId.of("Asia/Seoul"));
+        given(dateTimePolicy.unzonedTimeZone()).willReturn(ZoneId.of("Asia/Seoul"));
         Opportunity saved = Opportunity.builder().noticeId(data.getNoticeId()).title(data.getTitle()).active(true).build();
         ReflectionTestUtils.setField(saved, "id", UUID.randomUUID());
         given(opportunityService.createOrUpdate(anyString(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))

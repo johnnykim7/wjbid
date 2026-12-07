@@ -8,6 +8,7 @@ import com.biddingagency.domain.opportunity.service.OpportunityService.UpsertOut
 import com.biddingagency.domain.opportunity.service.OpportunityService.UpsertResult;
 import com.biddingagency.domain.opportunity.service.OpportunityTranslationService;
 import com.biddingagency.domain.opportunity.service.SamCollectionPolicy;
+import com.biddingagency.domain.opportunity.service.SamDateTimePolicy;
 import com.biddingagency.integration.samgov.client.OpportunityCollectorService.CollectionResult;
 import com.biddingagency.integration.samgov.dto.SAMOpportunityResponse;
 import com.biddingagency.integration.samgov.dto.SAMOpportunityResponse.OpportunityData;
@@ -55,6 +56,7 @@ class OpportunityCollectorServiceKoreaTest {
     @Mock private OpportunityTranslationService translationService;
     @Mock private OpportunitySelectionEnricher selectionEnricher;
     @Mock private SamCollectionPolicy collectionPolicy;
+    @Mock private SamDateTimePolicy dateTimePolicy;
 
     @InjectMocks
     private OpportunityCollectorService service;
