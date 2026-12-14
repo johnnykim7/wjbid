@@ -953,4 +953,95 @@ dict(id='IT-02-086', flow='홈 첫 화면', kind='정상', title='SAM 원본 마
                 3: "any(x.get('solicitationNumber') == 'W90VN827RA002' and x.get('publicNoticeId') == '1dad5a42-4106-4a31-80bf-b10df44ca78f' for x in r[0]['body']['content'])",
             }.items()}),
 
+dict(id='IT-02-087', flow='검색 노출과 광고 전환추적', kind='정상', title='상용 첫 화면 원문 머리에 사이트 설명과 링크 미리보기 제목이 들어 있다',
+     pre='비로그인, CR-224 를 배포한 상용 서버',
+     steps='1. GET / 을 부른다(화면 프로그램을 실행하지 않은 원문)',
+     expect='1. 원문 머리에 description 표시가 "주한미군과 미국 연방정부의 조달 공고를 한글로 찾아보고, 참여 자격 진단, 입찰 서류 준비와 입찰 대행까지 지원하는 서비스입니다." 로 들어 있다\n'
+            '2. 원문 머리에 og:title 표시가 "WJbid - 미군·연방 조달 입찰 정보 서비스" 로 들어 있다',
+     judge=['서버', '서버'],
+     req=['BID-AD-002'], fc=['BID-AD-002'], screen='/', pri='High', src=['CR-224'],
+     probe={1: dict(steps=[('api', 'guest', 'GET', '/')],
+                    check="r[0]['status'] == 200 and '<meta name=\"description\" content=\"주한미군과 미국 연방정부의 조달 공고를 한글로 찾아보고, 참여 자격 진단, 입찰 서류 준비와 입찰 대행까지 지원하는 서비스입니다.\"' in r[0]['body']"),
+            2: dict(steps=[('api', 'guest', 'GET', '/')],
+                    check="r[0]['status'] == 200 and '<meta property=\"og:title\" content=\"WJbid - 미군·연방 조달 입찰 정보 서비스\"' in r[0]['body']")}),
+
+dict(id='IT-02-088', flow='검색 노출과 광고 전환추적', kind='정상', title='robots.txt 가 화면 원문이 아니라 수집 안내 글로 나오고 로그인 화면과 관리자 화면을 수집에서 뺀다',
+     pre='비로그인, CR-224 를 배포한 상용 서버',
+     steps='1. GET /robots.txt 를 부른다',
+     expect='1. 응답이 화면 원문(<!doctype html>)이 아니라 "User-agent: *" 로 시작하는 글이다\n'
+            '2. 응답에 "Disallow: /admin/", "Disallow: /api/", "Disallow: /search" 줄이 있다\n'
+            '3. 응답에 "Sitemap: https://woojinusbid.com/sitemap.xml" 줄이 있다',
+     judge=['서버', '서버', '서버'],
+     req=['BID-AD-003'], fc=['BID-AD-003'], screen='/robots.txt', pri='High', src=['CR-224'],
+     probe={n: dict(steps=[('api', 'guest', 'GET', '/robots.txt')], check="r[0]['status'] == 200 and " + c)
+            for n, c in {
+                1: "str(r[0]['body']).startswith('User-agent: *')",
+                2: "all(x in str(r[0]['body']).split(chr(10)) for x in ['Disallow: /admin/', 'Disallow: /api/', 'Disallow: /search'])",
+                3: "'Sitemap: https://woojinusbid.com/sitemap.xml' in str(r[0]['body']).split(chr(10))",
+            }.items()}),
+
+dict(id='IT-02-089', flow='검색 노출과 광고 전환추적', kind='정상', title='sitemap.xml 이 공개 화면 주소만 상용 주소로 담는다',
+     pre='비로그인, CR-224 를 배포한 상용 서버, 브라우저',
+     steps='1. GET /sitemap.xml 을 부른다\n'
+           '2. 브라우저로 https://woojinusbid.com/sitemap.xml 을 열어 주소 목록을 끝까지 본다',
+     expect='1. 응답이 "<?xml" 로 시작하고 첫 주소가 "https://woojinusbid.com/" 이다\n'
+            '2. 2번 목록에 /pricing, /privacy, /services/sam-registration 주소가 있고 /search, /login, /coming-soon 주소는 없다',
+     judge=['서버', '합동'],
+     req=['BID-AD-003'], fc=['BID-AD-003'], screen='/sitemap.xml', pri='Medium', src=['CR-224'],
+     pair={1: [1], 2: [2]},
+     probe={1: dict(steps=[('api', 'guest', 'GET', '/sitemap.xml')],
+                    check="r[0]['status'] == 200 and str(r[0]['body']).startswith('<?xml') and '<loc>https://woojinusbid.com/</loc>' in str(r[0]['body'])")}),
+
+dict(id='IT-02-090', flow='검색 노출과 광고 전환추적', kind='정상', title='회원가입과 1:1 문의가 성공할 때만 네이버와 구글 광고 시스템으로 전환이 한 번씩 나간다',
+     pre='POL-048 의 네이버 전환추적 공통키, 구글 광고 ID, 전환 라벨 2개를 채워 배포한 상용 서버, 브라우저 개발자도구 Network 탭, 이미 가입된 시험 이메일 1개와 새 시험 이메일 1개(실제 회사 정보 금지)',
+     steps='1. 상용 첫 화면을 연다\n'
+           '2. 메뉴 고객센터 > 요금 안내 로 옮긴다\n'
+           '3. 이미 가입된 이메일로 회원가입을 시도해 실패 안내를 받는다\n'
+           '4. 새 이메일로 회원가입을 마친다\n'
+           '5. 로그인해 1:1 문의를 접수한다',
+     expect='1. 1번에서 wcs.naver.net/wcslog.js 와 googletagmanager.com/gtag/js 를 한 번씩 불러온다\n'
+            '2. 2번에서 wcs 로 가는 페이지 보기 요청이 한 번 더 나간다\n'
+            '3. 3번 실패 뒤에는 trans 가 실린 wcs 요청과 구글 conversion 요청이 나가지 않는다\n'
+            '4. 4번 성공 뒤 trans 와 sign_up 이 실린 wcs 요청이 한 번, 회원가입 라벨이 실린 구글 conversion 요청이 한 번 나간다\n'
+            '5. 5번 접수 뒤 trans 와 lead 가 실린 wcs 요청이 한 번, 문의 라벨이 실린 구글 conversion 요청이 한 번 나간다',
+     judge=['합동', '합동', '합동', '합동', '합동'],
+     req=['BID-AD-004'], fc=['BID-AD-004'], screen='/register', pri='High', src=['CR-224'],
+     pair={1: [1], 2: [2], 3: [3], 4: [4], 5: [5]}),
+
+dict(id='IT-02-091', flow='검색 노출과 광고 전환추적', kind='예외', title='전환추적 스크립트를 못 불러와도 가입과 문의가 되고, 테스트 서버에서는 스크립트를 불러오지 않는다',
+     pre='IT-02-090 과 같은 상용 서버, 개발자도구 요청 막기로 wcs.naver.net, googletagmanager.com 을 막은 브라우저, 새 시험 이메일 1개, 테스트 서버(59) 고객 화면',
+     steps='1. 두 주소를 막은 채 새 이메일로 회원가입을 마친다\n'
+           '2. 로그인해 1:1 문의를 접수한다\n'
+           '3. 요청 막기를 풀고 테스트 서버(59) 고객 화면을 열어 Network 탭을 본다',
+     expect='1. 1번 가입이 끝나 로그인 화면으로 옮겨지고 화면에 오류 안내가 뜨지 않는다\n'
+            '2. 2번 문의가 접수되어 접수 완료 안내가 뜬다\n'
+            '3. 3번에서 wcs.naver.net, googletagmanager.com 으로 가는 요청이 하나도 없다',
+     judge=['합동', '합동', '합동'],
+     req=['BID-AD-004'], fc=['BID-AD-004'], screen='/register', pri='Medium', src=['CR-224'],
+     pair={1: [1], 2: [2], 3: [3]}),
+
+dict(id='IT-02-092', flow='검색 노출과 광고 전환추적', kind='정상', title='개인정보처리방침에 자동 수집 장치와 행태정보 조항이 더해진다',
+     pre='비로그인',
+     steps='1. 꼬리말의 개인정보처리방침(/privacy)을 연다\n'
+           '2. 화면 폭을 390 으로 줄인다',
+     expect='1. 조항 6 아래에 "7. 개인정보 자동 수집 장치의 설치·운영 및 거부" 조항이 있고, 브라우저 설정에서 쿠키 저장을 거부하거나 지울 수 있다는 안내가 적혀 있다\n'
+            '2. "8. 행태정보의 수집·이용 및 거부" 조항에 네이버(주)와 Google LLC, 수집 항목(방문 화면, 광고 클릭, 회원가입과 1:1 문의 완료 여부), 보유 기간, 거부 방법이 적혀 있다\n'
+            '3. 2번에서 조항 7, 8 상자가 다른 조항 상자와 같은 폭으로 보이고 쪽 전체가 가로로 밀리지 않는다',
+     judge=['가상', '가상', 'QA'],
+     req=['BID-AD-005'], fc=['BID-AD-005'], screen='/privacy', pri='Medium', src=['CR-224'],
+     pair={1: [1], 2: [1], 3: [2]}),
+
+dict(id='IT-02-093', flow='검색 노출과 광고 전환추적', kind='정상', title='소유확인 값을 채워 배포하면 첫 화면 원문 머리에 네이버와 구글 소유확인 표시가 들어간다',
+     pre='POL-048 의 네이버, 구글 소유확인 값을 채워 배포한 상용 서버, 비로그인',
+     steps='1. GET / 을 부른다(화면 프로그램을 실행하지 않은 원문)',
+     expect='1. 원문 머리에 naver-site-verification 표시가 있다\n'
+            '2. 원문 머리에 google-site-verification 표시가 있다',
+     judge=['서버', '서버'],
+     req=['BID-AD-001'], fc=['BID-AD-001'], screen='/', pri='High', src=['CR-224'],
+     probe={1: dict(steps=[('api', 'guest', 'GET', '/')],
+                    check="r[0]['status'] == 200 and '<meta name=\"naver-site-verification\" content=\"' in r[0]['body']"),
+            2: dict(steps=[('api', 'guest', 'GET', '/')],
+                    check="r[0]['status'] == 200 and '<meta name=\"google-site-verification\" content=\"' in r[0]['body']")}),
+
+
 ]
