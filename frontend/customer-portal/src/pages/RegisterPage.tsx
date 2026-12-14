@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Button } from '@therecommerce-develop/ds-ui'
 import { register, authErrorOf, AUTH_ERROR, EMAIL_ALREADY_EXISTS } from '../api/client'
+import { trackConversion } from '../utils/adTracking'
 import { Icon } from '../components/layout/Icon'
 import { JoinIntro } from '../components/auth/JoinIntro'
 import { SnsButtons } from '../components/auth/SnsButtons'
@@ -101,6 +102,7 @@ export default function RegisterPage() {
         agreePrivacy: agree.privacy,
         agreeMarketing: agree.marketing,
       })
+      trackConversion('signup')
       navigate('/login', { state: { registered: true } })
     } catch (err: unknown) {
       // 서버 문장을 그대로 보이지 않고 오류 코드만 보고 안내를 고른다

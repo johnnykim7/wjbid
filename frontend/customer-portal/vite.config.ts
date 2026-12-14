@@ -1,9 +1,32 @@
-import { defineConfig } from 'vite'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { robotsText, sitemapXml, verificationTags } from './src/seo/siteSeo'
+
+const ROOT = fileURLToPath(new URL('.', import.meta.url))
+const CHARSET = '<meta charset="UTF-8" />'
+
+// CR-224: 검색 로봇이 화면 프로그램 없이 읽는 소유확인 표시, robots.txt, sitemap.xml 을 빌드 때 만든다(POL-048)
+function siteSeo(env: Record<string, string>): Plugin {
+  return {
+    name: 'wjbid-site-seo',
+    transformIndexHtml(html) {
+      const tags = verificationTags(env.VITE_NAVER_SITE_VERIFICATION, env.VITE_GOOGLE_SITE_VERIFICATION)
+      if (tags.length === 0) return html
+      if (!html.includes(CHARSET)) throw new Error(`index.html 에 ${CHARSET} 가 없어 소유확인 표시를 넣을 자리를 찾지 못했습니다`)
+      return html.replace(CHARSET, [CHARSET, ...tags].join('\n    '))
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robotsText(env.VITE_SITE_ORIGIN) })
+      const sitemap = sitemapXml(env.VITE_SITE_ORIGIN)
+      if (sitemap) this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap })
+    },
+  }
+}
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), siteSeo(loadEnv(mode, ROOT, 'VITE_'))],
   server: {
     port: 3183,
     // CR-153: 올린 고객 화면 사진 주소는 서버가 /api/... 로 준다. 운영은 같은 주소에서 열려 그대로 보이고,
@@ -21,4 +44,4 @@ export default defineConfig({
   optimizeDeps: {
     include: ['@therecommerce-develop/ds-ui', 'radix-ui'],
   },
-})
+}))

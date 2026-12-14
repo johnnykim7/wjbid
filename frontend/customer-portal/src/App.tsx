@@ -1,4 +1,6 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { trackPageView } from './utils/adTracking'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { AppLayout } from './components/layout/AppLayout'
 import LoginPage from './pages/LoginPage'
@@ -132,9 +134,19 @@ function AppRoutes() {
   )
 }
 
+// 화면 주소가 바뀔 때마다 네이버 전환추적에 페이지 보기를 보낸다(CR-224)
+function AdPageView() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    trackPageView(pathname)
+  }, [pathname])
+  return null
+}
+
 export default function App() {
   return (
     <AuthProvider>
+      <AdPageView />
       <AppRoutes />
     </AuthProvider>
   )

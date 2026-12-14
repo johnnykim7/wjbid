@@ -34,6 +34,7 @@ import {
 } from '../api/client'
 import { INQUIRY_MAX, INQUIRY_TEXT } from '../data/supportContent'
 import { formatSize } from '../utils/fileSize'
+import { trackConversion } from '../utils/adTracking'
 
 const PLACE = findMenuItem('support', 'inquiry')
 
@@ -173,7 +174,10 @@ export default function SupportPage() {
     setSending(true)
     setSendError(null)
     submitInquiry(form, isAuthenticated ? files : [])
-      .then(() => setSentTo(form.email))
+      .then(() => {
+        trackConversion('inquiry')
+        setSentTo(form.email)
+      })
       .catch((err) => setSendError(sendErrorText(err)))
       .finally(() => setSending(false))
   }

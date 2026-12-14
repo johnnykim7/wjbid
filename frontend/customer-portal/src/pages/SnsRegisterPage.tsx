@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { Button } from '@therecommerce-develop/ds-ui'
 import { getSnsSignup, snsRegister, authErrorOf, AUTH_ERROR, EMAIL_ALREADY_EXISTS } from '../api/client'
 import { useAuth } from '../context/AuthContext'
+import { trackConversion } from '../utils/adTracking'
 import { Icon } from '../components/layout/Icon'
 import { JoinIntro } from '../components/auth/JoinIntro'
 import { EmailCodeField } from '../components/auth/EmailCodeField'
@@ -122,6 +123,7 @@ export default function SnsRegisterPage() {
         agreeMarketing: agree.marketing,
       })
       signIn(data.email ?? email.trim(), data.accessToken, data.refreshToken)
+      trackConversion('signup')
       navigate('/search', { replace: true })
     } catch (err) {
       const { status, body } = authErrorOf(err)
