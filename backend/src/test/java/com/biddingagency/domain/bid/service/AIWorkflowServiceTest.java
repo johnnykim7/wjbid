@@ -706,4 +706,82 @@ class AIWorkflowServiceTest {
         verify(llmPlatformClient, org.mockito.Mockito.times(2)).runWriteSection(any());
         verify(proposalAssembleService, org.mockito.Mockito.times(1)).assemble(DOCUMENT_ID, editorId);
     }
+
+    // TC-DOC-746 ~ 749: 작성 실행이 본문을 저장하지 않고 끝난 절 (CR-225)
+
+    /** 작성 중 표시를 실제로 바꾸고, saves 차례대로 본문을 저장하거나 저장하지 않는 작성 실행 */
+    private void givenWriteRuns(UUID sectionId, boolean... saves) {
+        ProposalSection section = proposalService.getSection(sectionId);
+        org.mockito.Mockito.doAnswer(call -> { section.markDrafting(); return null; })
+                .when(proposalService).markDrafting(sectionId);
+        java.util.Iterator<Boolean> runs = java.util.stream.IntStream.range(0, saves.length)
+                .mapToObj(i -> saves[i]).iterator();
+        given(llmPlatformClient.runWriteSection(any())).willAnswer(call -> {
+            if (runs.next()) section.markDrafted();
+            return null;
+        });
+    }
+
+    @Test
+    @DisplayName("TC-DOC-746 절작성_본문저장안됨_한번더쓰고검증")
+    void 절작성_본문저장안됨_한번더쓰고검증() {
+        UUID sectionId = UUID.randomUUID();
+        givenAttempt(sectionId, 1);
+        givenWriteRuns(sectionId, false, true);
+        givenVerdicts(sectionId, com.biddingagency.domain.proposal.entity.Verdict.PASS);
+
+        aiWorkflowService.writeSectionAsync(sectionId, null);
+
+        verify(llmPlatformClient, org.mockito.Mockito.times(2)).runWriteSection(any());
+        verify(llmPlatformClient, org.mockito.Mockito.times(1)).runVerifyFidelity(any());
+        verify(proposalService, never()).markNeedsRegen(sectionId);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-747 절작성_두번다본문저장안됨_검증없이다시작성대상")
+    void 절작성_두번다본문저장안됨_검증없이다시작성대상() {
+        UUID sectionId = UUID.randomUUID();
+        givenAttempt(sectionId, 3);
+        givenWriteRuns(sectionId, false, false);
+
+        aiWorkflowService.writeSectionAsync(sectionId, null);
+
+        verify(llmPlatformClient, never()).runVerifyFidelity(any());
+        verify(verificationLogService).recordRule(
+                com.biddingagency.domain.proposal.entity.VerificationTargetType.PROPOSAL_SECTION, sectionId,
+                List.of("절 본문이 저장되지 않았습니다"), null, 3);
+        verify(proposalService).markNeedsRegen(sectionId);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-748 검증FAIL자동다시_본문저장안됨_다시작성대상")
+    void 검증FAIL자동다시_본문저장안됨_다시작성대상() {
+        UUID sectionId = UUID.randomUUID();
+        givenAttempt(sectionId, 1);
+        givenWriteRuns(sectionId, true, false);
+        givenVerdicts(sectionId, com.biddingagency.domain.proposal.entity.Verdict.FAIL);
+        givenHallucinations(sectionId);
+
+        aiWorkflowService.writeSectionAsync(sectionId, null);
+
+        verify(llmPlatformClient, org.mockito.Mockito.times(1)).runVerifyFidelity(any());
+        verify(proposalService).markNeedsRegen(sectionId);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-749 첫작성_작성실행실패_작성중으로안남음")
+    void 첫작성_작성실행실패_작성중으로안남음() {
+        BidRequest br = generatingBy(UUID.randomUUID());
+        ProposalSection section = section();
+        givenComposition(br, DocumentType.TECHNICAL_PROPOSAL);
+        givenDocument(br, DocumentType.TECHNICAL_PROPOSAL, List.of(section));
+        lenient().when(proposalService.getSection(section.getId())).thenReturn(section);
+        org.mockito.Mockito.doAnswer(call -> { section.markDrafting(); return null; })
+                .when(proposalService).markDrafting(section.getId());
+        given(llmPlatformClient.runWriteSection(any())).willThrow(new LLMPlatformException("워크플로우 실행 실패: runId=r-1"));
+
+        aiWorkflowService.writeDocumentsAsync(br.getId());
+
+        verify(proposalService).markNeedsRegen(section.getId());
+    }
 }

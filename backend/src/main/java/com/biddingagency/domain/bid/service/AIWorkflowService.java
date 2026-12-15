@@ -332,6 +332,7 @@ public class AIWorkflowService {
                 writeSection(section.getId(), null);
             } catch (Exception e) {
                 log.error("[AI] write-section 실패(계속 진행): sectionId={}", section.getId(), e);
+                releaseDrafting(section.getId());
             }
         }
 
@@ -388,7 +389,7 @@ public class AIWorkflowService {
     /** 작성이 도중에 끊긴 절이 작성 중으로 남으면 리뷰 시작과 반영이 막히므로 다시 작성 대상으로 둔다 */
     private void releaseDrafting(UUID sectionId) {
         try {
-            if (proposalService.getSection(sectionId).getStatus() == SectionStatus.DRAFTING) {
+            if (isDrafting(sectionId)) {
                 proposalService.markNeedsRegen(sectionId);
             }
         } catch (Exception e) {
@@ -423,8 +424,41 @@ public class AIWorkflowService {
             finishFormSection(sectionId);
             return;
         }
+        if (!ensureBodySaved(sectionId)) {
+            return;
+        }
         // CR-031: 충실성 검증 + 1회 자동 재시도
         verifySectionWithRetry(sectionId, fixNotes);
+    }
+
+    /**
+     * 작성 실행은 본문을 저장하지 않고도 정상으로 끝난다. 그대로 두면 절이 작성 중으로 남아 전체 리뷰가 막히고,
+     * 빈 본문은 지어낸 내용이 없어 충실성 검증을 통과한다. 한 번 더 쓰고 그래도 저장이 없으면 검증하지 않고 다시 작성 대상으로 둔다 (CR-225)
+     */
+    private boolean ensureBodySaved(UUID sectionId) {
+        if (!isDrafting(sectionId)) {
+            return true;
+        }
+        log.warn("[CR-225] 절 본문 저장 안 됨, 1회 다시 작성: sectionId={}", sectionId);
+        Map<String, Object> retryInput = new HashMap<>();
+        retryInput.put("sectionId", sectionId.toString());
+        WorkflowRunResponse retryRun = llmPlatformClient.runWriteSection(retryInput);
+        logGeneration(GenerationTargetType.WRITE_SECTION, sectionId, retryRun);
+        if (!isDrafting(sectionId)) {
+            return true;
+        }
+        log.warn("[CR-225] 다시 작성 뒤에도 절 본문 저장 안 됨, NEEDS_REGEN: sectionId={}", sectionId);
+        int attempt = verificationLogService.nextAttempt(VerificationTargetType.PROPOSAL_SECTION, sectionId);
+        verificationLogService.recordRule(VerificationTargetType.PROPOSAL_SECTION, sectionId,
+                List.of(SECTION_BODY_NOT_SAVED), null, attempt);
+        proposalService.markNeedsRegen(sectionId);
+        return false;
+    }
+
+    private static final String SECTION_BODY_NOT_SAVED = "절 본문이 저장되지 않았습니다";
+
+    private boolean isDrafting(UUID sectionId) {
+        return proposalService.getSection(sectionId).getStatus() == SectionStatus.DRAFTING;
     }
 
     /**
@@ -491,6 +525,11 @@ public class AIWorkflowService {
             proposalService.markDrafting(sectionId);
             WorkflowRunResponse retryRun = llmPlatformClient.runWriteSection(retryInput);
             logGeneration(GenerationTargetType.WRITE_SECTION, sectionId, retryRun);
+            if (isDrafting(sectionId)) {
+                log.warn("[CR-225] 자동 다시 쓰기가 본문을 저장하지 않음, NEEDS_REGEN: sectionId={}", sectionId);
+                proposalService.markNeedsRegen(sectionId);
+                return;
+            }
 
             Verdict retryVerdict = runVerifyFidelity(sectionId);
             if (retryVerdict == Verdict.FAIL) {
