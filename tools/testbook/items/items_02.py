@@ -714,15 +714,15 @@ dict(id='IT-02-066', flow='공통 틀', kind='정상', title='전체메뉴 서�
      pre='회원',
      steps='1. 전체메뉴에서 세 묶음의 항목을 하나씩 누른다',
      expect='1. 서류함 묶음은 공통 서류함 /documents, 공고별 서류 /proposals, 유효기간 알림 /documents/expiry, 제출 전 검사 /documents/pre-check 순이다\n'
-            '2. 등록·컨설팅 묶음은 /services/sam-registration, /services/piee-registration, /services/sam-renewal, /services/site-visit, /services/invoicing, /services/translation, /services/teaming 과 제안서 자문 /coming-soon/proposal-review 다\n'
-            '3. 고객센터 묶음은 /notices, /faq, /support, /academy/materials, /academy/glossary, /academy/forms, /pricing 과 카카오톡 알림 /coming-soon/kakao 다\n'
+            '2. 등록·컨설팅 묶음은 /services/sam-registration, /services/piee-registration, /services/sam-renewal, /services/site-visit, /services/invoicing, /services/translation, /services/teaming 이고 제안서 자문은 없다(CR-226)\n'
+            '3. 고객센터 묶음은 /notices, /faq, /support, /academy/materials, /academy/glossary, /academy/forms, /pricing 이고 카카오톡 알림은 없다(CR-226)\n'
             '4. 무료 입찰 교실 /academy/class 와 재발주 예측 세 항목은 어느 묶음에도 없다',
      judge=['가상', '가상', '가상', '가상'],
      req=['BID-BROWSE-006'], fc=['BID-BROWSE-006'], screen='/', pri='High'),
 
-dict(id='IT-02-067', flow='공통 틀', kind='정상', title='화면이 없는 항목은 항목별 준비 안내로 보낸다',
+dict(id='IT-02-067', flow='공통 틀', kind='정상', title='화면이 없는 항목은 메뉴에 없고 주소로 열면 항목별 준비 안내가 열린다',
      pre='비로그인',
-     steps='1. 전체메뉴 고객센터 > 카카오톡 알림을 누른다\n'
+     steps='1. 주소창에 /coming-soon/kakao 를 넣어 연다\n'
            '2. 지금 쓸 수 있는 것 카드 하나를 누른다\n'
            '3. 다시 열어 문의 띠의 1:1 문의를 누른다',
      expect='1. /coming-soon/kakao 가 속페이지 틀 안에 열린다\n'
@@ -1043,5 +1043,123 @@ dict(id='IT-02-093', flow='검색 노출과 광고 전환추적', kind='정상',
             2: dict(steps=[('api', 'guest', 'GET', '/')],
                     check="r[0]['status'] == 200 and '<meta name=\"google-site-verification\" content=\"' in r[0]['body']")}),
 
+dict(id='IT-02-094', flow='검색 노출과 광고 전환추적', kind='정상', title='공개 화면은 화면 프로그램 없이도 화면마다 다른 제목, 설명, 본문을 담은 원문으로 나온다',
+     pre='비로그인, CR-226 을 배포한 상용 서버, JavaScript 실행을 끈 브라우저',
+     steps='1. GET /pricing, GET /services/sam-registration, GET /academy/glossary 를 부른다(화면 프로그램을 실행하지 않은 원문)\n'
+           '2. JavaScript 실행을 끈 브라우저로 /pricing 을 열고 페이지 소스를 본다\n'
+           '3. 같은 브라우저로 홈(/)을 연다\n'
+           '4. JavaScript 실행을 켜고 홈에서 요금 안내, 자주 묻는 질문을 차례로 누른다',
+     expect='1. /pricing 원문의 og:title 이 "요금 안내 | WJbid" 다\n'
+            '2. /services/sam-registration 원문의 og:title 이 "SAM 등록 대행 | WJbid" 다\n'
+            '3. /academy/glossary 원문의 description 이 "CAGE 코드, NAICS, UEI, LPTA 등 미군 공고와 SAM.gov 에 자주 나오는 용어를 한글로 설명합니다." 다\n'
+            '4. 2번 화면에 제목 "요금 안내" 와 "무료와 회원 비교" 표의 기능 이름이 보이고, 페이지 소스의 canonical 이 https://woojinusbid.com/pricing 이다\n'
+            '5. 3번 화면에 대표 문장 "주한미군 공사·용역 입찰, 한글로 찾고 순서대로 준비하세요" 와 무료, 회원, 대행·컨설팅 요금 구역이 보인다\n'
+            '6. 4번에서 브라우저 탭 제목이 "요금 안내 | WJbid", "자주 묻는 질문 | WJbid" 로 차례로 바뀐다',
+     judge=['서버', '서버', '서버', '합동', '합동', '합동'],
+     req=['BID-AD-006'], fc=['BID-AD-006'], screen='/pricing', pri='High', src=['CR-226'],
+     pair={1: [1], 2: [1], 3: [1], 4: [2], 5: [3], 6: [4]},
+     probe={n: dict(steps=[('api', 'guest', 'GET', path)], check="r[0]['status'] == 200 and " + repr(text) + " in r[0]['body']")
+            for n, (path, text) in {
+                1: ('/pricing', '<meta property="og:title" content="요금 안내 | WJbid"'),
+                2: ('/services/sam-registration', '<meta property="og:title" content="SAM 등록 대행 | WJbid"'),
+                3: ('/academy/glossary', '<meta name="description" content="CAGE 코드, NAICS, UEI, LPTA 등 미군 공고와 SAM.gov 에 자주 나오는 용어를 한글로 설명합니다."'),
+            }.items()}),
+
+dict(id='IT-02-095', flow='검색 노출과 광고 전환추적', kind='예외', title='없는 주소는 404 와 없는 주소 안내를 보이고 앱 화면 주소는 그대로 열린다',
+     pre='비로그인, CR-226 을 배포한 상용 서버',
+     steps='1. GET /no-such-page 와 GET /services/unknown 을 부른다\n'
+           '2. GET /proposals/1 과 GET /coming-soon/kakao 를 부른다\n'
+           '3. 브라우저로 /no-such-page 를 연다\n'
+           '4. 안내의 단추 3개를 차례로 누른다\n'
+           '5. 화면 폭을 390 으로 줄여 /no-such-page 를 다시 연다',
+     expect='1. /no-such-page 응답 상태가 404 다\n'
+            '2. /services/unknown 응답 상태가 404 다\n'
+            '3. /proposals/1 응답 상태가 200 이다\n'
+            '4. /coming-soon/kakao 응답 상태가 200 이다\n'
+            '5. 3번 화면에 메뉴 띠와 꼬리말이 있고 "페이지를 찾을 수 없습니다" 와 "주소가 바뀌었거나 없는 페이지입니다. 아래에서 원하는 화면으로 이동해 주세요." 가 보이며 주소는 /no-such-page 그대로다\n'
+            '6. 4번에서 홈(/), 로그인 화면(/login), 1:1 문의(/support)가 차례로 열린다\n'
+            '7. 5번에서 단추 3개가 상자 안에 있고 쪽 전체가 가로로 밀리지 않는다',
+     judge=['서버', '서버', '서버', '서버', '합동', '합동', '합동'],
+     req=['BID-AD-007'], fc=['BID-AD-007'], screen='/no-such-page', pri='High', src=['CR-226'],
+     pair={1: [1], 2: [1], 3: [2], 4: [2], 5: [3], 6: [4], 7: [5]},
+     probe={n: dict(steps=[('api', 'guest', 'GET', path)], check=f"r[0]['status'] == {code}")
+            for n, (path, code) in {1: ('/no-such-page', 404), 2: ('/services/unknown', 404), 3: ('/proposals/1', 200), 4: ('/coming-soon/kakao', 200)}.items()}),
+
+dict(id='IT-02-096', flow='검색 노출과 광고 전환추적', kind='정상', title='주소 끝에 빗금이 붙어도 광고 인자를 잃지 않고 그 화면이 열린다',
+     pre='비로그인, CR-226 을 배포한 상용 서버, 브라우저',
+     steps='1. https://woojinusbid.com/pricing/?n_media=8753&gclid=test 를 연다\n'
+           '2. https://woojinusbid.com/?gclid=test 를 연다',
+     expect='1. 주소가 https://woojinusbid.com/pricing?n_media=8753&gclid=test 로 바뀌고 제목 "요금 안내" 와 무료와 회원 비교 표가 보인다\n'
+            '2. 주소의 gclid=test 가 남은 채 홈 첫걸음 상자와 마감 전 공고가 보인다',
+     judge=['합동', '합동'],
+     req=['BID-AD-007'], fc=['BID-AD-007'], screen='/pricing', pri='High', src=['CR-226'],
+     pair={1: [1], 2: [2]}),
+
+dict(id='IT-02-097', flow='검색 노출과 광고 전환추적', kind='정상', title='링크를 메신저에 붙이면 대표 이미지와 화면 이름이 미리보기로 나온다',
+     pre='CR-226 을 배포한 상용 서버, 카카오톡',
+     steps='1. GET /img/og-wjbid.jpg 를 부른다\n'
+           '2. 카카오톡 나에게 보내기에 https://woojinusbid.com 과 https://woojinusbid.com/services/sam-registration 을 보낸다',
+     expect='1. 응답 상태가 200 이다\n'
+            '2. 2번 첫 링크 미리보기에 "WJbid" 와 "주한미군 공사·용역 입찰, 한글로 찾고 순서대로 준비하세요" 가 적힌 1200 x 630 대표 이미지가 깨지지 않고 보이고 제목이 "WJbid - 미군·연방 조달 입찰 정보 서비스" 다\n'
+            '3. 2번 둘째 링크 미리보기의 제목이 "SAM 등록 대행 | WJbid" 다',
+     judge=['서버', '합동', '합동'],
+     req=['BID-AD-008'], fc=['BID-AD-008'], screen='/img/og-wjbid.jpg', pri='Medium', src=['CR-226'],
+     pair={1: [1], 2: [2], 3: [2]},
+     probe={1: dict(steps=[('api', 'guest', 'GET', '/img/og-wjbid.jpg')], check="r[0]['status'] == 200")}),
+
+dict(id='IT-02-098', flow='검색 노출과 광고 전환추적', kind='정상', title='화면 파일을 압축해 보내 느린 휴대폰에서도 첫 글이 3초 안에 보인다',
+     pre='비로그인, CR-226 을 배포한 상용 서버, 개발자도구 Network 와 Performance 탭, 캐시 사용 안 함',
+     steps='1. 홈(/)을 열어 Network 탭에서 js, css 파일의 응답 머리를 본다\n'
+           '2. /api/pricing 응답 머리를 본다\n'
+           '3. 화면 폭 390, 내려받기 1.6Mbps, 지연 150ms 로 두고 홈을 새로 연다',
+     expect='1. js 와 css 응답에 Content-Encoding: gzip 이 있고 js 전송 크기가 400KB 아래다\n'
+            '2. 2번 응답에는 Content-Encoding 이 없다\n'
+            '3. 3번에서 첫 글(First Contentful Paint)이 3초 안에 보인다(고치기 전 7.4초)',
+     judge=['합동', '합동', '합동'],
+     req=['BID-AD-009'], fc=['BID-AD-009'], screen='/', pri='High', src=['CR-226'],
+     pair={1: [1], 2: [2], 3: [3]}),
+
+dict(id='IT-02-099', flow='검색 노출과 광고 전환추적', kind='정상', title='준비 중 항목은 메뉴에 없고 무료와 회원 혜택 문구가 요금 안내와 맞는다',
+     pre='비로그인',
+     steps='1. 홈(/)에서 전체메뉴를 펼쳐 등록·컨설팅과 고객센터 묶음을 본다\n'
+           '2. 홈 첫걸음 상자와 요금 구역을 본다\n'
+           '3. 로그인(/login), 회원가입(/register) 첫걸음 상자를 본다\n'
+           '4. 자주 묻는 질문(/faq)에서 "무료와 회원은 무엇이 다른가요?" 를 펼친다\n'
+           '5. 낙찰 업체(/awards/awardees), 기지별 지도(/analysis/base-map), 공고문 예시(/bids/sample) 아래 가입 안내 띠를 본다\n'
+           '6. /coming-soon/kakao 를 주소창에 넣어 연다\n'
+           '7. 화면 폭을 390 으로 줄여 홈과 회원가입을 다시 본다',
+     expect='1. 전체메뉴가 7묶음 32항목이고 제안서 자문과 카카오톡 알림이 없다\n'
+            '2. 홈 첫걸음 상자의 무료 회원 혜택이 "마감 전 공고 한글로 보기", "관심 공고 저장", "서류함에 회사 서류 보관" 셋이다\n'
+            '3. 홈 요금 구역 무료 칸에 "입찰 신청" 이 없고 회원 칸에 "새 공고 알림" 과 "입찰 신청" 이 있으며, 요금 구역 어디에도 "카카오톡" 과 "제안서 자문" 이 없다\n'
+            '4. 3번 두 화면의 무료 회원 혜택 셋이 홈과 같다\n'
+            '5. 4번 답에 "서류함에 회사 서류를 보관할 수 있습니다" 가 있고 입찰 신청은 회원 쪽에 적혀 있다\n'
+            '6. 5번 세 화면의 띠에 무료로 알림을 받는다거나 한글 공고문을 본다는 글이 없다\n'
+            '7. 6번에서 카카오톡 알림 준비 안내가 열리고 왼쪽 묶음 메뉴에 카카오톡 알림 줄이 없다\n'
+            '8. 7번에서 혜택 셋째 줄이 상자 밖으로 넘치지 않고 쪽 전체가 가로로 밀리지 않는다',
+     judge=['가상', '가상', '가상', '가상', '가상', '가상', '가상', 'QA'],
+     req=['BID-AD-010'], fc=['BID-AD-010'], screen='/', pri='High', src=['CR-226'],
+     pair={1: [1], 2: [2], 3: [2], 4: [3], 5: [4], 6: [5], 7: [6], 8: [7]}),
+
+dict(id='IT-02-100', flow='검색 노출과 광고 전환추적', kind='정상', title='로그인한 방문자는 공개 화면을 새로 열어도 로그인 전 화면이 먼저 보이지 않는다',
+     pre='고객 시험 계정, CR-226 을 배포한 상용 서버, 개발자도구 Network 탭(내려받기 1.6Mbps)',
+     steps='1. 로그인한 채 요금 안내(/pricing)를 새로고침한다\n'
+           '2. 로그인한 채 마감 전 공고(/search)와 회사 정보(/profile) 주소를 바로 연다\n'
+           '3. 로그아웃하고 회원가입(/register)을 새로 열어 화면이 뜨기 전에 이메일 칸을 누른다',
+     expect='1. 1번에서 머리에 로그인, 회원가입 글자가 보였다가 회사명으로 바뀌는 일 없이 회사명이 보인다\n'
+            '2. 2번에서 두 화면이 열리고 홈 글이 먼저 보이지 않는다\n'
+            '3. 3번에서 화면 프로그램이 뜨기 전에는 이메일 칸에 글자가 들어가지 않고, 뜬 뒤에 넣은 값은 사라지지 않는다',
+     judge=['합동', '합동', '합동'],
+     req=['BID-AD-006'], fc=['BID-AD-006'], screen='/pricing', pri='High', src=['CR-226'],
+     pair={1: [1], 2: [2], 3: [3]}),
+
+dict(id='IT-02-101', flow='검색 노출과 광고 전환추적', kind='예외', title='목록을 불러오기 전과 불러오지 못했을 때 건수 자리에 0 이 보이지 않는다',
+     pre='비로그인, 목록 응답을 늦추거나 실패시킬 수 있는 화면 시험 환경',
+     steps='1. 목록 응답을 3초 늦추고 최근 낙찰(/awards/recent), 사전 공고(/bids/pre-solicitation), 변경 공고(/bids/amendments)를 차례로 연다\n'
+           '2. 목록 응답을 500 으로 바꾸고 세 화면을 다시 연다',
+     expect='1. 1번에서 응답이 오기 전 탭과 단추에 이름만 있고 숫자가 없으며, 응답이 온 뒤 건수가 보인다\n'
+            '2. 2번에서 탭과 단추에 숫자가 없고 불러오지 못했다는 안내가 보인다',
+     judge=['가상', '가상'],
+     req=['BID-AD-006'], fc=['BID-AD-006'], screen='/awards/recent', pri='Medium', src=['CR-226'],
+     pair={1: [1], 2: [2]}),
 
 ]
