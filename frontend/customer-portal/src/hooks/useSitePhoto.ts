@@ -80,5 +80,6 @@ function subscribe(listener: () => void) {
 
 /** 이 자리에 보일 사진 주소. 목록이 아직 없거나 보일 사진이 없으면 null */
 export function useSitePhoto(slot: SitePhotoSlot): string | null {
-  return useSyncExternalStore(subscribe, () => pick(slot))
+  // 빌드가 미리 그릴 때는 사진 목록이 없어 빈칸으로 둔다(CR-226)
+  return useSyncExternalStore(subscribe, () => pick(slot), () => null)
 }

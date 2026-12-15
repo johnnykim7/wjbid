@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../layout/Icon'
-import { isReady, menuHref, type MenuGroup, type MenuItem } from '../layout/menu'
+import { menuHref, type MenuGroup, type MenuItem } from '../layout/menu'
 import { SubIcon } from './SubIcon'
 import { SUB_FRAME } from '../../data/subpageContent'
 import '../../wjbid-sub.css'
@@ -33,7 +33,7 @@ export function SubPageFrame({ group, item, children }: { group: MenuGroup; item
               <li key={i.key}>
                 <Link className={i.key === item.key ? 'on' : undefined} to={menuHref(i)} aria-current={i.key === item.key ? 'page' : undefined}>
                   {i.label}
-                  {i.key === item.key ? <Icon name="cr" /> : !isReady(i) && <small>{SUB_FRAME.pendingTag}</small>}
+                  {i.key === item.key && <Icon name="cr" />}
                 </Link>
               </li>
             ))}

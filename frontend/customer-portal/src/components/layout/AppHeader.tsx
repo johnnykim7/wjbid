@@ -102,7 +102,8 @@ export function AppHeader({ member }: { member: MemberSummary }) {
             <form className="box" onSubmit={onSearch} role="search">
               <Select value={field} onValueChange={setField}>
                 <SelectTrigger className="wj-reset sel" aria-label="검색 구분">
-                  <SelectValue />
+                  {/* 고른 값을 직접 적어야 미리 그린 파일에서도 보인다(CR-226) */}
+                  <SelectValue>{SEARCH_FIELDS.find((f) => f.value === field)?.label}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {SEARCH_FIELDS.map((f) => (

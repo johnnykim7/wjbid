@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { pageTitle } from './seo/siteSeo'
 import { trackPageView } from './utils/adTracking'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { AppLayout } from './components/layout/AppLayout'
@@ -49,6 +50,7 @@ import RecentAwardsPage from './pages/RecentAwardsPage'
 import MonthlyTrendPage from './pages/MonthlyTrendPage'
 import NaicsTrendPage from './pages/NaicsTrendPage'
 import AwardRangePage from './pages/AwardRangePage'
+import NotFoundPage from './pages/NotFoundPage'
 
 function ProtectedRoute() {
   const { isAuthenticated } = useAuth()
@@ -129,15 +131,19 @@ function AppRoutes() {
         <Route path="/profile" element={<ProfilePage />} />
       </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* 없는 주소. 상용 웹 서버가 404 로 답한 파일에서도 이 화면이 그려진다(CR-226) */}
+      <Route element={<AppLayout />}>
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
     </Routes>
   )
 }
 
-// 화면 주소가 바뀔 때마다 네이버 전환추적에 페이지 보기를 보낸다(CR-224)
-function AdPageView() {
+// 화면 주소가 바뀔 때마다 탭 제목을 그 화면 이름으로 바꾸고(CR-226) 네이버 전환추적에 페이지 보기를 보낸다(CR-224)
+function PageVisit() {
   const { pathname } = useLocation()
   useEffect(() => {
+    document.title = pageTitle(pathname)
     trackPageView(pathname)
   }, [pathname])
   return null
@@ -146,7 +152,7 @@ function AdPageView() {
 export default function App() {
   return (
     <AuthProvider>
-      <AdPageView />
+      <PageVisit />
       <AppRoutes />
     </AuthProvider>
   )

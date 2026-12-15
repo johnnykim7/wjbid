@@ -10,6 +10,8 @@ const CHARSET = '<meta charset="UTF-8" />'
 function siteSeo(env: Record<string, string>): Plugin {
   return {
     name: 'wjbid-site-seo',
+    // 화면을 미리 그리는 빌드(CR-226)는 첫 파일을 만들지 않는다
+    apply: (_, { isSsrBuild }) => !isSsrBuild,
     transformIndexHtml(html) {
       const tags = verificationTags(env.VITE_NAVER_SITE_VERIFICATION, env.VITE_GOOGLE_SITE_VERIFICATION)
       if (tags.length === 0) return html
@@ -25,7 +27,7 @@ function siteSeo(env: Record<string, string>): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode, isSsrBuild }) => ({
   plugins: [react(), siteSeo(loadEnv(mode, ROOT, 'VITE_'))],
   server: {
     port: 3183,
@@ -41,6 +43,9 @@ export default defineConfig(({ mode }) => ({
   resolve: {
     dedupe: ['react', 'react-dom', 'radix-ui', 'react/jsx-runtime'],
   },
+  // 화면을 미리 그릴 때도 DS 가 자기 react 를 따로 부르지 않게 함께 묶는다(CR-226)
+  ssr: { noExternal: ['@therecommerce-develop/ds-ui'] },
+  build: { copyPublicDir: !isSsrBuild },
   optimizeDeps: {
     include: ['@therecommerce-develop/ds-ui', 'radix-ui'],
   },

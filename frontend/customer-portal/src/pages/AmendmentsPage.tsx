@@ -60,8 +60,8 @@ export default function AmendmentsPage() {
           ) : (
             <>
               <div className="chips">
-                <Button className={`wj-reset${all ? '' : ' on'}`} onClick={() => update({ all: false, page: 0 })}>{t.open}<em>{d?.openCount ?? 0}</em></Button>
-                <Button className={`wj-reset${all ? ' on' : ''}`} onClick={() => update({ all: true, page: 0 })}>{t.all}<em>{d?.total ?? 0}</em></Button>
+                <Button className={`wj-reset${all ? '' : ' on'}`} onClick={() => update({ all: false, page: 0 })}>{t.open}<em>{d?.openCount}</em></Button>
+                <Button className={`wj-reset${all ? ' on' : ''}`} onClick={() => update({ all: true, page: 0 })}>{t.all}<em>{d?.total}</em></Button>
               </div>
               <span className="tnote">{t.note}</span>
             </>

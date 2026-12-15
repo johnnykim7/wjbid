@@ -1,7 +1,7 @@
 /**
  * 메뉴 정의 (CR-127). 메뉴 띠, 전체메뉴, 속페이지 묶음 메뉴(CR-133)가 이 한 곳을 읽는다.
  * 서비스 후보는 발주사 선택 대기 중이라 메뉴를 바꿀 때는 이 파일만 고친다.
- * to 가 없는 항목은 아직 화면이 없어 항목별 준비 안내로 보낸다(T3-3 「메뉴 목적지」).
+ * to 가 없는 항목은 아직 화면이 없어 메뉴에 내지 않는다(CR-226). 주소로 들어오면 항목별 준비 안내를 보인다(T3-3 「메뉴 목적지」).
  * 화면은 한글 이름이 아니라 key 로 항목을 찾는다.
  */
 export interface MenuItem {
@@ -29,7 +29,7 @@ export const menuHref = (item: MenuItem | MenuGroup): string => {
 
 export const isReady = (item: MenuItem) => item.to !== undefined
 
-export const MENU: MenuGroup[] = [
+const DEFINED: MenuGroup[] = [
   {
     key: 'bids',
     label: '입찰공고',
@@ -114,6 +114,9 @@ export const MENU: MenuGroup[] = [
   },
 ]
 
+/** 화면이 있는 항목만 남긴 메뉴. 새 화면이 생기면 위 정의에 to 만 적으면 메뉴에 나온다 */
+export const MENU: MenuGroup[] = DEFINED.map((g) => ({ ...g, items: g.items.filter(isReady) }))
+
 /** 묶음 key 와 항목 key 로 묶음과 항목을 찾는다 */
 export const findMenuItem = (groupKey: string, itemKey: string) => {
   const group = MENU.find((g) => g.key === groupKey)
@@ -123,9 +126,8 @@ export const findMenuItem = (groupKey: string, itemKey: string) => {
 
 /** 준비 안내 항목 key 로 묶음을 찾는다 */
 export const findPendingItem = (itemKey: string) => {
-  for (const group of MENU) {
-    const item = group.items.find((i) => i.key === itemKey && !isReady(i))
-    if (item) return { group, item }
-  }
-  return undefined
+  const defined = DEFINED.find((g) => g.items.some((i) => i.key === itemKey && !isReady(i)))
+  const group = MENU.find((g) => g.key === defined?.key)
+  const item = defined?.items.find((i) => i.key === itemKey)
+  return group && item ? { group, item } : undefined
 }

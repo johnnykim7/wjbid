@@ -64,7 +64,7 @@ export default function RecentAwardsPage() {
         )}
         <div className="tbar">
           <div className="chips">
-            <Button className={`wj-reset${month ? '' : ' on'}`} onClick={() => update({ month: '', page: 0 })}>{t.all}<em>{d?.total ?? 0}</em></Button>
+            <Button className={`wj-reset${month ? '' : ' on'}`} onClick={() => update({ month: '', page: 0 })}>{t.all}<em>{d?.total}</em></Button>
             {months.map((m) => (
               <Button key={m.month} className={`wj-reset${month === m.month ? ' on' : ''}`} onClick={() => update({ month: m.month, page: 0 })}>
                 {monthLabel(m.month, years.size > 1)}<em>{m.count}</em>

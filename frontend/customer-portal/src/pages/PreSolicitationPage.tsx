@@ -48,10 +48,11 @@ export default function PreSolicitationPage() {
 
   const b = basis.data
   const counts = list.data?.typeCounts
+  // 불러오기 전에는 0 이 아니라 빈칸으로 둔다(CR-226)
   const tabs = [
-    { key: '', label: t.all, count: (counts ?? []).reduce((n, c) => n + c.count, 0) },
-    { key: PRESOL, label: t.presol, count: countOf(counts, PRESOL) },
-    { key: SOURCES, label: t.sources, count: countOf(counts, SOURCES) },
+    { key: '', label: t.all, count: counts?.reduce((n, c) => n + c.count, 0) },
+    { key: PRESOL, label: t.presol, count: counts && countOf(counts, PRESOL) },
+    { key: SOURCES, label: t.sources, count: counts && countOf(counts, SOURCES) },
   ]
   const rows = list.data?.content ?? []
 

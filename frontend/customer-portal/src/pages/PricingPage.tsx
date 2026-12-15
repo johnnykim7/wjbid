@@ -1,10 +1,10 @@
 import { Link, Navigate } from 'react-router-dom'
 import { Icon } from '../components/layout/Icon'
-import { comingSoonHref, findMenuItem, serviceHref } from '../components/layout/menu'
+import { findMenuItem } from '../components/layout/menu'
 import { PageHead, SubPageFrame } from '../components/subpage/SubPageFrame'
 import { useAuth } from '../context/AuthContext'
 import { MEMBER_PRICE_PENDING_LABEL, formatWon, usePricing } from '../hooks/usePricing'
-import { SUB_FRAME } from '../data/subpageContent'
+import { FEATURES, SERVICE_ITEMS } from '../data/pricingContent'
 
 /**
  * 요금 안내 (CR-129, T3-3)
@@ -25,12 +25,6 @@ interface PlanInfo {
   highlight?: string
 }
 
-interface FeatureRow {
-  title: string
-  free: boolean
-  member: boolean
-}
-
 const HEAD = {
   title: '요금 안내',
   desc: '무료로 시작하고, 필요하면 회원으로 바꿀 수 있습니다. 회원은 월 단위, 대행과 컨설팅은 건마다 상담합니다',
@@ -47,27 +41,7 @@ const PER_MONTH = '/ 월'
 
 const COMPARE = { title: '무료와 회원 비교', head: ['서비스', '무료', '회원'] }
 
-const FEATURES: FeatureRow[] = [
-  { title: 'SAM.gov 공고 검색', free: true, member: true },
-  { title: '공고 한글로 보기 (SAM.gov 공고 본문만)', free: true, member: true },
-  { title: '관심 공고 저장', free: true, member: true },
-  { title: '서류함, 제출 전 검사', free: true, member: true },
-  { title: '입찰 교육 자료', free: true, member: true },
-  { title: '새 공고 알림', free: false, member: true },
-  { title: '공고문 상세 번역 (첨부 포함)', free: false, member: true },
-  { title: '입찰 자격 진단', free: false, member: true },
-  { title: '입찰 신청', free: false, member: true },
-]
-
 const SERVICES_HEAD = { title: '대행·컨설팅', note: '건마다 상담 뒤 견적을 드립니다' }
-
-const SERVICE_ITEMS: { title: string; desc: string; to: string; pending?: boolean }[] = [
-  { title: 'SAM.gov·PIEE 등록 대행', desc: '처음 등록하는 회사도 순서대로', to: serviceHref('sam-registration') },
-  { title: '제안서 자문·검토', desc: '고객이 쓴 제안서를 검토하고 보완할 점을 안내', to: comingSoonHref('proposal-review'), pending: true },
-  { title: '현장 설명회 동행, 기지 출입 지원', desc: '출입 절차부터 통역까지', to: serviceHref('site-visit') },
-  { title: '대금 청구 대행', desc: '계약 서류 정리와 PIEE 대금 청구', to: serviceHref('invoicing') },
-  { title: '서류 영문 번역', desc: '등기부등본, 재무제표, 실적 증명을 영문으로', to: serviceHref('translation') },
-]
 
 const FOOTNOTE = '금액은 부가세 별도입니다. 회원은 월 단위로 결제하며 약정 없이 해지할 수 있습니다. 대행·컨설팅은 상담 후 견적으로 안내합니다.'
 
@@ -134,7 +108,7 @@ export default function PricingPage() {
           {SERVICE_ITEMS.map((s) => (
             <li key={s.title}>
               <Link to={s.to}>
-                <b>{s.title}{s.pending && <small>{SUB_FRAME.pendingTag}</small>}</b>
+                <b>{s.title}</b>
                 <span>{s.desc}</span>
               </Link>
             </li>

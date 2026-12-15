@@ -48,7 +48,7 @@ export const SITE_STATS_ITEMS = (s: { federalContracts: number; notices: number;
 
 export const TODAY_LABEL = '오늘 확인할 것'
 
-export const FREE_BENEFITS = ['마감 전 공고 한글로 보기', '관심 공고 저장', '입찰 신청']
+export const FREE_BENEFITS = ['마감 전 공고 한글로 보기', '관심 공고 저장', '서류함에 회사 서류 보관']
 
 /** 서비스 등급 꼬리표. f 무료, m 회원, c 건별, k 컨설팅 */
 export type Tier = 'f' | 'm' | 'c' | 'k'
@@ -79,20 +79,20 @@ export const BENEFIT_FIT = {
 export const PLAN_FREE = {
   name: '무료',
   who: '처음 둘러보는 회사',
-  items: ['마감 전 공고 한글로 보기 (제목과 기본 정보)', '관심 공고 저장', '입찰 신청', '입찰 교육 자료'],
+  items: ['마감 전 공고 한글로 보기 (제목과 기본 정보)', '관심 공고 저장', '서류함에 회사 서류 보관', '입찰 교육 자료'],
   cta: { label: '무료로 시작', to: '/register' },
 }
 export const PLAN_MEMBER = {
   name: '회원',
   who: '입찰을 꾸준히 하는 회사',
-  items: ['공고문 상세 번역 (첨부 포함)', '참가 자격 확인, 공고별 판정', '새 공고·카카오톡 알림', '서류함, 제출 전 검사'],
+  items: ['공고문 상세 번역 (첨부 포함)', '참가 자격 확인, 공고별 판정', '새 공고 알림', '입찰 신청, 제출 전 검사'],
   cta: { label: '회원으로 시작', to: '/pricing' },
 }
 export const PLAN_CONSULT = {
   name: '대행·컨설팅',
   price: '상담 후 결정',
   who: '맡기고 싶은 일이 있는 회사',
-  items: ['SAM.gov·PIEE 등록 대행', '제안서 자문·검토', '현장 설명회 동행, 기지 출입 지원', '대금 청구 대행, 서류 영문 번역'],
+  items: ['SAM.gov·PIEE 등록 대행', '현장 설명회 동행, 기지 출입 지원', '대금 청구 대행', '서류 영문 번역'],
   cta: { label: '상담 신청', to: '/support' },
 }
 

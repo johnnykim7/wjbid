@@ -1,13 +1,14 @@
 import type { CSSProperties } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Icon } from '../components/layout/Icon'
 import { SitePhoto } from '../components/SitePhoto'
-import { comingSoonHref, findMenuItem, menuHref } from '../components/layout/menu'
+import { findMenuItem, menuHref } from '../components/layout/menu'
 import { COMPANY } from '../components/layout/siteContent'
 import { SubIcon } from '../components/subpage/SubIcon'
 import { ApplyBand, Lines, SubPageFrame } from '../components/subpage/SubPageFrame'
 import { TIER_LABEL } from '../data/homeContent'
 import { SERVICE_TEXT, TIER_TAG_CLASS, consultTitle, findService, inquiryHref } from '../data/subpageContent'
+import NotFoundPage from './NotFoundPage'
 
 const GROUP_KEY = 'services'
 
@@ -19,7 +20,7 @@ export default function ServicePage() {
   const { key = '' } = useParams()
   const service = findService(key)
   const found = findMenuItem(GROUP_KEY, key)
-  if (!service || !found) return <Navigate to={comingSoonHref(key)} replace />
+  if (!service || !found) return <NotFoundPage />
 
   const { group, item } = found
   const apply = inquiryHref(service.inquiryType, consultTitle(item.label))

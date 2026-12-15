@@ -10,7 +10,6 @@ import type { Tier } from './homeContent'
 import type { SitePhotoSlot } from '../hooks/useSitePhoto'
 
 export const SUB_FRAME = {
-  pendingTag: '준비 중',
   call: { title: '상담 안내', desc: '궁금한 점을 남겨 주시면 이메일로 답변 드립니다', link: '1:1 문의' },
 }
 
@@ -258,6 +257,12 @@ export const COMING_SOON_GENERIC = {
   titleWith: (name: string) => `${name}, 준비 중입니다`,
   desc: '화면을 만들고 있습니다. 그동안 아래에서 필요한 것을 찾아보세요.',
   actions: { home: '홈', open: '마감 전 공고', inquiry: '1:1 문의' },
+}
+
+/** 없는 주소 안내 (CR-226). 제목은 탭 제목과 같이 쓰므로 seo/siteSeo.ts 에 있다 */
+export const NOT_FOUND_TEXT = {
+  desc: '주소가 바뀌었거나 없는 페이지입니다. 아래에서 원하는 화면으로 이동해 주세요.',
+  actions: COMING_SOON_GENERIC.actions,
 }
 
 export const PENDING: PendingInfo[] = [

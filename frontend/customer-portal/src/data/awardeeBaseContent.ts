@@ -23,7 +23,7 @@ export const AWARDEE_TEXT = {
   emptyAction: '최근 낙찰 보기',
   noMatch: (q: string) => `"${q}" 이(가) 들어간 업체가 없습니다`,
   footnote: '업체 이름은 SAM.gov 에 적힌 그대로입니다. 같은 업체는 SAM 고유번호(UEI)로 묶습니다.',
-  band: { title: '새 공고 알림 받기', desc: '무료로 가입하면 마감 전 공고와 알림을 받을 수 있습니다' },
+  band: { title: '마감 전 공고도 확인해 보세요', desc: '무료로 가입하면 마감 전 공고를 한글로 보고 관심 공고를 저장할 수 있습니다' },
 }
 
 export const BASEMAP_TEXT = {
@@ -47,5 +47,5 @@ export const BASEMAP_TEXT = {
   emptyTitle: '기지 목록을 준비하고 있습니다',
   emptyDesc: '기지 이름과 위치를 정리하는 대로 이곳에 지도와 기지별 공고 수가 보입니다',
   emptyAction: '마감 전 공고 보기',
-  band: { title: '관심 기지의 새 공고를 놓치지 마세요', desc: '무료로 가입하면 마감 전 공고와 알림을 받을 수 있습니다' },
+  band: { title: '관심 기지의 공고를 확인해 보세요', desc: '무료로 가입하면 마감 전 공고를 한글로 보고 관심 공고를 저장할 수 있습니다' },
 }
