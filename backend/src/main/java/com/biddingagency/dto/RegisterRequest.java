@@ -3,8 +3,12 @@ package com.biddingagency.dto;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+
+import java.time.LocalDate;
 
 /**
  * Member registration request DTO
@@ -30,7 +34,20 @@ public class RegisterRequest {
     private String phone;
 
     @NotBlank(message = "Business registration number is required")
+    @Pattern(regexp = AuthFlowRequests.BUSINESS_NUMBER, message = "사업자등록번호는 숫자 10자리입니다")
     private String businessRegistrationNumber;
+
+    // 사업자등록증 확인 (CR-228). 확인 번호가 없으면 서비스가 정한 오류로 알린다
+    private String businessCheckToken;
+
+    @NotBlank
+    @Size(max = 100)
+    private String representativeName;
+
+    @NotNull
+    private LocalDate openedOn;
+
+    private boolean requestApproval;
 
     private String address;
 

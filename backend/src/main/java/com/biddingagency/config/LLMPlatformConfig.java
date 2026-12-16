@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
@@ -46,7 +47,11 @@ public class LLMPlatformConfig {
             if (tenantId != null && !tenantId.isEmpty()) {
                 request.getHeaders().set("X-Tenant-Id", tenantId);
             }
-            request.getHeaders().set("Content-Type", "application/json");
+            // 파일 올리기는 구분자(boundary)가 든 형식을 보내는 쪽이 정하므로 덮지 않는다 (CR-228)
+            MediaType contentType = request.getHeaders().getContentType();
+            if (contentType == null || !contentType.isCompatibleWith(MediaType.MULTIPART_FORM_DATA)) {
+                request.getHeaders().set("Content-Type", "application/json");
+            }
             return execution.execute(request, body);
         });
         log.info("Aimbase interceptor registered (tenant={}, key prefix={}...)",

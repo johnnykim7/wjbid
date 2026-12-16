@@ -2,7 +2,8 @@
 """상용에 가상 고객 계정을 만들고 회원 기간을 주고 회사 서류를 서류함에 올린다. 여러 번 돌려도 같은 결과가 된다.
 
 사용: python3 tools/simulation/setup_customers.py [회사키 ...]
-먼저 render_docs.py 로 서류를 만들어 둔다. 인증번호는 알림 서버 발송 기록에서 읽는다(메일 주소는 example.com 이라 실제로 가지 않는다).
+먼저 render_docs.py 로 서류를 만들어 둔다. 가상 사업자번호는 국세청 조회로 확인되지 않으므로
+승인 대기로 신청하고 시험 관리자가 승인한다(CR-228). 인증번호는 알림 서버 발송 기록에서 읽는다(메일 주소는 example.com 이라 실제로 가지 않는다).
 """
 import datetime as dt
 import json
@@ -31,7 +32,28 @@ def read_signup_code(email, not_before):
     raise RuntimeError(f"{email} 인증번호를 발송 기록에서 찾지 못함")
 
 
-def ensure_account(key, c):
+def upload_registration(api, key, email):
+    manifest = json.loads((HERE / "out" / key / "manifest.json").read_text(encoding="utf-8"))
+    name = next(d["file"] for d in manifest["docs"] if d["category"] == "BUSINESS_REGISTRATION")
+    with (HERE / "out" / key / name).open("rb") as f:
+        return api.call("POST", "/auth/business-registrations", files={"file": (name, f, "application/pdf")},
+                        data={"email": email})["checkToken"]
+
+
+def approve_signup(admin, email):
+    page = 0
+    while True:
+        found = admin.get(f"/admin/members?approvalStatus=PENDING&size=100&page={page}")
+        for m in found["content"]:
+            if m["email"] == email:
+                admin.post(f"/admin/members/{m['id']}/signup-approval", {"decision": "APPROVED"})
+                return
+        page += 1
+        if page >= found["totalPages"]:
+            raise RuntimeError(f"{email} 승인 대기 신청을 찾지 못함")
+
+
+def ensure_account(admin, key, c):
     email, password = ensure_account_secret(key)
     api = Api()
     try:
@@ -49,8 +71,11 @@ def ensure_account(key, c):
             "email": email, "password": password, "companyName": co["name_en"],
             "contactPerson": c["personnel"][0]["name_en"], "phone": co["phone"],
             "businessRegistrationNumber": co["brn"], "address": co["address_en"],
+            "businessCheckToken": upload_registration(api, key, email),
+            "representativeName": co["ceo_ko"], "openedOn": co["established"].isoformat(), "requestApproval": True,
             "agreeTerms": True, "agreePrivacy": True,
         })
+        approve_signup(admin, email)
         api.login(email, password)
         print(f"{key}: 계정 만듦 {email}")
     co = c["company"]
@@ -105,7 +130,7 @@ def main(keys):
     admin.login(env["SMOKE_ADMIN_EMAIL"], env["SMOKE_ADMIN_PASSWORD"])
     for key in keys or COMPANY_KEYS:
         c = yaml.safe_load((HERE / "companies" / f"{key}.yaml").read_text(encoding="utf-8"))
-        api, member_id = ensure_account(key, c)
+        api, member_id = ensure_account(admin, key, c)
         ensure_membership(admin, member_id, key)
         ensure_documents(api, key)
 

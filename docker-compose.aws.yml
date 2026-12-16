@@ -28,6 +28,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET required in .env}
       # Aimbase 호출 열쇠. 비면 Aimbase 를 부르지 못해 AI 기능이 모두 멈추므로 없으면 기동하지 않는다
       AIMBASE_API_KEY: ${AIMBASE_API_KEY:?AIMBASE_API_KEY required in .env}
+      # 국세청 사업자 진위확인 서비스키(CR-228). 비면 조회하지 못해 모든 가입이 관리자 승인 대기로 접수된다
+      NTS_SERVICE_KEY: ${NTS_SERVICE_KEY:-}
       REDIS_HOST: host.docker.internal
       REDIS_PORT: 6379
       AIMBASE_URL: http://host.docker.internal:8280

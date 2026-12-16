@@ -66,6 +66,10 @@ public class AdminAccountService {
         if (member.isAdmin()) {
             throw new AdminException(AdminError.ALREADY_ADMIN);
         }
+        if (member.isPendingApproval()) {
+            // 반려하면 회원이 지워지므로 관리자 계정까지 없어진다
+            throw new AdminException(AdminError.SIGNUP_APPROVAL_PENDING);
+        }
         if (member.getPasswordHash() == null) {
             throw new AdminException(AdminError.ADMIN_PASSWORD_REQUIRED);
         }

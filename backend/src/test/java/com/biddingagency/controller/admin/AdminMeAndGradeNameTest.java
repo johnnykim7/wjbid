@@ -11,6 +11,7 @@ import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.member.service.MemberDocumentService;
 import com.biddingagency.domain.member.service.MemberService;
 import com.biddingagency.domain.member.service.MembershipService;
+import com.biddingagency.domain.member.service.SignupApprovalService;
 import com.biddingagency.security.AdminMenuAccessInterceptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -73,7 +74,8 @@ class AdminMeAndGradeNameTest {
                         new AdminMeController(access),
                         new AdminGradeController(new AdminGradeService(gradeRepository, memberRepository)),
                         new MemberAdminController(memberRepository, mock(MemberService.class),
-                                membershipService, gradeRepository, mock(MemberDocumentService.class)))
+                                membershipService, gradeRepository, mock(MemberDocumentService.class),
+                                mock(SignupApprovalService.class)))
                 .addInterceptors(new AdminMenuAccessInterceptor(access))
                 .setControllerAdvice(new AdminExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())

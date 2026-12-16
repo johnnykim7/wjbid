@@ -44,6 +44,9 @@ public class DocumentExpiryNotificationListener {
             log.warn("서류 만료 메일 받을 회원이 없습니다: doc={}, member={}", event.getEntityId(), event.getMemberId());
             return;
         }
+        if (member.isPendingApproval()) {
+            return;
+        }
         Map<String, Object> vars = new HashMap<>();
         vars.put("customerName", displayName(member));
         vars.put("documentName", event.getDisplayName());

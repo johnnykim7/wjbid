@@ -129,6 +129,25 @@ public class MemberDocumentService {
         return doc;
     }
 
+    /**
+     * 가입할 때 올린 사업자등록증을 서류함 칸에 넣는다 (CR-228). 새 회원이라 칸이 비어 있다.
+     * 파일은 복사하지 않고 저장된 자리를 그대로 가리킨다. 내용 해시는 서류 읽기를 시작할 때 채운다.
+     */
+    @Transactional
+    public MemberDocument adoptBusinessRegistration(UUID memberId, String fileName, long fileSize,
+                                                    String contentType, String storageUrl) {
+        DocumentCategory category = DocumentCategory.BUSINESS_REGISTRATION;
+        return repository.save(MemberDocument.builder()
+                .memberId(memberId)
+                .category(category)
+                .fileName(fileName)
+                .fileSize(fileSize)
+                .contentType(contentType)
+                .storageUrl(storageUrl)
+                .displayName(category.getDisplayName())
+                .build());
+    }
+
     /** CR-136: 만료일만 넣거나 고치거나 지운다(BID-MKT-012). 지난 날짜도 받는다 */
     @Transactional
     public MemberDocument changeExpiry(UUID memberId, UUID docId, LocalDate expiresOn) {

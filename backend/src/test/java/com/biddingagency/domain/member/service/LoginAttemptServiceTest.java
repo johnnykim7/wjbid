@@ -3,15 +3,18 @@ package com.biddingagency.domain.member.service;
 import com.biddingagency.domain.member.AuthError;
 import com.biddingagency.domain.member.AuthFlowException;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.repository.MemberConsentRepository;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.setting.entity.SettingKey;
 import com.biddingagency.domain.setting.service.SystemSettingService;
+import com.biddingagency.security.CustomUserDetails;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
@@ -19,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,6 +30,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -69,6 +74,36 @@ class LoginAttemptServiceTest {
         for (int i = 0; i < times; i++) {
             catchThrowable(() -> loginService.authenticate(EMAIL, WRONG));
         }
+    }
+
+    /** 실제 인증은 회원을 담은 사용자를 돌려준다 */
+    private void signInReturnsMember(MemberApprovalStatus status) {
+        Member signedIn = Member.builder().email(EMAIL).passwordHash("x").companyName("시험").approvalStatus(status).build();
+        CustomUserDetails user = new CustomUserDetails(signedIn, List.of());
+        willAnswer(inv -> {
+            Authentication token = inv.getArgument(0);
+            if (RIGHT.equals(token.getCredentials())) {
+                return new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+            }
+            throw new BadCredentialsException("bad");
+        }).given(authenticationManager).authenticate(any());
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-065 승인대기회원_맞는비밀번호_승인대기안내")
+    void 승인대기회원_맞는비밀번호() {
+        signInReturnsMember(MemberApprovalStatus.PENDING);
+
+        assertThat(catchThrowableOfType(() -> loginService.authenticate(EMAIL, RIGHT), AuthFlowException.class).getError())
+                .isEqualTo(AuthError.SIGNUP_APPROVAL_PENDING);
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-065 승인대기회원_틀린비밀번호_다른회원과같은실패")
+    void 승인대기회원_틀린비밀번호() {
+        signInReturnsMember(MemberApprovalStatus.PENDING);
+
+        assertThat(catchThrowable(() -> loginService.authenticate(EMAIL, WRONG))).isInstanceOf(BadCredentialsException.class);
     }
 
     @Test

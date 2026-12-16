@@ -30,7 +30,11 @@ public enum NotificationType {
     INQUIRY_RECEIVED("BID_INQUIRY_ADMIN"),
     INQUIRY_ANSWERED("BID_INQUIRY_ANSWER"),
     // CR-136: 공통 서류함 서류 만료 전 회원 메일
-    DOCUMENT_EXPIRY("BID_DOC_EXPIRY");
+    DOCUMENT_EXPIRY("BID_DOC_EXPIRY"),
+    // CR-228: 가입 승인 요청 관리자 알림, 승인과 반려 고객 메일
+    SIGNUP_APPROVAL_REQUESTED("BID_SIGNUP_APPROVAL_ADMIN"),
+    SIGNUP_APPROVED("BID_SIGNUP_APPROVED"),
+    SIGNUP_REJECTED("BID_SIGNUP_REJECTED");
 
     private final String templateCode;
 

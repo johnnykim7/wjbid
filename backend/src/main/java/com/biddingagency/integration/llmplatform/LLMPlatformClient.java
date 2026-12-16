@@ -7,11 +7,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
@@ -106,6 +111,18 @@ public class LLMPlatformClient {
     // CR-215: 문서 판 한글 번역(관리자 검토용). 칸 id 와 영문을 보내고 칸 id 와 한글을 받는다.
     @Value("${app.aimbase.workflows.document-translation:translate-bid-document}")
     private String documentTranslationWorkflowId;
+
+    // CR-228: 가입 때 올린 사업자등록증 읽기. 결과는 stepResults 에서 직접 꺼낸다.
+    @Value("${app.aimbase.workflows.business-registration-read:business-registration-read}")
+    private String businessRegistrationReadWorkflowId;
+
+    @Value("${app.aimbase.business-registration-read.poll-interval-ms:2000}")
+    private long businessRegistrationPollIntervalMs;
+
+    @Value("${app.aimbase.business-registration-read.poll-max-attempts:150}")
+    private int businessRegistrationPollMaxAttempts;
+
+    private static final String ATTACHMENTS_PATH = "/api/v1/chat/attachments";
 
     @Value("${app.aimbase.polling.interval-ms:3000}")
     private long pollingIntervalMs;
@@ -350,6 +367,53 @@ public class LLMPlatformClient {
                                                      java.util.function.Consumer<String> onRunStarted) {
         log.info("Aimbase: 고객 서류 읽기 시작 bidRequestId={}", input.get("bidRequestId"));
         return runWorkflowAndWait(clientDocumentReadWorkflowId, input, onRunStarted);
+    }
+
+    /**
+     * CR-228 사업자등록증 읽기: business-registration-read 워크플로우 실행.
+     * 첨부는 올린 세션 번호로 실행해야 읽힌다. 고객이 가입 화면에서 기다리므로 완료 확인 간격을 따로 둔다.
+     */
+    public WorkflowRunResponse runBusinessRegistrationRead(String sessionId, List<String> attachmentIds,
+                                                           java.util.function.Consumer<String> onRunStarted) {
+        log.info("Aimbase: 사업자등록증 읽기 시작 session={}", sessionId);
+        return runWorkflowAndWait(businessRegistrationReadWorkflowId, sessionId, Map.of("files", attachmentIds),
+                onRunStarted, businessRegistrationPollIntervalMs, businessRegistrationPollMaxAttempts);
+    }
+
+    /** 워크플로우가 읽을 첨부 올리기 (CR-228). 돌려준 번호는 같은 세션 번호로만 쓸 수 있다 */
+    public String uploadAttachment(String sessionId, String fileName, String contentType, byte[] content) {
+        HttpHeaders fileHeaders = new HttpHeaders();
+        fileHeaders.setContentType(MediaType.parseMediaType(contentType));
+        MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
+        form.add("session_id", sessionId);
+        form.add("file", new HttpEntity<>(new ByteArrayResource(content) {
+            @Override
+            public String getFilename() {
+                return fileName;
+            }
+        }, fileHeaders));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        try {
+            AimbaseApiResponse<Map<String, Object>> body = llmPlatformRestTemplate.exchange(
+                    baseUrl + ATTACHMENTS_PATH, HttpMethod.POST, new HttpEntity<>(form, headers), MAP_RESPONSE_TYPE).getBody();
+            Object id = body == null || body.getData() == null ? null : body.getData().get("attachment_id");
+            if (id == null) {
+                throw new LLMPlatformException("Aimbase 첨부 번호가 없음: session=" + sessionId);
+            }
+            return id.toString();
+        } catch (RestClientException e) {
+            throw new LLMPlatformException("Aimbase 첨부 올리기 실패: " + e.getMessage(), e);
+        }
+    }
+
+    public void deleteAttachment(String sessionId, String attachmentId) {
+        try {
+            llmPlatformRestTemplate.exchange(baseUrl + ATTACHMENTS_PATH + "/" + attachmentId + "?session_id=" + sessionId,
+                    HttpMethod.DELETE, null, Void.class);
+        } catch (RestClientException e) {
+            throw new LLMPlatformException("Aimbase 첨부 삭제 실패: " + e.getMessage(), e);
+        }
     }
 
     /**
@@ -598,7 +662,17 @@ public class LLMPlatformClient {
      */
     private WorkflowRunResponse runWorkflowAndWait(String workflowId, Map<String, Object> input,
                                                    java.util.function.Consumer<String> onRunStarted) {
-        String runUrl = baseUrl + "/api/v1/workflows/" + workflowId + "/run";
+        return runWorkflowAndWait(workflowId, null, input, onRunStarted, pollingIntervalMs, maxPollingAttempts);
+    }
+
+    /**
+     * @param sessionId 첨부를 올린 세션 번호. 첨부가 없으면 null
+     */
+    private WorkflowRunResponse runWorkflowAndWait(String workflowId, String sessionId, Map<String, Object> input,
+                                                   java.util.function.Consumer<String> onRunStarted,
+                                                   long intervalMs, int maxAttempts) {
+        String runUrl = baseUrl + "/api/v1/workflows/" + workflowId + "/run"
+                + (sessionId == null ? "" : "?session_id=" + sessionId);
         String pollUrlTemplate = baseUrl + "/api/v1/workflows/" + workflowId + "/runs/";
 
         // 1단계: 워크플로우 실행 시작
@@ -646,8 +720,8 @@ public class LLMPlatformClient {
         String pollUrl = pollUrlTemplate + runId;
         long startTime = System.currentTimeMillis();
 
-        for (int attempt = 1; attempt <= maxPollingAttempts; attempt++) {
-            sleep(pollingIntervalMs);
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            sleep(intervalMs);
 
             WorkflowRunResponse pollResponse;
             try {
@@ -657,12 +731,12 @@ public class LLMPlatformClient {
 
                 AimbaseApiResponse<WorkflowRunResponse> apiResponse = responseEntity.getBody();
                 if (apiResponse == null || apiResponse.getData() == null) {
-                    log.warn("Aimbase 폴링 null 응답 (attempt={}/{}): runId={}", attempt, maxPollingAttempts, runId);
+                    log.warn("Aimbase 폴링 null 응답 (attempt={}/{}): runId={}", attempt, maxAttempts, runId);
                     continue;
                 }
                 pollResponse = apiResponse.getData();
             } catch (RestClientException e) {
-                log.warn("Aimbase 폴링 실패 (attempt={}/{}): runId={}", attempt, maxPollingAttempts, runId, e);
+                log.warn("Aimbase 폴링 실패 (attempt={}/{}): runId={}", attempt, maxAttempts, runId, e);
                 continue;
             }
 
@@ -680,7 +754,7 @@ public class LLMPlatformClient {
             }
 
             // run 이 취소(cancelled)되면 completed/failed 가 아니므로 종료 조건에 명시적으로 포함한다.
-            // 누락 시 폴링 루프가 maxPollingAttempts 까지 llm-async 스레드를 점유 → 풀 고갈 →
+            // 누락 시 폴링 루프가 maxAttempts 까지 llm-async 스레드를 점유 → 풀 고갈 →
             // 후속 분석 트리거가 새 run POST 를 못 해 runId 가 저장되지 않는 좀비화가 발생한다.
             if (pollResponse.isCancelled()) {
                 log.info("Aimbase: 워크플로우 취소됨 — 폴링 종료 runId={}", runId);
@@ -688,7 +762,7 @@ public class LLMPlatformClient {
             }
         }
 
-        throw new LLMPlatformException("워크플로우 타임아웃: runId=" + runId + " (" + maxPollingAttempts + "회 폴링 초과)",
+        throw new LLMPlatformException("워크플로우 타임아웃: runId=" + runId + " (" + maxAttempts + "회 폴링 초과)",
                 WorkflowErrorKind.TIMEOUT);
     }
 

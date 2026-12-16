@@ -4,6 +4,7 @@ import com.biddingagency.domain.member.AuthError;
 import com.biddingagency.domain.member.AuthFlowException;
 import com.biddingagency.domain.member.entity.EmailCodePurpose;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.entity.MemberSocialAccount;
 import com.biddingagency.domain.member.entity.SnsProvider;
 import com.biddingagency.domain.member.entity.SnsTicket;
@@ -112,6 +113,21 @@ class SnsAuthServiceTest {
         assertThat(saved.getValue().getTokenHash()).isEqualTo(SnsAuthService.hash(entry.ticket()));
     }
 
+    @Test
+    @DisplayName("TC-AUTH-065 승인대기회원의SNS계정_들어옴_표없이PENDING")
+    void 승인대기회원_SNS_PENDING() {
+        UUID memberId = UUID.randomUUID();
+        given(socialAccountRepository.findByProviderAndProviderUserId(SnsProvider.KAKAO, KAKAO_ID))
+                .willReturn(Optional.of(MemberSocialAccount.builder().memberId(memberId).build()));
+        given(memberRepository.findById(memberId)).willReturn(Optional.of(
+                Member.builder().email(KAKAO_EMAIL).approvalStatus(MemberApprovalStatus.PENDING).build()));
+
+        SnsAuthService.Entry entry = service.enter(new SnsProfile(SnsProvider.KAKAO, KAKAO_ID, KAKAO_EMAIL, true));
+
+        assertThat(entry).isEqualTo(new SnsAuthService.Entry(SnsAuthService.Outcome.PENDING, null));
+        then(ticketRepository).should(never()).save(any());
+    }
+
     // TC-AUTH-022
     @Test
     @DisplayName("SNS확인메일그대로_SNS가입_인증번호없이회원과연결")
@@ -122,9 +138,9 @@ class SnsAuthServiceTest {
         given(socialAccountRepository.findByProviderAndProviderUserId(SnsProvider.KAKAO, KAKAO_ID)).willReturn(Optional.empty());
         Member member = savedMember(KAKAO_EMAIL);
         given(memberService.registerSnsMember(eq(KAKAO_EMAIL), eq(NOW), anyString(), anyString(), anyString(), anyString(),
-                eq(true), eq(true), eq(false))).willReturn(member);
+                eq(true), eq(true), eq(false), eq(MemberApprovalStatus.APPROVED))).willReturn(member);
 
-        service.register(command(KAKAO_EMAIL));
+        service.register(command(KAKAO_EMAIL), MemberApprovalStatus.APPROVED);
 
         then(emailCodeService).should(never()).consumeVerified(any(), any());
         ArgumentCaptor<MemberSocialAccount> link = ArgumentCaptor.forClass(MemberSocialAccount.class);
@@ -143,11 +159,11 @@ class SnsAuthServiceTest {
         given(socialAccountRepository.findByProviderAndProviderUserId(SnsProvider.NAVER, KAKAO_ID)).willReturn(Optional.empty());
         willThrow(new AuthFlowException(AuthError.EMAIL_NOT_VERIFIED)).given(emailCodeService).consumeVerified("kim@naver.com", EmailCodePurpose.SIGNUP);
 
-        assertThatThrownBy(() -> service.register(command("kim@naver.com")))
+        assertThatThrownBy(() -> service.register(command("kim@naver.com"), MemberApprovalStatus.APPROVED))
                 .isInstanceOfSatisfying(AuthFlowException.class,
                         e -> assertThat(e.getError()).isEqualTo(AuthError.EMAIL_NOT_VERIFIED));
         then(memberService).should(never()).registerSnsMember(any(), any(), any(), any(), any(), any(),
-                anyBoolean(), anyBoolean(), anyBoolean());
+                anyBoolean(), anyBoolean(), anyBoolean(), any());
     }
 
     @Test
@@ -159,9 +175,9 @@ class SnsAuthServiceTest {
         given(socialAccountRepository.findByProviderAndProviderUserId(SnsProvider.KAKAO, KAKAO_ID)).willReturn(Optional.empty());
         Member member = savedMember("work@company.com");
         given(memberService.registerSnsMember(eq("work@company.com"), any(), any(), any(), any(), any(),
-                anyBoolean(), anyBoolean(), anyBoolean())).willReturn(member);
+                anyBoolean(), anyBoolean(), anyBoolean(), any())).willReturn(member);
 
-        service.register(command("work@company.com"));
+        service.register(command("work@company.com"), MemberApprovalStatus.APPROVED);
 
         then(emailCodeService).should().consumeVerified("work@company.com", EmailCodePurpose.SIGNUP);
     }
@@ -189,7 +205,7 @@ class SnsAuthServiceTest {
         given(socialAccountRepository.findByProviderAndProviderUserId(SnsProvider.KAKAO, KAKAO_ID))
                 .willReturn(Optional.of(MemberSocialAccount.builder().memberId(UUID.randomUUID()).build()));
 
-        assertThatThrownBy(() -> service.register(command("other@example.com")))
+        assertThatThrownBy(() -> service.register(command("other@example.com"), MemberApprovalStatus.APPROVED))
                 .isInstanceOfSatisfying(AuthFlowException.class,
                         e -> assertThat(e.getError()).isEqualTo(AuthError.SNS_ACCOUNT_IN_USE));
     }

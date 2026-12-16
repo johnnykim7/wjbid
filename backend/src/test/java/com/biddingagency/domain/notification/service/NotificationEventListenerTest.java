@@ -13,6 +13,7 @@ import com.biddingagency.domain.event.OpportunitiesCollectedEvent;
 import com.biddingagency.domain.event.OpportunityAnalysisCompletedEvent;
 import com.biddingagency.domain.event.OpportunityApprovedEvent;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.member.service.MembershipService;
 import com.biddingagency.domain.notification.entity.NotificationType;
@@ -530,7 +531,7 @@ class NotificationEventListenerTest {
         org.springframework.test.util.ReflectionTestUtils.setField(listener, "customerPortalUrl", "https://portal.test");
         given(opportunityRepository.findById(opportunityId)).willReturn(Optional.of(opp));
         Member customer = withId(createCustomer());
-        given(memberRepository.findByRole(Member.Role.CUSTOMER)).willReturn(List.of(customer));
+        given(memberRepository.findByRoleAndApprovalStatus(Member.Role.CUSTOMER, MemberApprovalStatus.APPROVED)).willReturn(List.of(customer));
         given(membershipService.currentEndsOn(any())).willReturn(Map.of(customer.getId(), LocalDate.of(2026, 12, 31)));
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
 
@@ -556,7 +557,7 @@ class NotificationEventListenerTest {
     @DisplayName("공고노출승인_무료회원만있음_신규공고알림미발송_CR161")
     void 무료회원만있음_신규공고알림_미발송() {
         UUID opportunityId = approvedOpportunity();
-        given(memberRepository.findByRole(Member.Role.CUSTOMER)).willReturn(List.of(withId(createCustomer())));
+        given(memberRepository.findByRoleAndApprovalStatus(Member.Role.CUSTOMER, MemberApprovalStatus.APPROVED)).willReturn(List.of(withId(createCustomer())));
         given(membershipService.currentEndsOn(any())).willReturn(Map.of());
 
         listener.onOpportunityApproved(new OpportunityApprovedEvent(opportunityId, UUID.randomUUID()));
@@ -572,7 +573,7 @@ class NotificationEventListenerTest {
                 .companyName("PaidCo").role(Member.Role.CUSTOMER).build());
         Member free = withId(Member.builder().email("free@test.com").passwordHash("hash")
                 .companyName("FreeCo").role(Member.Role.CUSTOMER).build());
-        given(memberRepository.findByRole(Member.Role.CUSTOMER)).willReturn(List.of(paid, free));
+        given(memberRepository.findByRoleAndApprovalStatus(Member.Role.CUSTOMER, MemberApprovalStatus.APPROVED)).willReturn(List.of(paid, free));
         given(membershipService.currentEndsOn(any())).willReturn(Map.of(paid.getId(), LocalDate.of(2026, 12, 31)));
         ArgumentCaptor<String> emails = ArgumentCaptor.forClass(String.class);
 
@@ -604,7 +605,7 @@ class NotificationEventListenerTest {
         ReflectionTestUtils.setField(opp, "id", opportunityId);
         given(opportunityRepository.findById(opportunityId)).willReturn(Optional.of(opp));
         Member paid = withId(createCustomer());
-        lenient().when(memberRepository.findByRole(Member.Role.CUSTOMER)).thenReturn(List.of(paid));
+        lenient().when(memberRepository.findByRoleAndApprovalStatus(Member.Role.CUSTOMER, MemberApprovalStatus.APPROVED)).thenReturn(List.of(paid));
         lenient().when(membershipService.currentEndsOn(any())).thenReturn(Map.of(paid.getId(), LocalDate.of(2026, 12, 31)));
 
         listener.onOpportunityApproved(new OpportunityApprovedEvent(opportunityId, UUID.randomUUID()));

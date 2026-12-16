@@ -1,6 +1,7 @@
 package com.biddingagency.controller;
 
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.service.SignupVerificationService;
 import com.biddingagency.domain.member.service.SnsAuthService;
 import com.biddingagency.dto.AuthFlowRequests;
 import com.biddingagency.dto.AuthFlowResponses;
@@ -11,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,6 +29,7 @@ import java.util.List;
 public class SnsAuthController {
 
     private final SnsAuthService snsAuthService;
+    private final SignupVerificationService signupVerificationService;
     private final SnsClientRegistrations registrations;
     private final JwtTokenProvider tokenProvider;
 
@@ -53,13 +56,17 @@ public class SnsAuthController {
     }
 
     @PostMapping("/register")
-    @Operation(summary = "SNS 가입")
-    public AuthResponse register(@Valid @RequestBody AuthFlowRequests.SnsRegister request) {
-        Member member = snsAuthService.register(new SnsAuthService.RegisterCommand(
-                request.ticket(), request.email(), request.companyName().trim(),
-                request.businessRegistrationNumber().trim(), request.contactPerson().trim(), request.phone().trim(),
-                request.agreeTerms(), request.agreePrivacy(), request.agreeMarketing()));
-        return tokens(member);
+    @Operation(summary = "SNS 가입. 확인되지 않아 관리자 승인을 신청하면 202 (CR-228)")
+    public ResponseEntity<?> register(@Valid @RequestBody AuthFlowRequests.SnsRegister request) {
+        Member member = signupVerificationService.registerSns(new SnsAuthService.RegisterCommand(
+                        request.ticket(), request.email(), request.companyName().trim(),
+                        request.businessRegistrationNumber().trim(), request.contactPerson().trim(), request.phone().trim(),
+                        request.agreeTerms(), request.agreePrivacy(), request.agreeMarketing()),
+                new SignupVerificationService.Proof(request.businessCheckToken(), request.representativeName(),
+                        request.openedOn(), request.requestApproval()));
+        return member.isPendingApproval()
+                ? ResponseEntity.accepted().body(AuthFlowResponses.SignupAccepted.PENDING)
+                : ResponseEntity.ok(tokens(member));
     }
 
     private AuthResponse tokens(Member member) {

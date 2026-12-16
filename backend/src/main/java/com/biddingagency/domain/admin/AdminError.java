@@ -16,6 +16,7 @@ public enum AdminError {
     ALREADY_ADMIN(HttpStatus.CONFLICT, "이미 관리자인 계정입니다"),
     ADMIN_PASSWORD_REQUIRED(HttpStatus.BAD_REQUEST,
             "비밀번호가 없어 관리자 콘솔에 로그인할 수 없습니다. 고객 화면에서 비밀번호 재설정을 먼저 하세요"),
+    SIGNUP_APPROVAL_PENDING(HttpStatus.CONFLICT, "가입 승인을 기다리는 회원은 관리자로 추가할 수 없습니다"),
     ADMIN_NOT_FOUND(HttpStatus.NOT_FOUND, "관리자 계정이 아닙니다"),
     LAST_SUPER_ADMIN(HttpStatus.CONFLICT, "수퍼관리자가 한 명은 남아야 합니다");
 

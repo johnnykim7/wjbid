@@ -7,6 +7,7 @@ import com.biddingagency.domain.member.MembershipError;
 import com.biddingagency.domain.member.MembershipException;
 import com.biddingagency.domain.member.entity.EmailCodePurpose;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.entity.MemberConsent;
 import com.biddingagency.domain.member.repository.MemberConsentRepository;
 import com.biddingagency.domain.member.repository.MemberRepository;
@@ -36,23 +37,36 @@ public class MemberService {
     private final Clock clock;
 
     /** 현재 약관 버전 (CR-124) — 약관 개정 시 갱신, 동의이력에 기록 */
-    private static final String CURRENT_TERMS_VERSION = "2026-06";
+    private static final String CURRENT_TERMS_VERSION = "2026-12";
 
     /**
      * Register new member (CUSTOMER role) — CR-124: 법인 필드(사업자번호) + 가입 동의이력 저장.
      * CR-146: 인증번호 확인을 마친 메일만 받고, 그 번호는 이 가입에 쓰고 끝낸다(BIZ-062).
+     * CR-228: 등록증 확인은 부르는 쪽(SignupVerificationService)이 마치고 승인 상태를 정해 넘긴다(BIZ-174, BIZ-175).
      */
     @Transactional
     public Member register(String email, String password, String companyName, String contactPerson,
                            String phone, String businessRegistrationNumber,
-                           boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing) {
+                           boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing,
+                           MemberApprovalStatus approvalStatus) {
         // 이미 가입된 메일이면 인증 안내보다 로그인 안내가 먼저다
+        requireNewEmail(email);
+        emailCodeService.consumeVerified(email, EmailCodePurpose.SIGNUP);
+        return createCustomer(email, passwordEncoder.encode(password), LocalDateTime.now(clock), companyName,
+                contactPerson, phone, businessRegistrationNumber, agreeTerms, agreePrivacy, agreeMarketing,
+                approvalStatus);
+    }
+
+    /** register 와 같은 순서로 이메일만 먼저 본다. 가입할 수 없는 이메일로 국세청을 조회하지 않으려는 것이다 (CR-228) */
+    public void requireRegistrable(String email) {
+        requireNewEmail(email);
+        emailCodeService.requireVerified(email, EmailCodePurpose.SIGNUP);
+    }
+
+    private void requireNewEmail(String email) {
         if (memberRepository.existsByEmail(email)) {
             throw new EmailAlreadyExistsException();
         }
-        emailCodeService.consumeVerified(email, EmailCodePurpose.SIGNUP);
-        return createCustomer(email, passwordEncoder.encode(password), LocalDateTime.now(clock), companyName,
-                contactPerson, phone, businessRegistrationNumber, agreeTerms, agreePrivacy, agreeMarketing);
     }
 
     /**
@@ -62,18 +76,18 @@ public class MemberService {
     @Transactional
     public Member registerSnsMember(String email, LocalDateTime emailVerifiedAt, String companyName,
                                     String contactPerson, String phone, String businessRegistrationNumber,
-                                    boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing) {
+                                    boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing,
+                                    MemberApprovalStatus approvalStatus) {
         return createCustomer(email, null, emailVerifiedAt, companyName, contactPerson, phone,
-                businessRegistrationNumber, agreeTerms, agreePrivacy, agreeMarketing);
+                businessRegistrationNumber, agreeTerms, agreePrivacy, agreeMarketing, approvalStatus);
     }
 
     private Member createCustomer(String email, String passwordHash, LocalDateTime emailVerifiedAt,
                                   String companyName, String contactPerson, String phone,
                                   String businessRegistrationNumber,
-                                  boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing) {
-        if (memberRepository.existsByEmail(email)) {
-            throw new EmailAlreadyExistsException();
-        }
+                                  boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing,
+                                  MemberApprovalStatus approvalStatus) {
+        requireNewEmail(email);
         if (!agreeTerms || !agreePrivacy) {
             throw new IllegalArgumentException("이용약관 및 개인정보처리방침 동의가 필요합니다");
         }
@@ -87,6 +101,7 @@ public class MemberService {
                 .contactPerson(contactPerson)
                 .phone(phone)
                 .role(Member.Role.CUSTOMER)
+                .approvalStatus(approvalStatus)
                 .build();
 
         Member saved = memberRepository.save(member);

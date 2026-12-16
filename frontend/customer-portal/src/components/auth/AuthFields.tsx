@@ -1,8 +1,8 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Input, Label, Checkbox } from '@therecommerce-develop/ds-ui'
+import { Button, Input, Label, Checkbox } from '@therecommerce-develop/ds-ui'
 import { Icon } from '../layout/Icon'
-import type { Agree, CompanyKey } from './authRules'
+import { BUSINESS_REASON, openedOnText, type Agree, type CompanyKey } from './authRules'
 
 /** 이메일 가입과 SNS 가입이 같이 쓰는 칸들 (CR-131, CR-146) */
 
@@ -35,7 +35,9 @@ export function Fld({ id, label, error, hint, ...input }: ComponentProps<typeof 
   )
 }
 
-export function CompanyPart({ no, idPrefix, values, errors, onChange, setRef }: {
+export function CompanyPart({ no, idPrefix, values, errors, onChange, setRef, children }: {
+  /** 사업자등록증 칸 (CR-228) */
+  children?: ReactNode
   no: number
   idPrefix: string
   values: Record<CompanyKey, string>
@@ -46,6 +48,7 @@ export function CompanyPart({ no, idPrefix, values, errors, onChange, setRef }: 
   return (
     <div className="part">
       <h2><span className="no">{no}</span>회사 정보</h2>
+      {children}
       <div className="cols2">
         <Fld
           ref={(el: HTMLInputElement | null) => setRef('companyName', el)}
@@ -61,6 +64,18 @@ export function CompanyPart({ no, idPrefix, values, errors, onChange, setRef }: 
       </div>
       <div className="cols2">
         <Fld
+          ref={(el: HTMLInputElement | null) => setRef('representativeName', el)}
+          id={`${idPrefix}-ceo`} label="대표자 성명" autoComplete="off" placeholder="예: 김민수" maxLength={100}
+          value={values.representativeName} onChange={(e) => onChange('representativeName', e.target.value)} error={errors.representativeName}
+        />
+        <Fld
+          ref={(el: HTMLInputElement | null) => setRef('openedOn', el)}
+          id={`${idPrefix}-opened`} label="개업일자" inputMode="numeric" autoComplete="off" placeholder="2019-03-04"
+          value={values.openedOn} onChange={(e) => onChange('openedOn', openedOnText(e.target.value))} error={errors.openedOn}
+        />
+      </div>
+      <div className="cols2">
+        <Fld
           ref={(el: HTMLInputElement | null) => setRef('contactPerson', el)}
           id={`${idPrefix}-contact`} label="담당자명" autoComplete="name" placeholder="예: 김민수"
           value={values.contactPerson} onChange={(e) => onChange('contactPerson', e.target.value)} error={errors.contactPerson}
@@ -70,6 +85,33 @@ export function CompanyPart({ no, idPrefix, values, errors, onChange, setRef }: 
           id={`${idPrefix}-phone`} label="전화번호" type="tel" autoComplete="tel" placeholder="010-1234-5678"
           value={values.phone} onChange={(e) => onChange('phone', e.target.value)} error={errors.phone}
         />
+      </div>
+    </div>
+  )
+}
+
+/** 바로 가입되지 않은 이유와 관리자 확인 신청 (CR-228). 서버가 준 이유의 첫 번째만 보인다 */
+export function NotVerified({ reason, disabled, onRequest }: { reason: string; disabled: boolean; onRequest: () => void }) {
+  return (
+    <div className="notok" role="alert">
+      <div className="why"><Icon name="alert" /><span>{BUSINESS_REASON[reason] ?? BUSINESS_REASON.NTS_UNAVAILABLE}</span></div>
+      <p>관리자 확인으로 신청하면 사업자등록증을 확인한 뒤 이메일로 결과를 알려 드립니다.</p>
+      <Button type="button" variant="outline" className="wj-reset subb" disabled={disabled} onClick={onRequest}>관리자 확인으로 신청</Button>
+    </div>
+  )
+}
+
+/** 승인 대기로 신청한 뒤 가입 상자 자리에 보이는 안내 (CR-228) */
+export function SignupReceived({ email }: { email: string }) {
+  return (
+    <div className="wj au-pg">
+      <div className="au one">
+        <div className="card lgn rcv" role="status">
+          <span className="rcvi"><Icon name="okc" /></span>
+          <h1>가입 신청을 접수했습니다</h1>
+          <p className="lead">관리자가 사업자등록증을 확인한 뒤 <b>{email}</b> 로 결과를 알려 드립니다.</p>
+          <Link className="bigb o w" to="/">홈으로</Link>
+        </div>
       </div>
     </div>
   )

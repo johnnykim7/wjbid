@@ -46,8 +46,37 @@ export const getOpportunityCount = () =>
   api.get('/opportunities', { params: { page: 0, size: 1 } })
 
 // Members
-export const getMembers = (page = 0) =>
-  api.get('/admin/members', { params: { page, size: 20 } })
+export const getMembers = (page = 0, approvalStatus?: 'PENDING', size = 20) =>
+  api.get('/admin/members', { params: { page, size, approvalStatus } })
+
+/** 가입 때 견주는 네 값 (CR-228) */
+export interface SignupValues {
+  businessRegistrationNumber?: string
+  companyName?: string
+  representativeName?: string
+  openedOn?: string
+}
+
+/** 회원의 가입 확인 기록 (CR-228). 그 전에 가입한 회원은 404 */
+export interface SignupCheck {
+  approvalStatus: 'PENDING' | 'APPROVED'
+  reasons: string[]
+  input: SignupValues
+  read: SignupValues & { status: string; certificate?: boolean }
+  nts: { result?: string; businessStatus?: string; checkedAt?: string }
+  decision?: string
+  decidedByEmail?: string
+  decidedAt?: string
+}
+
+export const getSignupCheck = (memberId: string) =>
+  api.get<SignupCheck>(`/admin/members/${memberId}/signup-check`)
+
+export const recheckSignup = (memberId: string) =>
+  api.post<SignupCheck>(`/admin/members/${memberId}/signup-check/recheck`)
+
+export const decideSignup = (memberId: string, decision: 'APPROVED' | 'REJECTED', reason?: string) =>
+  api.post(`/admin/members/${memberId}/signup-approval`, { decision, reason })
 
 /** 회원 상세 (CR-183). 빈 칸은 싣지 않는다 */
 export interface MemberDetail {

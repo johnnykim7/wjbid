@@ -48,6 +48,7 @@ public class SnsLoginHandlers implements AuthenticationSuccessHandler, Authentic
                 case LOGIN -> portal("/auth/sns/done?ticket=" + entry.ticket());
                 case SIGNUP -> portal("/register/sns?ticket=" + entry.ticket());
                 case EMAIL_IN_USE -> loginNotice(SnsReturnNotice.EMAIL_IN_USE);
+                case PENDING -> loginNotice(SnsReturnNotice.PENDING);
             };
         } catch (RuntimeException e) {
             log.error("SNS login handling failed", e);

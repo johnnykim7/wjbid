@@ -5,10 +5,12 @@ import com.biddingagency.domain.admin.repository.AdminGradeRepository;
 import com.biddingagency.domain.admin.entity.AdminGrade;
 import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.member.service.MemberDocumentService;
 import com.biddingagency.domain.member.service.MemberService;
 import com.biddingagency.domain.member.service.MembershipService;
+import com.biddingagency.domain.member.service.SignupApprovalService;
 import com.biddingagency.security.CustomUserDetails;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +18,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -57,14 +60,19 @@ public class MemberAdminController {
     private final MembershipService membershipService;
     private final AdminGradeRepository adminGradeRepository;
     private final MemberDocumentService memberDocumentService;
+    private final SignupApprovalService signupApprovalService;
 
     @GetMapping
     @Operation(summary = "List all members")
     public ResponseEntity<Page<MemberDto>> listMembers(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        Page<Member> members = memberRepository.findAll(
-                PageRequest.of(page, size, Sort.by("createdAt").descending()));
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) MemberApprovalStatus approvalStatus) {
+        // 거르면 먼저 신청한 고객부터 처리하도록 오래된 순이다 (CR-228)
+        Page<Member> members = approvalStatus == null
+                ? memberRepository.findAll(PageRequest.of(page, size, Sort.by("createdAt").descending()))
+                : memberRepository.findByApprovalStatus(approvalStatus,
+                        PageRequest.of(page, size, Sort.by("createdAt").ascending()));
         Map<UUID, LocalDate> endsOn = membershipService.currentEndsOn(
                 members.getContent().stream().map(Member::getId).toList());
         Map<UUID, String> gradeNames = gradeNames(members.getContent());
@@ -144,6 +152,37 @@ public class MemberAdminController {
         }
     }
 
+    @GetMapping("/{memberId}/signup-check")
+    @Operation(summary = "가입 확인 (CR-228)")
+    public ResponseEntity<SignupApprovalService.View> getSignupCheck(@PathVariable UUID memberId) {
+        return ResponseEntity.ok(signupApprovalService.view(memberId));
+    }
+
+    @PostMapping("/{memberId}/signup-check/recheck")
+    @Operation(summary = "국세청 재조회 (CR-228)")
+    public ResponseEntity<SignupApprovalService.View> recheckSignup(@PathVariable UUID memberId) {
+        return ResponseEntity.ok(signupApprovalService.recheck(memberId));
+    }
+
+    @PostMapping("/{memberId}/signup-approval")
+    @Operation(summary = "가입 승인, 반려 (CR-228)")
+    public ResponseEntity<SignupApprovalService.View> decideSignup(
+            @PathVariable UUID memberId,
+            @Valid @RequestBody SignupDecisionRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        UUID adminId = userDetails.getMember().getId();
+        return switch (request.decision()) {
+            case APPROVED -> {
+                signupApprovalService.approve(memberId, adminId);
+                yield ResponseEntity.ok(signupApprovalService.view(memberId));
+            }
+            case REJECTED -> {
+                signupApprovalService.reject(memberId, request.reason(), adminId);
+                yield ResponseEntity.noContent().build();
+            }
+        };
+    }
+
     /** 관리자 회원의 등급 이름. 고객은 등급이 없어 빠진다 (CR-207) */
     private Map<UUID, String> gradeNames(List<Member> members) {
         Set<UUID> ids = members.stream().filter(Member::isAdmin).map(Member::getAdminGradeId)
@@ -169,6 +208,18 @@ public class MemberAdminController {
             String address
     ) {}
 
+    /** 자동 승인은 서버만 하므로 관리자가 고르는 값에 없다 (CR-228) */
+    public enum AdminSignupDecision {
+        APPROVED,
+        REJECTED
+    }
+
+    /** 사유는 반려할 때 있어야 한다 */
+    public record SignupDecisionRequest(
+            @NotNull AdminSignupDecision decision,
+            @Size(max = 500) String reason
+    ) {}
+
     public record GrantMembershipRequest(
             LocalDate startsOn,
             LocalDate endsOn,
@@ -187,7 +238,8 @@ public class MemberAdminController {
             String lastLoginAt,
             boolean member,
             LocalDate membershipEndsOn,
-            String adminGradeName
+            String adminGradeName,
+            MemberApprovalStatus approvalStatus
     ) {
         private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -204,7 +256,8 @@ public class MemberAdminController {
                     m.getLastLoginAt() != null ? m.getLastLoginAt().format(FMT) : null,
                     m.isAdmin() || membershipEndsOn != null,
                     membershipEndsOn,
-                    m.isAdmin() ? adminGradeName : null
+                    m.isAdmin() ? adminGradeName : null,
+                    m.getApprovalStatus()
             );
         }
     }

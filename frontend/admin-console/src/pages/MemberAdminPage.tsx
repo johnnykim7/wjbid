@@ -48,6 +48,7 @@ import {
 import DateField from '../components/DateField'
 import ListPagination from '../components/ListPagination'
 import { Loading, TableMessageRow } from '../components/LoadState'
+import SignupCheckSection from '../components/SignupCheckSection'
 import { ToneBadge } from '../components/StateBadge'
 import { blobErrorCode, openInNewWindow, saveAs, sizeText } from '../utils/files'
 
@@ -68,6 +69,9 @@ const T = {
   memberUntil: (ymd: string) => `회원, ${dot(ymd)} 까지`,
   admin: '관리자',
   free: '무료회원',
+  pending: '승인 대기',
+  pendingCount: (n: number) => `승인 대기 ${n}건`,
+  noPending: '승인 대기 회원이 없습니다.',
   open: '상세',
   dialogTitle: (email: string) => `회원 상세, ${email}`,
   info: '회원 정보',
@@ -154,6 +158,7 @@ interface Member {
   member: boolean
   membershipEndsOn?: string
   adminGradeName?: string
+  approvalStatus?: 'PENDING' | 'APPROVED'
 }
 
 function dot(ymd: string) {
@@ -176,22 +181,34 @@ export default function MemberAdminPage() {
   const [totalPages, setTotalPages] = useState(0)
   const [loading, setLoading] = useState(true)
   const [target, setTarget] = useState<Member | null>(null)
+  const [pendingOnly, setPendingOnly] = useState(false)
+  const [pendingCount, setPendingCount] = useState(0)
 
   const load = useCallback(async (p: number) => {
     setLoading(true)
+    getMembers(0, 'PENDING', 1).then((res) => setPendingCount(res.data.totalElements ?? 0)).catch(() => setPendingCount(0))
     try {
-      const { data } = await getMembers(p)
+      const { data } = await getMembers(p, pendingOnly ? 'PENDING' : undefined)
       setMembers(data.content ?? [])
       setTotalPages(data.totalPages ?? 0)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [pendingOnly])
 
   useEffect(() => { load(page) }, [load, page])
 
   return (
     <div className="space-y-4">
+      <div className="flex">
+        <Button
+          variant={pendingOnly ? 'primary' : 'outline'} aria-pressed={pendingOnly}
+          disabled={pendingCount === 0 && !pendingOnly}
+          onClick={() => { setPendingOnly(!pendingOnly); setPage(0) }}
+        >
+          {T.pendingCount(pendingCount)}
+        </Button>
+      </div>
       <Card>
         <CardTable>
           <Table>
@@ -204,7 +221,7 @@ export default function MemberAdminPage() {
               {loading ? (
                 <TableMessageRow colSpan={T.cols.length} loading />
               ) : members.length === 0 ? (
-                <TableMessageRow colSpan={T.cols.length}>{T.empty}</TableMessageRow>
+                <TableMessageRow colSpan={T.cols.length}>{pendingOnly ? T.noPending : T.empty}</TableMessageRow>
               ) : (
                 members.map((m) => (
                   <TableRow key={m.id}>
@@ -214,7 +231,9 @@ export default function MemberAdminPage() {
                     <TableCell>
                       <ToneBadge tone="info">{roleLabel(m)}</ToneBadge>
                     </TableCell>
-                    <TableCell className={m.member ? 'text-foreground' : 'text-muted-foreground'}>{membershipLabel(m)}</TableCell>
+                    <TableCell className={m.member ? 'text-foreground' : 'text-muted-foreground'}>
+                      {m.approvalStatus === 'PENDING' ? <ToneBadge tone="warning">{T.pending}</ToneBadge> : membershipLabel(m)}
+                    </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {m.createdAt ? new Date(m.createdAt).toLocaleDateString('ko-KR') : '-'}
                     </TableCell>
@@ -261,9 +280,10 @@ function MemberDetailDialog({ member, onClose, onChanged }: { member: Member; on
   // 어느 쪽이든 저장하는 동안은 창을 닫지 않는다
   const [infoBusy, setInfoBusy] = useState(false)
   const [periodBusy, setPeriodBusy] = useState(false)
+  const [signupBusy, setSignupBusy] = useState(false)
   // 회원 기간이 바뀌면 회원 정보의 회원 칸도 다시 부른다
   const [periodVersion, setPeriodVersion] = useState(0)
-  const busy = infoBusy || periodBusy
+  const busy = infoBusy || periodBusy || signupBusy
 
   const periodChanged = useCallback(() => {
     setPeriodVersion((v) => v + 1)
@@ -280,6 +300,12 @@ function MemberDetailDialog({ member, onClose, onChanged }: { member: Member; on
           <MemberInfoSection memberId={member.id} reloadKey={periodVersion} onBusy={setInfoBusy} onChanged={onChanged} />
           {member.role !== 'ADMIN' && (
             <>
+              <div className="border-t border-border pt-5 empty:hidden">
+                <SignupCheckSection
+                  memberId={member.id} onBusy={setSignupBusy} onDecided={onChanged}
+                  onGone={() => { onChanged(); onClose() }}
+                />
+              </div>
               <div className="border-t border-border pt-5">
                 <DocumentSection memberId={member.id} />
               </div>

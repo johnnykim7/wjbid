@@ -13,6 +13,7 @@ import com.biddingagency.domain.event.OpportunityAnalysisCompletedEvent;
 import com.biddingagency.domain.event.OpportunityApprovedEvent;
 import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.member.service.MembershipService;
 import com.biddingagency.domain.notification.entity.NotificationType;
@@ -359,7 +360,8 @@ public class NotificationEventListener {
         // CR-158: /search/{id} 는 공고문 번호를 받는다. 모은 공고 번호로는 원본 공고 상세를 연다(회원은 거기서 공고문으로 간다)
         String detailUrl = customerPortalUrl + "/search/origin/" + opp.getId();
 
-        List<Member> customers = memberRepository.findByRole(Member.Role.CUSTOMER);
+        List<Member> customers = memberRepository.findByRoleAndApprovalStatus(
+                Member.Role.CUSTOMER, MemberApprovalStatus.APPROVED);
         Map<UUID, LocalDate> paid = membershipService.currentEndsOn(
                 customers.stream().map(Member::getId).toList());
         List<Member> members = customers.stream().filter(c -> paid.containsKey(c.getId())).toList();

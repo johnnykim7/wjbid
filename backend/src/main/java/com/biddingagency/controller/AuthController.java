@@ -3,6 +3,8 @@ package com.biddingagency.controller;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.service.LoginService;
 import com.biddingagency.domain.member.service.MemberService;
+import com.biddingagency.domain.member.service.SignupVerificationService;
+import com.biddingagency.dto.AuthFlowResponses;
 import com.biddingagency.dto.AuthRequest;
 import com.biddingagency.dto.AuthResponse;
 import com.biddingagency.dto.RegisterRequest;
@@ -30,6 +32,7 @@ public class AuthController {
 
     private final LoginService loginService;
     private final MemberService memberService;
+    private final SignupVerificationService signupVerificationService;
     private final JwtTokenProvider tokenProvider;
 
     /**
@@ -67,22 +70,28 @@ public class AuthController {
      * User registration
      */
     @PostMapping("/register")
-    @Operation(summary = "Register", description = "Register new user account")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+    @Operation(summary = "Register", description = "Register new user account. 확인되지 않아 관리자 승인을 신청하면 202 (CR-228)")
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
         log.info("Registration attempt for email: {}", request.getEmail());
 
         // Register member
-        Member member = memberService.register(
-                request.getEmail(),
-                request.getPassword(),
-                request.getCompanyName(),
-                request.getContactPerson(),
-                request.getPhone(),
-                request.getBusinessRegistrationNumber(),
-                request.isAgreeTerms(),
-                request.isAgreePrivacy(),
-                request.isAgreeMarketing()
-        );
+        Member member = signupVerificationService.register(
+                new SignupVerificationService.EmailSignup(
+                        request.getEmail(),
+                        request.getPassword(),
+                        request.getCompanyName(),
+                        request.getContactPerson(),
+                        request.getPhone(),
+                        request.getBusinessRegistrationNumber(),
+                        request.isAgreeTerms(),
+                        request.isAgreePrivacy(),
+                        request.isAgreeMarketing()),
+                new SignupVerificationService.Proof(request.getBusinessCheckToken(), request.getRepresentativeName(),
+                        request.getOpenedOn(), request.isRequestApproval()));
+        if (member.isPendingApproval()) {
+            log.info("Registration waiting for approval: {}", request.getEmail());
+            return ResponseEntity.accepted().body(AuthFlowResponses.SignupAccepted.PENDING);
+        }
 
         // Generate tokens
         String accessToken = tokenProvider.generateToken(member.getEmail());

@@ -4,6 +4,7 @@ import com.biddingagency.domain.member.entity.MemberSocialAccount;
 import com.biddingagency.domain.member.entity.SnsProvider;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,4 +14,6 @@ import java.util.UUID;
 public interface MemberSocialAccountRepository extends JpaRepository<MemberSocialAccount, UUID> {
 
     Optional<MemberSocialAccount> findByProviderAndProviderUserId(SnsProvider provider, String providerUserId);
+
+    List<MemberSocialAccount> findByMemberId(UUID memberId);
 }

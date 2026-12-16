@@ -3,6 +3,7 @@ package com.biddingagency.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
@@ -56,6 +57,21 @@ public class AsyncConfig {
         executor.setMaxPoolSize(1);
         executor.setQueueCapacity(10);
         executor.setThreadNamePrefix("piee-fetch-");
+        executor.initialize();
+        return executor;
+    }
+
+    /**
+     * CR-228: 가입 화면 사업자등록증 읽기 전용. 제안서 작업과 같은 풀을 쓰면 고객이 그 작업이 끝날 때까지 기다린다.
+     */
+    @Bean(name = "businessReadExecutor")
+    public TaskExecutor businessReadExecutor(@Value("${app.async.business-read.threads}") int threads,
+                                             @Value("${app.async.business-read.queue-capacity}") int queueCapacity) {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(threads);
+        executor.setMaxPoolSize(threads);
+        executor.setQueueCapacity(queueCapacity);
+        executor.setThreadNamePrefix("brn-read-");
         executor.initialize();
         return executor;
     }

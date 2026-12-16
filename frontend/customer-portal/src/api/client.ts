@@ -53,9 +53,31 @@ export const register = (data: {
   email: string; password: string; companyName: string
   contactPerson: string; phone: string
   businessRegistrationNumber: string
+  representativeName: string; openedOn: string
+  businessCheckToken: string; requestApproval: boolean
   address?: string
   agreeTerms: boolean; agreePrivacy: boolean; agreeMarketing: boolean
-}) => api.post('/auth/register', data)
+}) => api.post<{ status?: string }>('/auth/register', data)
+
+/** 사업자등록증을 올리면 서버가 읽기를 시작한다 (CR-228) */
+export const uploadBusinessRegistration = (file: File, email: string, ticket?: string) => {
+  const form = new FormData()
+  form.append('file', file)
+  form.append('email', email)
+  if (ticket) form.append('ticket', ticket)
+  return api.post<{ checkToken: string; readStatus: string; readWaitSeconds: number }>('/auth/business-registrations', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+}
+
+export const getBusinessRegistration = (token: string) =>
+  api.get<{
+    readStatus: 'READING' | 'READ' | 'FAILED'
+    companyName: string | null
+    businessRegistrationNumber: string | null
+    representativeName: string | null
+    openedOn: string | null
+  }>(`/auth/business-registrations/${encodeURIComponent(token)}`)
 
 /** 인증번호, 비밀번호 재설정, SNS 가입에서 서버가 주는 오류 코드 (CR-146, CR-186) */
 export const AUTH_ERROR = {
@@ -69,9 +91,15 @@ export const AUTH_ERROR = {
   EMAIL_NOT_REGISTERED: 'EMAIL_NOT_REGISTERED',
   SNS_TICKET_EXPIRED: 'SNS_TICKET_EXPIRED',
   SNS_ACCOUNT_IN_USE: 'SNS_ACCOUNT_IN_USE',
+  BUSINESS_FILE_INVALID: 'BUSINESS_FILE_INVALID',
+  BUSINESS_FILE_TOO_LARGE: 'BUSINESS_FILE_TOO_LARGE',
+  BUSINESS_NOT_VERIFIED: 'BUSINESS_NOT_VERIFIED',
+  BUSINESS_CHECK_EXPIRED: 'BUSINESS_CHECK_EXPIRED',
+  BUSINESS_CHECK_DAILY_LIMIT: 'BUSINESS_CHECK_DAILY_LIMIT',
+  SIGNUP_APPROVAL_PENDING: 'SIGNUP_APPROVAL_PENDING',
 } as const
 
-export type AuthErrorBody = { error?: string; retryAfterSeconds?: number; remainingAttempts?: number }
+export type AuthErrorBody = { error?: string; retryAfterSeconds?: number; remainingAttempts?: number; reasons?: string[] }
 
 /** 실패한 요청에서 상태 번호와 오류 코드만 꺼낸다. 서버 문장은 화면에 쓰지 않는다 */
 export const authErrorOf = (err: unknown) => {
@@ -109,6 +137,8 @@ export const getSnsSignup = (ticket: string) =>
 export const snsRegister = (data: {
   ticket: string; email: string; companyName: string
   businessRegistrationNumber: string; contactPerson: string; phone: string
+  representativeName: string; openedOn: string
+  businessCheckToken: string; requestApproval: boolean
   agreeTerms: boolean; agreePrivacy: boolean; agreeMarketing: boolean
 }) => api.post('/auth/sns/register', data)
 

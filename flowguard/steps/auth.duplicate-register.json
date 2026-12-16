@@ -9,7 +9,16 @@
     "body": {
       "email": "{{steps.auth.register.output.email}}",
       "password": "Test1234!@",
-      "companyName": "Duplicate Corp"
+      "companyName": "Duplicate Corp",
+      "contactPerson": "FlowGuard",
+      "phone": "010-0000-0000",
+      "businessRegistrationNumber": "000-00-00000",
+      "businessCheckToken": "{{vars.businessCheckToken}}",
+      "representativeName": "가상 대표자",
+      "openedOn": "2020-01-02",
+      "requestApproval": false,
+      "agreeTerms": true,
+      "agreePrivacy": true
     }
   },
   "assert": [

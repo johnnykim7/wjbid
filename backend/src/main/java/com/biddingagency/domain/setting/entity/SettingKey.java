@@ -65,6 +65,17 @@ public final class SettingKey {
     /** SNS 에서 돌아와 로그인을 마칠 시간(초). 비었거나 1 보다 작으면 60 (POL-038, CR-146) */
     public static final String SNS_LOGIN_TICKET_SECONDS = "SNS_LOGIN_TICKET_SECONDS";
 
+    /** 이메일 하나에 하루(서울 날짜) 올릴 수 있는 사업자등록증 수. 비었거나 1 보다 작으면 5 (POL-049, CR-228) */
+    public static final String SIGNUP_CHECK_DAILY_LIMIT = "SIGNUP_CHECK_DAILY_LIMIT";
+    /** 확인 하나로 국세청을 조회할 수 있는 수. 비었거나 1 보다 작으면 10 (POL-049, CR-228) */
+    public static final String SIGNUP_CHECK_NTS_ATTEMPTS = "SIGNUP_CHECK_NTS_ATTEMPTS";
+    /** 가입 화면이 등록증 읽기를 기다리는 시간(초). 비었거나 1 보다 작으면 60 (POL-049, CR-228) */
+    public static final String SIGNUP_CHECK_READ_WAIT_SECONDS = "SIGNUP_CHECK_READ_WAIT_SECONDS";
+    /** 가입으로 이어지지 않은 확인을 보관하는 시간. 비었거나 1 보다 작으면 24 (POL-049, CR-228) */
+    public static final String SIGNUP_CHECK_KEEP_HOURS = "SIGNUP_CHECK_KEEP_HOURS";
+    /** 사업자등록증 파일 크기 상한(MB). 비었거나 1 보다 작으면 10 (POL-049, CR-228) */
+    public static final String SIGNUP_CHECK_MAX_FILE_MB = "SIGNUP_CHECK_MAX_FILE_MB";
+
     /** 고객 화면 사진으로 받는 형식(쉼표로 나눔). 비어 있으면 image/jpeg,image/png (POL-039, CR-153) */
     public static final String SITE_PHOTO_ALLOWED_TYPES = "SITE_PHOTO_ALLOWED_TYPES";
     /** 고객 화면 사진 한 장 무게 상한(MB). 비었거나 1 보다 작으면 20 (POL-039, CR-153) */

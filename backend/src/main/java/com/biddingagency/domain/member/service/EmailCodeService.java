@@ -11,6 +11,7 @@ import com.biddingagency.integration.notification.BpNotificationClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,7 @@ import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 이메일 인증번호 보내기와 확인 (CR-146, BID-AUTH-005, BIZ-062).
@@ -135,17 +137,36 @@ public class EmailCodeService {
      */
     @Transactional
     public void consumeVerified(String rawEmail, EmailCodePurpose purpose) {
-        String email = normalize(rawEmail);
-        LocalDateTime now = LocalDateTime.now(clock);
-        Duration window = policy.verifiedWindow();
-        EmailVerificationCode verified = codeRepository
-                .findFirstByEmailAndPurposeAndVerifiedAtIsNotNullAndConsumedAtIsNullOrderByVerifiedAtDesc(email, purpose)
-                .filter(c -> !now.isAfter(c.getVerifiedAt().plus(window)))
-                .orElseThrow(() -> new AuthFlowException(AuthError.EMAIL_NOT_VERIFIED));
-        verified.markConsumed(now);
+        usableVerified(codeRepository
+                .findFirstByEmailAndPurposeAndVerifiedAtIsNotNullAndConsumedAtIsNullOrderByVerifiedAtDesc(
+                        normalize(rawEmail), purpose))
+                .markConsumed(LocalDateTime.now(clock));
     }
 
-    private LocalDateTime startOfToday() {
+    /** 확인을 마쳤는지만 본다. 번호는 회원을 만들 때 쓴다 (CR-228) */
+    @Transactional(readOnly = true)
+    public void requireVerified(String rawEmail, EmailCodePurpose purpose) {
+        usableVerified(codeRepository
+                .findFirstByEmailAndPurposeAndVerifiedAtIsNotNullAndConsumedAtIsNullOrderByVerifiedAtDesc(
+                        normalize(rawEmail), purpose));
+    }
+
+    /** requireVerified 와 같고, 부른 트랜잭션이 끝날 때까지 그 번호 줄을 잡는다 (CR-228, BIZ-176) */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockVerified(String rawEmail, EmailCodePurpose purpose) {
+        usableVerified(codeRepository
+                .findFirstLockedByEmailAndPurposeAndVerifiedAtIsNotNullAndConsumedAtIsNullOrderByVerifiedAtDesc(
+                        normalize(rawEmail), purpose));
+    }
+
+    private EmailVerificationCode usableVerified(Optional<EmailVerificationCode> found) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        Duration window = policy.verifiedWindow();
+        return found.filter(c -> !now.isAfter(c.getVerifiedAt().plus(window)))
+                .orElseThrow(() -> new AuthFlowException(AuthError.EMAIL_NOT_VERIFIED));
+    }
+
+    LocalDateTime startOfToday() {
         LocalDate today = LocalDate.now(clock.withZone(DAILY_LIMIT_ZONE));
         return LocalDateTime.ofInstant(today.atStartOfDay(DAILY_LIMIT_ZONE).toInstant(), clock.getZone());
     }

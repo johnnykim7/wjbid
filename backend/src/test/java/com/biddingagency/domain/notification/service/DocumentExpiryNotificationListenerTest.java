@@ -2,6 +2,7 @@ package com.biddingagency.domain.notification.service;
 
 import com.biddingagency.domain.event.DocumentExpiryApproachingEvent;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.notification.entity.NotificationLog;
 import com.biddingagency.domain.notification.repository.NotificationLogRepository;
@@ -28,6 +29,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 /**
@@ -47,6 +50,7 @@ class DocumentExpiryNotificationListenerTest {
     private final Map<String, NotificationLog> logs = new HashMap<>();
     private final UUID docId = UUID.randomUUID();
     private final UUID memberId = UUID.randomUUID();
+    private Member member;
 
     @BeforeEach
     void setUp() {
@@ -54,18 +58,18 @@ class DocumentExpiryNotificationListenerTest {
                 new NotificationService(notificationLogRepository, bpNotificationClient), memberRepository);
         ReflectionTestUtils.setField(listener, "customerPortalUrl", "http://portal.test");
 
-        Member member = Member.builder().email("cust@x.com").contactPerson("홍길동").build();
+        member = Member.builder().email("cust@x.com").contactPerson("홍길동").build();
         ReflectionTestUtils.setField(member, "id", memberId);
         given(memberRepository.findById(memberId)).willReturn(Optional.of(member));
-        given(notificationLogRepository.findByIdempotencyKey(anyString()))
-                .willAnswer(inv -> Optional.ofNullable(logs.get(inv.<String>getArgument(0))));
-        given(notificationLogRepository.save(any(NotificationLog.class))).willAnswer(inv -> {
+        lenient().when(notificationLogRepository.findByIdempotencyKey(anyString()))
+                .thenAnswer(inv -> Optional.ofNullable(logs.get(inv.<String>getArgument(0))));
+        lenient().when(notificationLogRepository.save(any(NotificationLog.class))).thenAnswer(inv -> {
             NotificationLog l = inv.getArgument(0);
             logs.put(l.getIdempotencyKey(), l);
             return l;
         });
-        given(bpNotificationClient.sendEmail(anyString(), anyString(), anyMap()))
-                .willReturn(new BpNotificationClient.SendResult(true, "req-1", null));
+        lenient().when(bpNotificationClient.sendEmail(anyString(), anyString(), anyMap()))
+                .thenReturn(new BpNotificationClient.SendResult(true, "req-1", null));
     }
 
     private DocumentExpiryApproachingEvent event(LocalDate expiresOn) {
@@ -79,6 +83,16 @@ class DocumentExpiryNotificationListenerTest {
         listener.onDocumentExpiryApproaching(event(EXPIRES));
 
         then(bpNotificationClient).should(times(1)).sendEmail(anyString(), anyString(), anyMap());
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-064 승인대기회원_서류만료알림_미발송")
+    void 승인대기회원_만료알림_미발송() {
+        ReflectionTestUtils.setField(member, "approvalStatus", MemberApprovalStatus.PENDING);
+
+        listener.onDocumentExpiryApproaching(event(EXPIRES));
+
+        then(bpNotificationClient).should(never()).sendEmail(anyString(), anyString(), anyMap());
     }
 
     @Test

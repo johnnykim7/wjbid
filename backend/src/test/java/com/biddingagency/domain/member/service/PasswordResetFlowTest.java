@@ -6,6 +6,7 @@ import com.biddingagency.domain.member.AuthFlowException;
 import com.biddingagency.domain.member.entity.EmailCodePurpose;
 import com.biddingagency.domain.member.entity.EmailVerificationCode;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.repository.EmailVerificationCodeRepository;
 import com.biddingagency.domain.member.repository.MemberConsentRepository;
 import com.biddingagency.domain.member.repository.MemberRepository;
@@ -141,7 +142,7 @@ class PasswordResetFlowTest {
         code(EmailCodePurpose.PASSWORD_RESET, NOW.minusMinutes(5), NOW.minusMinutes(4));
 
         Throwable thrown = catchThrowable(() -> memberService.register(EMAIL, P1, "재설정 시험", "담당", "010-0000-0000",
-                "123-45-67890", true, true, false));
+                "123-45-67890", true, true, false, MemberApprovalStatus.APPROVED));
 
         assertThat(thrown instanceof AuthFlowException e && e.getError() == AuthError.EMAIL_NOT_VERIFIED
                 && memberRepository.findByEmail(EMAIL).isEmpty()).isTrue();

@@ -100,7 +100,8 @@ class AdminMenuAccessInterceptorTest {
                         controller(BidDocumentController.class),
                         new MemberAdminController(memberRepository, mock(com.biddingagency.domain.member.service.MemberService.class),
                                 membershipService, gradeRepository,
-                                mock(com.biddingagency.domain.member.service.MemberDocumentService.class)),
+                                mock(com.biddingagency.domain.member.service.MemberDocumentService.class),
+                                mock(com.biddingagency.domain.member.service.SignupApprovalService.class)),
                         new AdminGradeController(new AdminGradeService(gradeRepository, memberRepository)),
                         new AdminAccountController(new AdminAccountService(memberRepository, gradeRepository)),
                         new UnmarkedAdminController())

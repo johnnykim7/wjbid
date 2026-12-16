@@ -5,6 +5,7 @@ import com.biddingagency.domain.member.AuthFlowException;
 import com.biddingagency.domain.member.EmailAlreadyExistsException;
 import com.biddingagency.domain.member.entity.EmailCodePurpose;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.entity.MemberSocialAccount;
 import com.biddingagency.domain.member.entity.SnsProvider;
 import com.biddingagency.domain.member.entity.SnsTicket;
@@ -15,6 +16,7 @@ import com.biddingagency.domain.member.repository.SnsTicketRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
@@ -55,7 +57,9 @@ public class SnsAuthService {
         LOGIN,
         SIGNUP,
         /** SNS 이메일로 이미 이메일 가입한 회원이 있다 */
-        EMAIL_IN_USE
+        EMAIL_IN_USE,
+        /** 이어진 회원이 가입 승인을 기다린다 (CR-228, BIZ-175) */
+        PENDING
     }
 
     /** 표는 LOGIN, SIGNUP 일 때만 있다 */
@@ -74,6 +78,9 @@ public class SnsAuthService {
     public Entry enter(SnsProfile profile) {
         var linked = socialAccountRepository.findByProviderAndProviderUserId(profile.provider(), profile.providerUserId());
         if (linked.isPresent()) {
+            if (memberRepository.findById(linked.get().getMemberId()).filter(Member::isPendingApproval).isPresent()) {
+                return new Entry(Outcome.PENDING, null);
+            }
             String ticket = issue(SnsTicketKind.LOGIN, profile, linked.get().getMemberId(), policy.loginTicketTtl());
             return new Entry(Outcome.LOGIN, ticket);
         }
@@ -107,41 +114,74 @@ public class SnsAuthService {
         return new SignupInfo(ticket.getProvider(), ticket.getProviderEmail(), ticket.isEmailVerifiedByProvider());
     }
 
-    /**
-     * SNS 가입. SNS 가 확인한 이메일을 그대로 쓰면 인증번호 없이, 아니면 확인을 마친 인증번호가 있어야 한다(BIZ-062).
-     */
-    @Transactional
-    public Member register(RegisterCommand command) {
-        LocalDateTime now = LocalDateTime.now(clock);
-        SnsTicket ticket = usable(command.ticket(), SnsTicketKind.SIGNUP, now);
-        String email = command.email() == null ? "" : command.email().trim();
+    /** register 와 같은 순서로 표와 이메일만 먼저 본다. 가입할 수 없는 신청으로 국세청을 조회하지 않으려는 것이다 (CR-228) */
+    @Transactional(readOnly = true)
+    public void requireRegistrable(String ticketValue, String rawEmail) {
+        SnsTicket ticket = usable(ticketValue, SnsTicketKind.SIGNUP, LocalDateTime.now(clock));
+        String email = rawEmail == null ? "" : rawEmail.trim();
+        requireNew(ticket, email);
+        if (!verifiedByProvider(ticket, email)) {
+            emailCodeService.requireVerified(email, EmailCodePurpose.SIGNUP);
+        }
+    }
 
+    /** 등록증을 올릴 수 있는 이메일인지 보고, 부른 트랜잭션이 끝날 때까지 표 줄을 잡는다 (CR-228, BIZ-176) */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockVerified(String ticketValue, String email) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        SnsTicket ticket = ticketRepository.findByTokenHashForUpdate(hash(ticketValue.trim()))
+                .filter(t -> t.isUsable(SnsTicketKind.SIGNUP, now))
+                .orElseThrow(() -> new AuthFlowException(AuthError.SNS_TICKET_EXPIRED));
+        if (!verifiedByProvider(ticket, email)) {
+            emailCodeService.lockVerified(email, EmailCodePurpose.SIGNUP);
+        }
+    }
+
+    private void requireNew(SnsTicket ticket, String email) {
         if (memberRepository.existsByEmail(email)) {
             throw new EmailAlreadyExistsException();
         }
         if (socialAccountRepository.findByProviderAndProviderUserId(ticket.getProvider(), ticket.getProviderUserId()).isPresent()) {
             throw new AuthFlowException(AuthError.SNS_ACCOUNT_IN_USE);
         }
-        boolean verifiedByProvider = ticket.isEmailVerifiedByProvider()
+    }
+
+    private static boolean verifiedByProvider(SnsTicket ticket, String email) {
+        return ticket.isEmailVerifiedByProvider()
                 && ticket.getProviderEmail() != null
                 && ticket.getProviderEmail().equalsIgnoreCase(email);
-        if (!verifiedByProvider) {
+    }
+
+    /**
+     * SNS 가입. SNS 가 확인한 이메일을 그대로 쓰면 인증번호 없이, 아니면 확인을 마친 인증번호가 있어야 한다(BIZ-062).
+     * 승인 대기로 만들면 로그인한 것이 아니므로 로그인 시각을 남기지 않는다 (CR-228).
+     */
+    @Transactional
+    public Member register(RegisterCommand command, MemberApprovalStatus approvalStatus) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        SnsTicket ticket = usable(command.ticket(), SnsTicketKind.SIGNUP, now);
+        String email = command.email() == null ? "" : command.email().trim();
+
+        requireNew(ticket, email);
+        if (!verifiedByProvider(ticket, email)) {
             emailCodeService.consumeVerified(email, EmailCodePurpose.SIGNUP);
         }
 
         Member member = memberService.registerSnsMember(email, now, command.companyName(),
                 command.contactPerson(), command.phone(), command.businessRegistrationNumber(),
-                command.agreeTerms(), command.agreePrivacy(), command.agreeMarketing());
+                command.agreeTerms(), command.agreePrivacy(), command.agreeMarketing(), approvalStatus);
         socialAccountRepository.save(MemberSocialAccount.builder()
                 .memberId(member.getId())
                 .provider(ticket.getProvider())
                 .providerUserId(ticket.getProviderUserId())
                 .providerEmail(ticket.getProviderEmail())
                 .createdAt(now)
-                .lastLoginAt(now)
+                .lastLoginAt(member.isPendingApproval() ? null : now)
                 .build());
         ticket.markUsed(now);
-        member.updateLastLogin();
+        if (!member.isPendingApproval()) {
+            member.updateLastLogin();
+        }
         log.info("SNS member registered: provider={}, email={}", ticket.getProvider(), member.getEmail());
         return member;
     }

@@ -17,6 +17,16 @@ app:
   async:
     translation:
       queue-capacity: 10
+    business-read:
+      threads: 1
+      queue-capacity: 10
+  signup-check:
+    sweep-cron: "-"
+  nts:
+    base-url: http://localhost:9999
+    service-key: test
+    connect-timeout-ms: 1000
+    read-timeout-ms: 1000
   document-translation:
     chunk-chars: 6000
   jwt:

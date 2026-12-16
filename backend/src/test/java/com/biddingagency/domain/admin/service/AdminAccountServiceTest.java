@@ -7,6 +7,7 @@ import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.domain.admin.entity.AdminGrade;
 import com.biddingagency.domain.admin.repository.AdminGradeRepository;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.repository.MemberRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,6 +19,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.security.access.prepost.PreAuthorize;
+
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -147,6 +150,19 @@ class AdminAccountServiceTest {
         assertThatThrownBy(() -> service.add(sns.getId(), sales.getId()))
                 .extracting(e -> ((AdminException) e).getError()).isEqualTo(AdminError.ADMIN_PASSWORD_REQUIRED);
         assertThat(sns.getRole()).isEqualTo(Member.Role.CUSTOMER);
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-068 관리자추가_승인대기회원_거부")
+    void 승인대기회원_추가거부() {
+        Member waiting = add(customer("waiting@test.com"));
+        ReflectionTestUtils.setField(waiting, "approvalStatus", MemberApprovalStatus.PENDING);
+
+        assertThatThrownBy(() -> service.add(waiting.getId(), sales.getId()))
+                .isInstanceOfSatisfying(AdminException.class,
+                        e -> assertThat(e.getError()).isEqualTo(AdminError.SIGNUP_APPROVAL_PENDING));
+
+        assertThat(waiting.getRole()).isEqualTo(Member.Role.CUSTOMER);
     }
 
     @Test

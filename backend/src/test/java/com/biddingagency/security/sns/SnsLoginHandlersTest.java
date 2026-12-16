@@ -77,6 +77,13 @@ class SnsLoginHandlersTest {
     }
 
     @Test
+    @DisplayName("TC-AUTH-065 승인대기회원_돌아옴_로그인화면안내")
+    void 승인대기회원_로그인안내() throws Exception {
+        assertThat(successRedirect(new SnsAuthService.Entry(SnsAuthService.Outcome.PENDING, null)))
+                .isEqualTo("https://woojinusbid.com/login?sns=PENDING");
+    }
+
+    @Test
     @DisplayName("처리중오류_돌아옴_로그인화면실패안내")
     void 처리오류_실패안내() throws Exception {
         given(snsAuthService.enter(any(SnsProfile.class))).willThrow(new IllegalStateException("db down"));

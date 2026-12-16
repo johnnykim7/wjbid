@@ -7,6 +7,7 @@ import com.biddingagency.domain.member.MembershipError;
 import com.biddingagency.domain.member.MembershipException;
 import com.biddingagency.domain.member.entity.EmailCodePurpose;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
 import com.biddingagency.domain.member.entity.MemberConsent;
 import com.biddingagency.domain.member.repository.MemberConsentRepository;
 import com.biddingagency.domain.member.repository.MemberRepository;
@@ -78,7 +79,7 @@ class MemberServiceTest {
 
         // when
         Member result = memberService.register(TEST_EMAIL, TEST_PASSWORD, TEST_COMPANY, TEST_CONTACT, TEST_PHONE,
-                TEST_BRN, true, true, false);
+                TEST_BRN, true, true, false, MemberApprovalStatus.APPROVED);
 
         // then
         assertThat(result.getEmail()).isEqualTo(TEST_EMAIL);
@@ -97,7 +98,7 @@ class MemberServiceTest {
 
         // when & then (약관은 동의했으나 개인정보 미동의)
         assertThatThrownBy(() -> memberService.register(TEST_EMAIL, TEST_PASSWORD, TEST_COMPANY, TEST_CONTACT, TEST_PHONE,
-                TEST_BRN, true, false, false))
+                TEST_BRN, true, false, false, MemberApprovalStatus.APPROVED))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("동의");
 
@@ -114,7 +115,7 @@ class MemberServiceTest {
 
         // when & then
         assertThatThrownBy(() -> memberService.register(TEST_EMAIL, TEST_PASSWORD, TEST_COMPANY, TEST_CONTACT, TEST_PHONE,
-                TEST_BRN, true, true, false))
+                TEST_BRN, true, true, false, MemberApprovalStatus.APPROVED))
                 .isInstanceOf(EmailAlreadyExistsException.class);
 
         then(memberRepository).should(never()).save(any());
@@ -129,7 +130,7 @@ class MemberServiceTest {
         willThrow(new AuthFlowException(AuthError.EMAIL_NOT_VERIFIED)).given(emailCodeService).consumeVerified(TEST_EMAIL, EmailCodePurpose.SIGNUP);
 
         assertThatThrownBy(() -> memberService.register(TEST_EMAIL, TEST_PASSWORD, TEST_COMPANY, TEST_CONTACT, TEST_PHONE,
-                TEST_BRN, true, true, false))
+                TEST_BRN, true, true, false, MemberApprovalStatus.APPROVED))
                 .isInstanceOfSatisfying(AuthFlowException.class,
                         e -> assertThat(e.getError()).isEqualTo(AuthError.EMAIL_NOT_VERIFIED));
 
@@ -144,7 +145,7 @@ class MemberServiceTest {
         given(memberRepository.save(any(Member.class))).willAnswer(inv -> inv.getArgument(0));
 
         Member result = memberService.register(TEST_EMAIL, TEST_PASSWORD, TEST_COMPANY, TEST_CONTACT, TEST_PHONE,
-                TEST_BRN, true, true, false);
+                TEST_BRN, true, true, false, MemberApprovalStatus.APPROVED);
 
         assertThat(result.getEmailVerifiedAt()).isEqualTo(NOW);
         then(emailCodeService).should().consumeVerified(TEST_EMAIL, EmailCodePurpose.SIGNUP);

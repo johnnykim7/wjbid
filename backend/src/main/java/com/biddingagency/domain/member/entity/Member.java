@@ -58,6 +58,12 @@ public class Member extends BaseEntity {
     @Builder.Default
     private Role role = Role.CUSTOMER;
 
+    /** 승인 대기면 로그인되지 않는다 (CR-228, BIZ-175) */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_status", nullable = false, length = 20)
+    @Builder.Default
+    private MemberApprovalStatus approvalStatus = MemberApprovalStatus.APPROVED;
+
     /** 관리자면 반드시 있고 고객이면 비어 있다. DB 제약 chk_members_admin_grade 가 막는다 (CR-207, BIZ-157) */
     @Column(name = "admin_grade_id", columnDefinition = "BINARY(16)")
     private UUID adminGradeId;
@@ -115,6 +121,15 @@ public class Member extends BaseEntity {
     public void clearLoginFailures() {
         failedLoginCount = 0;
         loginLockedUntil = null;
+    }
+
+    public boolean isPendingApproval() {
+        return approvalStatus == MemberApprovalStatus.PENDING;
+    }
+
+    /** 되돌리지 않는다 (CR-228, BIZ-175) */
+    public void approve() {
+        this.approvalStatus = MemberApprovalStatus.APPROVED;
     }
 
     public boolean isAdmin() {

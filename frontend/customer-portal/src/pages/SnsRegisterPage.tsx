@@ -7,16 +7,17 @@ import { trackConversion } from '../utils/adTracking'
 import { Icon } from '../components/layout/Icon'
 import { JoinIntro } from '../components/auth/JoinIntro'
 import { EmailCodeField } from '../components/auth/EmailCodeField'
-import { CompanyPart, AgreePart, EmailTaken } from '../components/auth/AuthFields'
+import { BusinessFileField } from '../components/auth/BusinessFileField'
+import { CompanyPart, AgreePart, EmailTaken, NotVerified, SignupReceived } from '../components/auth/AuthFields'
 import {
-  REQUIRED, COUNT_WORD, COMPANY_KEYS, AGREE_REQUIRED, SNS_NAME,
-  type Agree, type CompanyKey,
+  REQUIRED, COUNT_WORD, COMPANY_KEYS, AGREE_REQUIRED, BUSINESS_READ_KEYS, SNS_NAME, companyErrorOf, filledWith,
+  type Agree, type BusinessRead, type CompanyKey,
 } from '../components/auth/authRules'
 import { IMAGES } from '../data/homeContent'
 import '../wjbid-auth.css'
 
-type ErrorKey = 'email' | CompanyKey | 'agree'
-const ERROR_ORDER: ErrorKey[] = ['email', ...COMPANY_KEYS, 'agree']
+type ErrorKey = 'email' | 'businessFile' | CompanyKey | 'agree'
+const ERROR_ORDER: ErrorKey[] = ['email', 'businessFile', ...COMPANY_KEYS, 'agree']
 
 type Signup = { provider: string; email: string | null; emailVerifiedByProvider: boolean }
 
@@ -36,11 +37,17 @@ export default function SnsRegisterPage() {
   const [email, setEmail] = useState('')
   const [emailVerified, setEmailVerified] = useState(false)
   const [company, setCompany] = useState<Record<CompanyKey, string>>({
-    companyName: '', businessRegistrationNumber: '', contactPerson: '', phone: '',
+    companyName: '', businessRegistrationNumber: '', representativeName: '', openedOn: '', contactPerson: '', phone: '',
   })
   const [agree, setAgree] = useState<Agree>({ terms: false, privacy: false, marketing: false })
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, React.ReactNode>>>({})
   const [serverFailed, setServerFailed] = useState<string | null>(null)
+  const [checkToken, setCheckToken] = useState<string | null>(null)
+  // 올린 파일을 버리고 다시 올리게 할 때 칸을 처음 모양으로 돌린다
+  const [fileRound, setFileRound] = useState(0)
+  const readBefore = useRef<BusinessRead | null>(null)
+  const [reason, setReason] = useState<string | null>(null)
+  const [received, setReceived] = useState(false)
   const [loading, setLoading] = useState(false)
   const refs = useRef<Partial<Record<ErrorKey, HTMLElement | null>>>({})
 
@@ -79,10 +86,34 @@ export default function SnsRegisterPage() {
     if (next.terms && next.privacy) setErrors((e) => ({ ...e, agree: undefined }))
   }
 
+  // 등록증은 확인한 이메일에 묶여 있어 이메일이 바뀌면 다시 올린다
+  const dropFile = () => {
+    setCheckToken(null)
+    setFileRound((n) => n + 1)
+  }
+
   const switchToOtherEmail = () => {
     setUseOtherEmail(true)
     setEmail('')
     setEmailVerified(false)
+    dropFile()
+  }
+
+  const fillRead = (read: BusinessRead) => {
+    const before = readBefore.current
+    readBefore.current = read
+    setCompany((c) => filledWith(c, read, before))
+    setErrors((e) => {
+      const next = { ...e }
+      BUSINESS_READ_KEYS.forEach((k) => { if (read[k]) next[k] = undefined })
+      return next
+    })
+  }
+
+  const askEmailAgain = () => {
+    setEmailVerified(false)
+    setErrors((e) => ({ ...e, email: '이메일 인증을 다시 해 주세요' }))
+    moveTo('email')
   }
 
   const validate = () => {
@@ -91,16 +122,18 @@ export default function SnsRegisterPage() {
       if (!email.trim()) e.email = REQUIRED
       else if (!emailVerified) e.email = '이메일 인증을 마쳐 주세요'
     }
+    if (!checkToken) e.businessFile = '사업자등록증을 올려 주세요'
     COMPANY_KEYS.forEach((k) => {
-      if (!company[k].trim()) e[k] = REQUIRED
+      const bad = companyErrorOf(k, company[k])
+      if (bad) e[k] = bad
     })
     if (!agree.terms || !agree.privacy) e.agree = AGREE_REQUIRED
     return e
   }
 
-  const handleSubmit = async (ev: React.FormEvent) => {
-    ev.preventDefault()
+  const submit = async (requestApproval: boolean) => {
     setServerFailed(null)
+    setReason(null)
     const found = validate()
     setErrors(found)
     const first = ERROR_ORDER.find((k) => found[k])
@@ -111,19 +144,28 @@ export default function SnsRegisterPage() {
 
     setLoading(true)
     try {
-      const { data } = await snsRegister({
+      const { status, data } = await snsRegister({
         ticket,
         email: email.trim(),
         companyName: company.companyName.trim(),
         businessRegistrationNumber: company.businessRegistrationNumber.trim(),
+        representativeName: company.representativeName.trim(),
+        openedOn: company.openedOn,
+        businessCheckToken: checkToken ?? '',
+        requestApproval,
         contactPerson: company.contactPerson.trim(),
         phone: company.phone.trim(),
         agreeTerms: agree.terms,
         agreePrivacy: agree.privacy,
         agreeMarketing: agree.marketing,
       })
-      signIn(data.email ?? email.trim(), data.accessToken, data.refreshToken)
       trackConversion('signup')
+      if (status === 202) {
+        setReceived(true)
+        window.scrollTo({ top: 0 })
+        return
+      }
+      signIn(data.email ?? email.trim(), data.accessToken, data.refreshToken)
       navigate('/search', { replace: true })
     } catch (err) {
       const { status, body } = authErrorOf(err)
@@ -133,9 +175,13 @@ export default function SnsRegisterPage() {
         setErrors((e) => ({ ...e, email: <EmailTaken /> }))
         moveTo('email')
       } else if (body.error === AUTH_ERROR.EMAIL_NOT_VERIFIED) {
-        setEmailVerified(false)
-        setErrors((e) => ({ ...e, email: '이메일 인증을 다시 해 주세요' }))
-        moveTo('email')
+        askEmailAgain()
+      } else if (body.error === AUTH_ERROR.BUSINESS_NOT_VERIFIED) {
+        setReason(body.reasons?.[0] ?? 'NTS_UNAVAILABLE')
+      } else if (body.error === AUTH_ERROR.BUSINESS_CHECK_EXPIRED) {
+        dropFile()
+        setErrors((e) => ({ ...e, businessFile: '확인 시간이 지났습니다. 사업자등록증을 다시 올려 주세요' }))
+        moveTo('businessFile')
       } else if (body.error === AUTH_ERROR.SNS_ACCOUNT_IN_USE) {
         setServerFailed('이 SNS 계정은 이미 가입되어 있습니다. 로그인 화면에서 SNS 로 로그인해 주세요.')
       } else {
@@ -183,13 +229,15 @@ export default function SnsRegisterPage() {
     )
   }
 
+  if (received) return <SignupReceived email={email.trim()} />
+
   const errorCount = ERROR_ORDER.filter((k) => errors[k]).length
   const providerName = SNS_NAME[signup.provider] ?? signup.provider
 
   return (
     <div className="wj au-pg">
       <div className="au r">
-        <form className="card reg" onSubmit={handleSubmit} noValidate>
+        <form className="card reg" onSubmit={(ev) => { ev.preventDefault(); void submit(false) }} noValidate>
           <h1>{providerName}로 가입</h1>
           <p className="lead">회사 정보만 넣으면 가입이 끝납니다</p>
 
@@ -210,7 +258,7 @@ export default function SnsRegisterPage() {
                 email={email}
                 onEmailChange={(v) => { setEmail(v); setErrors((e) => ({ ...e, email: undefined })) }}
                 verified={emailVerified}
-                onVerifiedChange={(v) => { setEmailVerified(v); if (v) setErrors((e) => ({ ...e, email: undefined })) }}
+                onVerifiedChange={(v) => { setEmailVerified(v); if (v) setErrors((e) => ({ ...e, email: undefined })); else dropFile() }}
                 onSent={() => setErrors((e) => ({ ...e, email: undefined }))}
                 error={errors.email}
                 inputRef={(el) => { refs.current.email = el }}
@@ -221,7 +269,17 @@ export default function SnsRegisterPage() {
           <CompanyPart
             no={2} idPrefix="sns" values={company} errors={errors as Partial<Record<CompanyKey, string>>}
             onChange={updateCompany} setRef={(k, el) => { refs.current[k] = el }}
-          />
+          >
+            <BusinessFileField
+              key={fileRound}
+              id="sns-brc" email={email} ticket={ticket} enabled={providerVerified || emailVerified}
+              onToken={(t) => { setCheckToken(t); setErrors((e) => ({ ...e, businessFile: undefined })) }}
+              onRead={fillRead}
+              onAuthLost={(code) => { if (code === AUTH_ERROR.SNS_TICKET_EXPIRED) setClosed('expired'); else askEmailAgain() }}
+              error={errors.businessFile as string | undefined}
+              setRef={(el) => { refs.current.businessFile = el }}
+            />
+          </CompanyPart>
           <AgreePart
             no={3} agree={agree} onChange={setAgreeAll} error={errors.agree as string | undefined}
             setRef={(el) => { refs.current.agree = el }}
@@ -233,6 +291,7 @@ export default function SnsRegisterPage() {
           {serverFailed && (
             <div className="msg err" role="alert"><Icon name="alert" /><span>{serverFailed}</span></div>
           )}
+          {reason && <NotVerified reason={reason} disabled={loading} onRequest={() => void submit(true)} />}
           <Button type="submit" className="wj-reset bigb w" disabled={loading}>
             {loading ? '가입 처리 중' : '가입하고 시작하기'}
           </Button>

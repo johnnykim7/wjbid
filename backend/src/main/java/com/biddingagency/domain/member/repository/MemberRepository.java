@@ -6,6 +6,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.domain.member.entity.Member;
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -39,10 +42,10 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
      */
     boolean existsByEmail(String email);
 
-    /**
-     * Find members by role
-     */
-    List<Member> findByRole(Member.Role role);
+    /** 승인 대기 고객은 서비스 알림을 받지 않는다 (CR-228, BIZ-175) */
+    List<Member> findByRoleAndApprovalStatus(Member.Role role, MemberApprovalStatus approvalStatus);
+
+    Page<Member> findByApprovalStatus(MemberApprovalStatus approvalStatus, Pageable pageable);
 
     /** 관리자 콘솔 로그인 이메일은 대소문자를 가리지 않는다. 관리자 추가 찾기가 쓴다 (CR-207) */
     Optional<Member> findByEmailIgnoreCase(String email);

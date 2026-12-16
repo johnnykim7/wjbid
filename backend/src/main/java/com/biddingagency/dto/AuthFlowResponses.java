@@ -1,5 +1,7 @@
 package com.biddingagency.dto;
 
+import com.biddingagency.domain.member.entity.MemberApprovalStatus;
+
 import java.util.List;
 
 /**
@@ -24,6 +26,11 @@ public final class AuthFlowResponses {
     }
 
     public record SnsProviders(List<SnsProviderItem> providers) {
+    }
+
+    /** 승인 대기로 접수된 가입. 토큰을 주지 않는다 (CR-228) */
+    public record SignupAccepted(MemberApprovalStatus status) {
+        public static final SignupAccepted PENDING = new SignupAccepted(MemberApprovalStatus.PENDING);
     }
 
     public record SnsSignupInfo(String provider, String email, boolean emailVerifiedByProvider) {
