@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.77 | 최종 수정: 2026-12-16 | 관련 CR: CR-228, CR-227, CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.78 | 최종 수정: 2026-12-16 | 관련 CR: CR-229, CR-228, CR-227, CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1620,4 +1620,50 @@ app.aimbase:
 - 없는 번호를 넣으면 오류 글로 전체 부분 수를 알린다
 - 다른 도구는 나누지 않는다. 결과가 상한을 넘으면 서버 기록에 경고를 남긴다
 - 워크플로우 지시문은 바꾸지 않는다. 도구 설명과 응답의 chunkNotice 가 이어 부르기를 안내한다
+- MCP 도구 인자가 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
+
+## CR-229: 정부 양식 입력
+
+### 고객 API
+
+| 메서드 | 경로 | 설명 |
+|--------|------|------|
+| GET | `/bid-requests/{id}/form-inputs` | 본인 건의 정부 양식과 칸. 본인 건이 아니면 404 |
+| PUT | `/bid-requests/{id}/form-inputs` | 바꾼 칸의 답만 보낸다. 저장하고 양식 절 본문을 다시 만들고 조건이 맞으면 다시 묶는다(BIZ-177). 응답은 조회와 같다 |
+
+조회 응답
+
+| 칸 | 꼴 | 뜻 |
+|----|----|----|
+| status | `NOT_READY`, `NOT_APPLICABLE`, `INCOMPLETE`, `COMPLETE` | NOT_READY 는 문서를 쓰기 전이거나 양식 채움이 아직 없음. NOT_APPLICABLE 은 문서 작성이 끝났고 입력할 정부 양식 칸이 없음. INCOMPLETE 는 답하지 않은 칸이 하나 이상. COMPLETE 는 모두 답함 |
+| editable | boolean | 확정 전이면 true |
+| maxLength | 정수 | 값 하나의 글자 수 상한(POL-050) |
+| answeredCount, totalCount | 정수 | 답한 칸 수, 서명을 뺀 전체 칸 수 |
+| forms[] | `{sectionId, title, sourceFile, pageFrom, pageTo, busy, answeredCount, totalCount, fields[]}` | 문서 순서, 절 순서. busy 는 그 절을 다시 쓰는 중이거나 잠긴 절이면 true |
+| forms[].fields[] | `{key, type, label, anchor, excerpt, reason, page, options[], slots[], answer}` | 원문 순서. type 은 `SIGNATURE`, `CHOICE`, `BLANKS`, `AFTER`. label 은 한글 이름이고 없으면 null. excerpt 는 채울 자리 둘레의 양식 원문. reason 은 AI 가 적은 영문 이유. options 는 CHOICE 의 보기 글, slots 는 BLANKS 의 밑줄마다 앞에 있는 글 |
+| forms[].fields[].answer | `{leftBlank, choice, values[]}` 또는 null | 지금 쓰이는 답. 칸의 종류나 수가 달라져 쓰지 않는 답은 null |
+
+저장 요청 `{"answers": [{"key", "leftBlank", "choice", "values"}]}`
+
+- leftBlank 가 true 면 비워 둠이다. CHOICE 는 choice(0부터), BLANKS 와 AFTER 는 values(slots 수와 같은 길이, AFTER 는 1)를 보낸다
+- leftBlank 가 false 이고 choice 가 없고 values 가 없거나 모두 빈 글이면 그 칸의 답을 지운다
+- 하나라도 걸리면 아무것도 저장하지 않는다. 오류 응답은 `{"error", "message", "keys[]"}` 이고 keys 는 걸린 칸의 key 다
+- 같은 칸이 두 절에 있으면 처음 절에만 보이고 답은 두 절에 모두 들어간다
+
+| 코드 | HTTP | 상황 |
+|------|------|------|
+| FORM_INPUT_LOCKED | 409 | 확정 뒤의 건 |
+| FORM_INPUT_SECTION_BUSY | 409 | 보낸 칸이 있는 절을 다시 쓰는 중이거나 잠긴 절 |
+| FORM_INPUT_HANGUL | 400 | 값에 한글이 있음 |
+| FORM_INPUT_TOO_LONG | 400 | 값이 상한보다 긺 |
+| FORM_INPUT_INVALID | 400 | 없는 칸, 서명 칸, 종류나 수가 맞지 않는 답 |
+
+### 바뀌는 API 와 도구
+
+| 이름 | 바뀌는 것 |
+|------|----------|
+| 다시 묶기(BIZ-164) | 요청과 응답은 그대로다. 묶기 전에 그 문서의 정부 양식 절 본문을 다시 만든다 |
+| 제출 검사 조회 | 응답 꼴은 그대로다. CLIENT_INPUT 줄은 답하지 않은 칸이 있는 절만이다 |
+| save_form_fills | fills[] 에 선택 칸 `labelKo`(칸의 한글 이름, 100자 이하)를 더한다. CLIENT 줄에만 저장한다. 한글 검사(BIZ-135)에서 이 칸은 보지 않는다. 도구 설명에 CLIENT 줄마다 적으라고 안내하고 워크플로우 지시문은 바꾸지 않는다 |
+
 - MCP 도구 인자가 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다

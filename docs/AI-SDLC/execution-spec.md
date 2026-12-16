@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.60 | 최종 수정: 2026-12-16 | 관련 CR: CR-228, CR-227, CR-226, CR-224, CR-221, CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.61 | 최종 수정: 2026-12-16 | 관련 CR: CR-229, CR-228, CR-227, CR-226, CR-224, CR-221, CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -621,6 +621,7 @@ sequenceDiagram
 | Admin 입찰 상세 관리의 수주 전략 (CR-171) | `GET /admin/bid-requests/{id}/win-strategy`, `POST .../win-strategy/rerun, /supplement, /method, /approve, /confirmations` | 작성 중이면 10초마다 다시 부른다. 승인된 전략이 없으면 문서 작성 중 전환을 막는다(BIZ-120). 시작과 승인 막힘 사유는 서버가 내려 준다 |
 | 입찰 상세 관리 제출 검사 | `GET /admin/bid-requests/{id}/submission-check`, `PUT, DELETE .../lines/{reqId}`, `PUT, DELETE .../conditions/{key}` | CR-194 |
 | 입찰 상세 가격 표 | `GET, PUT /bid-requests/{id}/price-table`, `GET .../export` | CR-194, 관리자는 조회와 내려받기 |
+| 입찰 상세 정부 양식 (CR-229) | `GET, PUT /bid-requests/{id}/form-inputs` | 본인 건만. 저장하면 AI 없이 양식 절 본문을 다시 만들고 관리자 검토이면 다시 묶는다(BIZ-177) |
 
 ### 8-4. 리뷰 체크리스트
 
