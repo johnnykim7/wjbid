@@ -33,6 +33,7 @@ import com.biddingagency.domain.proposal.entity.BlockType;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.domain.rfp.entity.IndustryType;
 import com.biddingagency.domain.rfp.service.ReferenceSampleService;
+import com.biddingagency.mcp.ToolResultPager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -189,11 +190,13 @@ public class ProposalMcpTool {
                     "CR-173: formSource(양식 원문 {sourceFile, pageFrom, pageTo, text}, 쪽 사이는 \\f, 없으면 null)가 있는 section 은 본문을 쓰지 말고 save_form_fills 로 채움만 저장하세요. " +
                     "CR-174: fixNotes(고칠 것, 없으면 null)가 있으면 먼저 그것을 고치세요. source REVIEW 는 리뷰 지적(items 마다 type, quotes(이 절에서 짚은 글), problem, fixDirection, basis), " +
                     "source VERIFY 는 앞 검증이 근거 밖이라고 본 문장(items 마다 sentence, reason)이고 reviewItems 가 있으면 그 리뷰 지적도 지키세요. " +
-                    "고칠 방향이 근거 자료에 없는 사실을 요구하면 그 사실을 지어 쓰지 말고 [Client data required: ...] 자리표시로 두세요.",
+                    "고칠 방향이 근거 자료에 없는 사실을 요구하면 그 사실을 지어 쓰지 말고 [Client data required: ...] 자리표시로 두세요." +
+                    ToolResultPager.CHUNK_DESCRIPTION,
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
-                    "sectionId", Map.of("type", "string", "description", "ProposalSection UUID")
+                    "sectionId", Map.of("type", "string", "description", "ProposalSection UUID"),
+                    ToolResultPager.CHUNK, ToolResultPager.CHUNK_PROPERTY
                 ),
                 "required", List.of("sectionId")
             )
@@ -299,11 +302,13 @@ public class ProposalMcpTool {
                     "CR-213: CLIN 번호의 근거는 priceItems.items 의 clin 뿐입니다. 거기에 없는 번호는 requirements 에 있어도 환각입니다. " +
                     "CR-172: requirements 줄마다 answerForm 을 붙입니다. NOT_ANSWERED 인 줄은 판정하지 말고, EVIDENCE, FORM, PRICE 인 줄은 가리키는 문장이 있으면 답함으로 판정하세요. " +
                     "CR-173 2회차: attachments([{reqId, fileName, pageFrom, pageTo, equivalenceReason, facts}])는 증빙 블록 뒤에 원본 그대로 붙는 고객 서류의 쪽과 그 쪽의 사실입니다. " +
-                    "증빙 블록 글이 그 사실과 맞는지 보세요. equivalenceReason 이 있는 줄에서 원문이 요구한 서류를 갖췄다고 쓰면 환각입니다.",
+                    "증빙 블록 글이 그 사실과 맞는지 보세요. equivalenceReason 이 있는 줄에서 원문이 요구한 서류를 갖췄다고 쓰면 환각입니다." +
+                    ToolResultPager.CHUNK_DESCRIPTION,
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
-                    "sectionId", Map.of("type", "string", "description", "ProposalSection UUID")
+                    "sectionId", Map.of("type", "string", "description", "ProposalSection UUID"),
+                    ToolResultPager.CHUNK, ToolResultPager.CHUNK_PROPERTY
                 ),
                 "required", List.of("sectionId")
             )

@@ -318,6 +318,9 @@ app:
     api-key: ${MCP_API_KEY:}
     # Aimbase 에 건네는 내려받기 서명 주소의 기한. 이 플랫폼이 Aimbase 실행을 기다리는 한도(30분)보다 길게 둔다
     download-url-ttl: ${MCP_DOWNLOAD_URL_TTL:PT1H}
+    # 절 작성, 절 검증, 절 기획 입력이 이 글자 수를 넘으면 나눠 준다 (CR-225, BIZ-172).
+    # Aimbase 설정 orchestrator.mcp-tool-result-max-chars(20만 자)를 넘으면 AI 가 앞 2KB 만 받으므로 그보다 작게 둔다
+    tool-result-max-chars: ${MCP_TOOL_RESULT_MAX_CHARS:150000}
 
   # CR-039: 공고문 한글화/분석 stuck 자동 정리 (POL-012)
   notice:

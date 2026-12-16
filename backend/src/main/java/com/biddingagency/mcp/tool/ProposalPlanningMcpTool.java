@@ -15,6 +15,7 @@ import com.biddingagency.domain.reading.service.DocumentPagesService;
 import com.biddingagency.domain.reading.service.DocumentPagesService.PageInfo;
 import com.biddingagency.domain.reading.service.DocumentReadingService;
 import com.biddingagency.domain.strategy.service.WinStrategyService;
+import com.biddingagency.mcp.ToolResultPager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,12 +57,14 @@ public class ProposalPlanningMcpTool {
                     "winStrategy(승인된 수주 전략), priorPlans(같은 문서에서 앞서 저장한 섹션 기획서의 sectionStrategy 와 topic, 겹치지 않게 쓰세요), " +
                     "instruction(다시 기획 지시, 없으면 null), company(회원 회사 칸), noticeSummary(공고문 요약), " +
                     "clientDocuments(이 건의 고객 서류 전부, get_proposal_design_input 의 clientDocuments 와 같은 꼴. 절의 근거 서류에 없는 서류를 재료로 쓰면 그 readingId 를 execution.readingIds 에 적습니다)를 줍니다. " +
-                    "sectionIds 에 이 문서의 절이 아닌 id 가 있으면 거부합니다.",
+                    "sectionIds 에 이 문서의 절이 아닌 id 가 있으면 거부합니다." +
+                    ToolResultPager.CHUNK_DESCRIPTION,
             "inputSchema", Map.of(
                 "type", "object",
                 "properties", Map.of(
                     "documentId", Map.of("type", "string", "description", "BidDocument UUID"),
-                    "sectionIds", Map.of("type", "array", "description", "기획할 ProposalSection UUID 배열 (장 순서, 절 순서로 세 개까지)")
+                    "sectionIds", Map.of("type", "array", "description", "기획할 ProposalSection UUID 배열 (장 순서, 절 순서로 세 개까지)"),
+                    ToolResultPager.CHUNK, ToolResultPager.CHUNK_PROPERTY
                 ),
                 "required", List.of("documentId", "sectionIds")
             )

@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.BDDMockito.*;
 
 /**
- * TC-MCP-001 ~ TC-MCP-005: McpServerController + McpDispatcher 테스트 (CR-002 리팩토링)
+ * TC-MCP-001 ~ TC-MCP-005, TC-MCP-011, TC-MCP-012: McpServerController + McpDispatcher 테스트 (CR-002 리팩토링)
  */
 @ExtendWith(MockitoExtension.class)
 class McpServerControllerTest {
@@ -53,6 +53,8 @@ class McpServerControllerTest {
     @Mock
     private com.biddingagency.mcp.tool.ProposalReviewMcpTool proposalReviewMcpTool;
 
+    private static final int PART_MAX_CHARS = 3000;
+
     private McpServerController mcpServerController;
 
     @BeforeEach
@@ -61,7 +63,8 @@ class McpServerControllerTest {
             opportunityMcpTool, documentMcpTool,
             documentTemplateMcpTool, stateMcpTool, opportunityAnalysisMcpTool,
             patternGuideMcpTool, proposalMcpTool, documentReadingMcpTool, bidAnalysisMcpTool,
-            winStrategyMcpTool, proposalPlanningMcpTool, proposalReviewMcpTool);
+            winStrategyMcpTool, proposalPlanningMcpTool, proposalReviewMcpTool,
+            new ToolResultPager(new com.fasterxml.jackson.databind.ObjectMapper(), PART_MAX_CHARS));
         mcpServerController = new McpServerController(dispatcher);
     }
 
@@ -206,6 +209,39 @@ class McpServerControllerTest {
 
         // then
         assertThat(response1.get("result")).isEqualTo(response2.get("result"));
+    }
+
+    // TC-MCP-011: 상한을 넘은 절 작성 입력은 나눠 주고, 나눠 주지 않는 도구의 결과는 그대로 둔다 (CR-225, BIZ-172)
+    @Test
+    @DisplayName("상한초과_절작성입력은나눠주고_다른도구는그대로")
+    void 상한초과_절작성입력은나눠주고_다른도구는그대로() {
+        String large = "{\"rows\":[" + "{\"value\":\"0123456789\"},".repeat(300) + "{\"value\":\"end\"}]}";
+        given(proposalMcpTool.getSectionContext(any())).willReturn(large);
+        given(opportunityMcpTool.getOpportunity(any())).willReturn(large);
+
+        assertThat(callText("get_section_context")).contains("\"chunk\":1", "chunkNotice").hasSizeLessThanOrEqualTo(PART_MAX_CHARS);
+        assertThat(callText("get_opportunity")).isEqualTo(large);
+    }
+
+    // TC-MCP-012: 절 작성, 절 검증, 절 기획 입력 도구가 부분 번호를 받는다 (CR-225, BIZ-172)
+    @Test
+    @DisplayName("toolsList_절작성검증기획입력_부분번호인자")
+    @SuppressWarnings("unchecked")
+    void toolsList_절작성검증기획입력_부분번호인자() {
+        Map<String, Object> response = mcpServerController.handle(Map.of("jsonrpc", "2.0", "id", 7, "method", "tools/list"));
+
+        java.util.List<Map<String, Object>> tools =
+                (java.util.List<Map<String, Object>>) ((Map<String, Object>) response.get("result")).get("tools");
+        assertThat(tools).filteredOn(t -> ((Map<String, Object>) ((Map<String, Object>) t.get("inputSchema")).get("properties")).containsKey("chunk"))
+                .extracting(t -> t.get("name"))
+                .containsExactlyInAnyOrder("get_section_context", "get_section_verify_input", "get_section_plan_input");
+    }
+
+    @SuppressWarnings("unchecked")
+    private String callText(String tool) {
+        Map<String, Object> response = mcpServerController.handle(Map.of("jsonrpc", "2.0", "id", 8, "method", "tools/call",
+                "params", Map.of("name", tool, "arguments", Map.of("sectionId", "s1"))));
+        return (String) ((java.util.List<Map<String, Object>>) ((Map<String, Object>) response.get("result")).get("content")).get(0).get("text");
     }
 
     // 존재하지 않는 메서드

@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -29,6 +30,7 @@ public class McpDispatcher {
     private final WinStrategyMcpTool winStrategyMcpTool;
     private final ProposalPlanningMcpTool proposalPlanningMcpTool;
     private final ProposalReviewMcpTool proposalReviewMcpTool;
+    private final ToolResultPager toolResultPager;
 
     /** 전체 도구 정의 목록 */
     private static final List<Map<String, Object>> ALL_TOOLS = Stream.of(
@@ -45,6 +47,18 @@ public class McpDispatcher {
         ProposalPlanningMcpTool.TOOL_DEFINITIONS,
         ProposalReviewMcpTool.TOOL_DEFINITIONS
     ).flatMap(Collection::stream).toList();
+
+    /** chunk 인자를 받는 도구. 결과가 상한을 넘으면 나눠 준다 (CR-225, BIZ-172) */
+    private static final Set<String> PAGED_TOOLS = ALL_TOOLS.stream()
+        .filter(McpDispatcher::takesChunk)
+        .map(t -> (String) t.get("name"))
+        .collect(Collectors.toUnmodifiableSet());
+
+    private static boolean takesChunk(Map<String, Object> tool) {
+        return tool.get("inputSchema") instanceof Map<?, ?> schema
+            && schema.get("properties") instanceof Map<?, ?> properties
+            && properties.containsKey(ToolResultPager.CHUNK);
+    }
 
     /**
      * JSON-RPC 2.0 요청 처리
@@ -95,6 +109,11 @@ public class McpDispatcher {
 
         try {
             String result = dispatch(toolName, args);
+            if (PAGED_TOOLS.contains(toolName)) {
+                result = toolResultPager.page(toolName, args, result);
+            } else if (toolResultPager.exceeds(result)) {
+                log.warn("[CR-225] 나눠 주지 않는 도구의 결과가 상한을 넘음: tool={}, chars={}", toolName, result.length());
+            }
             return success(id, Map.of(
                 "content", List.of(Map.of("type", "text", "text", result))
             ));
