@@ -3,13 +3,19 @@ package com.biddingagency.domain.member.service;
 import com.biddingagency.TestHelper;
 import com.biddingagency.controller.MemberDocumentController;
 import com.biddingagency.controller.MemberDocumentController.FixedSlot;
+import com.biddingagency.domain.member.MembershipError;
+import com.biddingagency.domain.member.MembershipException;
 import com.biddingagency.domain.member.entity.DocumentCategory;
 import com.biddingagency.domain.member.entity.DocumentLanguage;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.entity.MemberDocument;
 import com.biddingagency.domain.member.repository.MemberDocumentRepository;
+import com.biddingagency.domain.member.repository.MemberRepository;
+import com.biddingagency.domain.member.service.MemberDocumentService.AdminLine;
+import com.biddingagency.domain.member.service.MemberDocumentService.Download;
 import com.biddingagency.integration.storage.StorageService;
 import com.biddingagency.security.CustomUserDetails;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,11 +24,18 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
@@ -30,14 +43,18 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 /**
- * 서류함 고정 칸과 국문·영문 칸 (CR-147, BIZ-065, BIZ-066, T3-5 TC-DOC-201~209)
+ * 서류함 고정 칸과 국문·영문 칸 (CR-147, BIZ-065, BIZ-066, T3-5 TC-DOC-201~209),
+ * 관리자 회원 상세의 서류 목록과 원본 (CR-227, BIZ-173, T3-5 TC-MEM-021~026)
  */
 @ExtendWith(MockitoExtension.class)
 class MemberDocumentServiceTest {
 
     @Mock private MemberDocumentRepository repository;
+    @Mock private MemberRepository memberRepository;
     @Mock private StorageService storageService;
 
     @InjectMocks
@@ -163,5 +180,115 @@ class MemberDocumentServiceTest {
                         tuple("COMPANY_PROFILE", List.of(tuple("KO", ko.getId().toString()), tuple("EN", null))),
                         tuple("FINANCIAL_STATEMENT", List.of(tuple(null, null))),
                         tuple("LICENSE", List.of(tuple(null, null))));
+    }
+
+    private MemberDocument uploaded(DocumentCategory category, DocumentLanguage language, String title,
+                                    String fileName, LocalDateTime createdAt) {
+        MemberDocument d = TestHelper.withId(MemberDocument.builder().memberId(owner).category(category)
+                .language(language).displayName(title).fileName(fileName).fileSize(3L)
+                .contentType("application/pdf").storageUrl("member-docs/" + fileName).build());
+        ReflectionTestUtils.setField(d, "createdAt", createdAt);
+        return d;
+    }
+
+    private static MembershipError errorOf(ThrowingCallable call) {
+        return catchThrowableOfType(call, MembershipException.class).getError();
+    }
+
+    @Test
+    @DisplayName("TC-MEM-021 서류목록_고정일곱줄다음기타_고객화면차례")
+    void 서류목록_고정일곱줄다음기타_고객화면차례() {
+        given(memberRepository.existsById(owner)).willReturn(true);
+        given(repository.findByMemberIdOrderByCreatedAtDesc(owner)).willReturn(List.of(
+                uploaded(DocumentCategory.OTHER, null, "품질 인증서", "iso.pdf", LocalDateTime.of(2026, 12, 3, 9, 0)),
+                uploaded(DocumentCategory.COMPANY_PROFILE, DocumentLanguage.EN, "지명원·회사소개 PPT(영문)", "en.pptx",
+                        LocalDateTime.of(2026, 12, 2, 9, 0)),
+                uploaded(DocumentCategory.OTHER, null, "안전 교육 수료증", "safety.pdf", LocalDateTime.of(2026, 12, 1, 9, 0)),
+                uploaded(DocumentCategory.BUSINESS_REGISTRATION, null, "사업자등록증", "reg.pdf",
+                        LocalDateTime.of(2026, 11, 30, 23, 59))));
+
+        assertThat(service.listForAdmin(owner))
+                .extracting(AdminLine::title, AdminLine::fileName, AdminLine::registeredOn)
+                .containsExactly(
+                        tuple("사업자등록증", "reg.pdf", LocalDate.of(2026, 11, 30)),
+                        tuple("사업자등록증명원(국문)", null, null),
+                        tuple("사업자등록증명원(영문)", null, null),
+                        tuple("지명원·회사소개 PPT(국문)", null, null),
+                        tuple("지명원·회사소개 PPT(영문)", "en.pptx", LocalDate.of(2026, 12, 2)),
+                        tuple("재무제표", null, null),
+                        tuple("인허가증", null, null),
+                        tuple("품질 인증서", "iso.pdf", LocalDate.of(2026, 12, 3)),
+                        tuple("안전 교육 수료증", "safety.pdf", LocalDate.of(2026, 12, 1)));
+    }
+
+    @Test
+    @DisplayName("TC-MEM-022 서류목록_안올린고정칸_서류번호없음")
+    void 서류목록_안올린고정칸_서류번호없음() {
+        given(memberRepository.existsById(owner)).willReturn(true);
+        given(repository.findByMemberIdOrderByCreatedAtDesc(owner)).willReturn(List.of());
+
+        assertThat(service.listForAdmin(owner)).hasSize(7)
+                .allSatisfy(line -> assertThat(line)
+                        .extracting(AdminLine::documentId, AdminLine::fileName, AdminLine::fileSize,
+                                AdminLine::registeredOn, AdminLine::viewAs)
+                        .containsOnlyNulls());
+    }
+
+    @Test
+    @DisplayName("TC-MEM-023 서류목록과원본_없는회원_MEMBER_NOT_FOUND")
+    void 서류목록과원본_없는회원_MEMBER_NOT_FOUND() {
+        given(memberRepository.existsById(owner)).willReturn(false);
+
+        assertThat(List.of(errorOf(() -> service.listForAdmin(owner)),
+                errorOf(() -> service.openForAdmin(owner, UUID.randomUUID(), UUID.randomUUID()))))
+                .containsOnly(MembershipError.MEMBER_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("TC-MEM-024 여는형식_확장자로만정함")
+    void 여는형식_확장자로만정함() {
+        given(memberRepository.existsById(owner)).willReturn(true);
+        given(repository.findByMemberIdOrderByCreatedAtDesc(owner)).willReturn(
+                Stream.of("a.pdf", "a.JPG", "a.jpeg", "a.png", "a.pptx", "a.html", "a.svg", "a")
+                        .map(name -> uploaded(DocumentCategory.OTHER, null, name, name, LocalDateTime.of(2026, 12, 1, 9, 0)))
+                        .toList());
+
+        assertThat(service.listForAdmin(owner)).filteredOn(line -> line.category() == DocumentCategory.OTHER)
+                .extracting(AdminLine::viewAs)
+                .containsExactly("application/pdf", "image/jpeg", "image/jpeg", "image/png", null, null, null, null);
+    }
+
+    @Test
+    @DisplayName("TC-MEM-025 원본_그회원서류_파일이름과내용")
+    void 원본_그회원서류_파일이름과내용() throws IOException {
+        MemberDocument doc = uploaded(DocumentCategory.BUSINESS_REGISTRATION, null, "사업자등록증", "사업자등록증.pdf",
+                LocalDateTime.of(2026, 12, 1, 9, 0));
+        given(memberRepository.existsById(owner)).willReturn(true);
+        given(repository.findById(doc.getId())).willReturn(Optional.of(doc));
+        given(storageService.open(doc.getStorageUrl())).willReturn(new ByteArrayInputStream(new byte[]{1, 2, 3}));
+
+        Download download = service.openForAdmin(owner, doc.getId(), UUID.randomUUID());
+
+        assertThat(tuple(download.fileName(), download.sizeBytes(), List.of(1, 2, 3)))
+                .isEqualTo(tuple("사업자등록증.pdf", 3L, List.of(download.content().read(), download.content().read(),
+                        download.content().read())));
+    }
+
+    @Test
+    @DisplayName("TC-MEM-026 원본_다른회원서류와저장본없음_찾을수없음")
+    void 원본_다른회원서류와저장본없음_찾을수없음() {
+        UUID other = UUID.randomUUID();
+        MemberDocument doc = uploaded(DocumentCategory.BUSINESS_REGISTRATION, null, "사업자등록증", "reg.pdf",
+                LocalDateTime.of(2026, 12, 1, 9, 0));
+        given(memberRepository.existsById(any(UUID.class))).willReturn(true);
+        given(repository.findById(doc.getId())).willReturn(Optional.of(doc));
+
+        MembershipError otherMember = errorOf(() -> service.openForAdmin(other, doc.getId(), UUID.randomUUID()));
+        then(storageService).should(never()).open(anyString());
+        given(storageService.open(doc.getStorageUrl()))
+                .willThrow(new UncheckedIOException("파일 열기 실패", new IOException()));
+        MembershipError missingFile = errorOf(() -> service.openForAdmin(owner, doc.getId(), UUID.randomUUID()));
+
+        assertThat(List.of(otherMember, missingFile)).containsOnly(MembershipError.MEMBER_DOCUMENT_NOT_FOUND);
     }
 }

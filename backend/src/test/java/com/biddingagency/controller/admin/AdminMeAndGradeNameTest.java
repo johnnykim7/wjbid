@@ -8,6 +8,7 @@ import com.biddingagency.domain.admin.service.AdminAccessService;
 import com.biddingagency.domain.admin.service.AdminGradeService;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.repository.MemberRepository;
+import com.biddingagency.domain.member.service.MemberDocumentService;
 import com.biddingagency.domain.member.service.MemberService;
 import com.biddingagency.domain.member.service.MembershipService;
 import com.biddingagency.security.AdminMenuAccessInterceptor;
@@ -72,7 +73,7 @@ class AdminMeAndGradeNameTest {
                         new AdminMeController(access),
                         new AdminGradeController(new AdminGradeService(gradeRepository, memberRepository)),
                         new MemberAdminController(memberRepository, mock(MemberService.class),
-                                membershipService, gradeRepository))
+                                membershipService, gradeRepository, mock(MemberDocumentService.class)))
                 .addInterceptors(new AdminMenuAccessInterceptor(access))
                 .setControllerAdvice(new AdminExceptionHandler())
                 .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())

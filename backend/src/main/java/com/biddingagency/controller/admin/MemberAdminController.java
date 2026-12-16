@@ -6,12 +6,14 @@ import com.biddingagency.domain.admin.entity.AdminGrade;
 import com.biddingagency.security.AdminMenuAccess;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.member.repository.MemberRepository;
+import com.biddingagency.domain.member.service.MemberDocumentService;
 import com.biddingagency.domain.member.service.MemberService;
 import com.biddingagency.domain.member.service.MembershipService;
 import com.biddingagency.security.CustomUserDetails;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -19,12 +21,19 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -47,6 +56,7 @@ public class MemberAdminController {
     private final MemberService memberService;
     private final MembershipService membershipService;
     private final AdminGradeRepository adminGradeRepository;
+    private final MemberDocumentService memberDocumentService;
 
     @GetMapping
     @Operation(summary = "List all members")
@@ -102,6 +112,36 @@ public class MemberAdminController {
     public ResponseEntity<Void> deleteMembership(@PathVariable UUID memberId, @PathVariable UUID membershipId) {
         membershipService.delete(memberId, membershipId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{memberId}/documents")
+    @Operation(summary = "회원 공통 서류함 목록 (CR-227)")
+    public ResponseEntity<List<MemberDocumentService.AdminLine>> listDocuments(@PathVariable UUID memberId) {
+        return ResponseEntity.ok(memberDocumentService.listForAdmin(memberId));
+    }
+
+    // 서버가 주는 원본은 브라우저가 열지 못하게 언제나 내려받기다. 열 수 있는 파일은 화면이 viewAs 로 연다(BIZ-173)
+    @GetMapping("/{memberId}/documents/{documentId}/file")
+    @Operation(summary = "회원 공통 서류 원본 (CR-227)")
+    public void downloadDocument(@PathVariable UUID memberId, @PathVariable UUID documentId,
+                                 @AuthenticationPrincipal CustomUserDetails userDetails,
+                                 HttpServletResponse response) throws IOException {
+        MemberDocumentService.Download download = memberDocumentService.openForAdmin(memberId, documentId,
+                userDetails.getMember().getId());
+        try (InputStream content = download.content()) {
+            response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
+            response.setContentLengthLong(download.sizeBytes());
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                    ContentDisposition.attachment().filename(download.fileName(), StandardCharsets.UTF_8).build().toString());
+            content.transferTo(response.getOutputStream());
+        } catch (RuntimeException | IOException e) {
+            if (!response.isCommitted()) {
+                response.reset();
+            }
+            throw e;
+        }
     }
 
     /** 관리자 회원의 등급 이름. 고객은 등급이 없어 빠진다 (CR-207) */

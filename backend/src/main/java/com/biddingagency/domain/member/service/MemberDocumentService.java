@@ -1,11 +1,16 @@
 package com.biddingagency.domain.member.service;
 
 import com.biddingagency.common.ContentHash;
+import com.biddingagency.common.UploadFileNames;
+import com.biddingagency.domain.member.MembershipError;
+import com.biddingagency.domain.member.MembershipException;
 import com.biddingagency.domain.member.entity.DocumentCategory;
 import com.biddingagency.domain.member.entity.DocumentLanguage;
 import com.biddingagency.domain.member.entity.MemberDocument;
 import com.biddingagency.domain.member.repository.MemberDocumentRepository;
+import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.integration.storage.StorageService;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -13,9 +18,16 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -25,6 +37,7 @@ import java.util.UUID;
  * - 국문·영문 칸(bilingual=true): 언어마다 1건. 같은 언어로 다시 올리면 그 언어 파일만 교체(BIZ-065).
  * - OTHER: 다건 허용. displayName(필수)·description(선택).
  * - 소유 검증: 모든 수정/삭제는 본인 memberId 일치 확인.
+ * - 관리자는 회원 관리 화면에서 목록과 원본을 읽기만 한다(CR-227, BIZ-173).
  */
 @Slf4j
 @Service
@@ -35,7 +48,15 @@ public class MemberDocumentService {
     /** 국문·영문 칸에서 한 건을 고를 때 차례. 미 정부 제출은 영문이라 영문이 먼저다(BIZ-065) */
     private static final List<DocumentLanguage> PICK_ORDER = List.of(DocumentLanguage.EN, DocumentLanguage.KO);
 
+    /** 관리자 화면이 새 탭으로 여는 파일(BIZ-173). 스크립트를 담을 수 있는 html, svg 가 들어오지 않게 이 목록만 연다 */
+    private static final Map<String, String> VIEW_TYPES = Map.of(
+            "pdf", MediaType.APPLICATION_PDF_VALUE,
+            "jpg", MediaType.IMAGE_JPEG_VALUE,
+            "jpeg", MediaType.IMAGE_JPEG_VALUE,
+            "png", MediaType.IMAGE_PNG_VALUE);
+
     private final MemberDocumentRepository repository;
+    private final MemberRepository memberRepository;
     private final StorageService storageService;
 
     @Transactional(readOnly = true)
@@ -173,7 +194,87 @@ public class MemberDocumentService {
         return findOwned(memberId, docId);
     }
 
+    /** 관리자 회원 상세의 서류 한 줄. 올리지 않은 고정 칸은 분류와 제목만 있다 (CR-227) */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record AdminLine(UUID documentId, DocumentCategory category, String title, String fileName, Long fileSize,
+                            LocalDate registeredOn, String viewAs) {
+
+        private static AdminLine empty(DocumentCategory category, String title) {
+            return new AdminLine(null, category, title, null, null, null, null);
+        }
+
+        private static AdminLine of(MemberDocument doc, String title) {
+            return new AdminLine(doc.getId(), doc.getCategory(), title, doc.getFileName(), doc.getFileSize(),
+                    doc.getCreatedAt().toLocalDate(), viewTypeOf(doc.getFileName()));
+        }
+    }
+
+    public record Download(String fileName, long sizeBytes, InputStream content) {
+    }
+
+    /** 고객 화면 서류함과 같은 차례로 고정 칸을 먼저, 기타 서류를 최근 등록 순으로 뒤에 둔다 (CR-227) */
+    @Transactional(readOnly = true)
+    public List<AdminLine> listForAdmin(UUID memberId) {
+        requireMember(memberId);
+        List<MemberDocument> docs = repository.findByMemberIdOrderByCreatedAtDesc(memberId);
+        List<AdminLine> lines = new ArrayList<>();
+        for (DocumentCategory category : DocumentCategory.values()) {
+            if (!category.isFixed()) {
+                continue;
+            }
+            for (DocumentLanguage language : languagesOf(category)) {
+                String title = fixedTitle(category, language);
+                lines.add(docs.stream()
+                        .filter(d -> d.getCategory() == category && d.getLanguage() == language)
+                        .findFirst()
+                        .map(d -> AdminLine.of(d, title))
+                        .orElseGet(() -> AdminLine.empty(category, title)));
+            }
+        }
+        docs.stream().filter(d -> !d.getCategory().isFixed())
+                .forEach(d -> lines.add(AdminLine.of(d, d.getDisplayName())));
+        return lines;
+    }
+
+    /** 요청한 회원의 서류만 연다. 저장본이 없어도 찾을 수 없음으로 답한다 (CR-227, BIZ-173) */
+    @Transactional(readOnly = true)
+    public Download openForAdmin(UUID memberId, UUID docId, UUID adminId) {
+        requireMember(memberId);
+        MemberDocument doc = repository.findById(docId)
+                .filter(d -> d.getMemberId().equals(memberId))
+                .orElseThrow(() -> new MembershipException(MembershipError.MEMBER_DOCUMENT_NOT_FOUND));
+        try {
+            InputStream content = storageService.open(doc.getStorageUrl());
+            log.info("[member-doc] admin {} opened {} of member {}", adminId, docId, memberId);
+            return new Download(doc.getFileName(), doc.getFileSize(), content);
+        } catch (UncheckedIOException e) {
+            log.warn("[member-doc] 저장본 없음: {}", docId, e);
+            throw new MembershipException(MembershipError.MEMBER_DOCUMENT_NOT_FOUND);
+        }
+    }
+
     // ── helpers ──────────────────────────────────────────────
+
+    private void requireMember(UUID memberId) {
+        if (!memberRepository.existsById(memberId)) {
+            throw new MembershipException(MembershipError.MEMBER_NOT_FOUND);
+        }
+    }
+
+    /** 올린 사람이 보낸 형식은 믿지 않고 파일 이름으로 정한다. 여는 파일이 아니면 null */
+    private static String viewTypeOf(String fileName) {
+        return VIEW_TYPES.get(UploadFileNames.extensionOf(fileName));
+    }
+
+    private static List<DocumentLanguage> languagesOf(DocumentCategory category) {
+        return category.isBilingual() ? Arrays.asList(DocumentLanguage.values()) : Collections.singletonList(null);
+    }
+
+    /** 국문·영문 칸은 언어를 붙여 서류함에서 고를 때 두 파일을 가른다 */
+    private static String fixedTitle(DocumentCategory category, DocumentLanguage language) {
+        return language == null ? category.getDisplayName()
+                : category.getDisplayName() + "(" + language.getLabel() + ")";
+    }
 
     private MemberDocument findOwned(UUID memberId, UUID docId) {
         MemberDocument doc = repository.findById(docId)
@@ -196,9 +297,7 @@ public class MemberDocumentService {
 
     private String resolveDisplayName(DocumentCategory category, DocumentLanguage language, String displayName) {
         if (category.isFixed()) {
-            // 고정은 제목 강제. 국문·영문 칸은 언어를 붙여 서류함에서 고를 때 두 파일을 가른다
-            return language == null ? category.getDisplayName()
-                    : category.getDisplayName() + "(" + language.getLabel() + ")";
+            return fixedTitle(category, language);
         }
         if (displayName == null || displayName.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "문서제목을 입력하세요");

@@ -1,6 +1,7 @@
 /**
  * 회원 관리 (BID-ADMIN-002). CR-157: 회원 여부와 끝일, 회원 기간 넣기, 지우기, 이력 (T3-3 「회원 관리」, T3-4 시나리오 3).
  * CR-183: 줄의 상세로 회원 상세 창을 열어 가입 정보를 보고 고친다 (T3-4 시나리오 4, 5).
+ * CR-227: 고객의 회원 상세에서 공통 서류함 목록과 원본을 본다 (T3-4 시나리오 7).
  * 결제 연동 전까지 회원 기간은 이 화면으로만 생긴다(BIZ-072).
  */
 import { Fragment, useCallback, useEffect, useState } from 'react'
@@ -32,12 +33,15 @@ import {
 } from '@therecommerce-develop/ds-ui'
 import {
   deleteMembership,
+  downloadMemberDocument,
   getMember,
+  getMemberDocuments,
   getMembers,
   getMemberships,
   grantMembership,
   updateMember,
   type MemberDetail,
+  type MemberDocumentLine,
   type MemberEdit,
   type MembershipLine,
 } from '../api/client'
@@ -45,6 +49,7 @@ import DateField from '../components/DateField'
 import ListPagination from '../components/ListPagination'
 import { Loading, TableMessageRow } from '../components/LoadState'
 import { ToneBadge } from '../components/StateBadge'
+import { blobErrorCode, openInNewWindow, saveAs, sizeText } from '../utils/files'
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: '관리자',
@@ -66,6 +71,14 @@ const T = {
   open: '상세',
   dialogTitle: (email: string) => `회원 상세, ${email}`,
   info: '회원 정보',
+  documents: '공통 서류함',
+  documentCols: ['서류', '파일 이름', '등록일', ''],
+  notUploaded: '미등록',
+  view: '열기',
+  viewing: '여는 중',
+  download: '내려받기',
+  downloading: '받는 중',
+  fileError: '파일을 불러오지 못했습니다. 다시 시도하세요',
   period: '회원 기간',
   edit: '수정',
   save: '저장',
@@ -124,6 +137,7 @@ const ERROR_TEXT: Record<string, string> = {
   MEMBERSHIP_PERIOD_INVALID: '끝일은 시작일과 같거나 뒤여야 합니다',
   MEMBER_NOT_FOUND: '회원이 없습니다',
   MEMBERSHIP_NOT_FOUND: '이미 삭제된 기간입니다',
+  MEMBER_DOCUMENT_NOT_FOUND: '서류를 찾을 수 없습니다',
 }
 
 const MEMO_MAX = 500
@@ -262,12 +276,17 @@ function MemberDetailDialog({ member, onClose, onChanged }: { member: Member; on
         <DialogHeader>
           <DialogTitle>{T.dialogTitle(member.email)}</DialogTitle>
         </DialogHeader>
-        <DialogBody className="space-y-5">
+        <DialogBody className="max-h-[70vh] space-y-5 overflow-y-auto">
           <MemberInfoSection memberId={member.id} reloadKey={periodVersion} onBusy={setInfoBusy} onChanged={onChanged} />
           {member.role !== 'ADMIN' && (
-            <div className="border-t border-border pt-5">
-              <MembershipSection member={member} onBusy={setPeriodBusy} onChanged={periodChanged} />
-            </div>
+            <>
+              <div className="border-t border-border pt-5">
+                <DocumentSection memberId={member.id} />
+              </div>
+              <div className="border-t border-border pt-5">
+                <MembershipSection member={member} onBusy={setPeriodBusy} onChanged={periodChanged} />
+              </div>
+            </>
           )}
         </DialogBody>
         <DialogFooter>
@@ -405,6 +424,101 @@ function MemberInfoSection({ memberId, reloadKey, onBusy, onChanged }: {
         </>
       )}
     </div>
+  )
+}
+
+type Documents = { status: 'loading' } | { status: 'error' } | { status: 'ok'; lines: MemberDocumentLine[] }
+
+function DocumentSection({ memberId }: { memberId: string }) {
+  const [documents, setDocuments] = useState<Documents>({ status: 'loading' })
+
+  const fetchDocuments = useCallback(() => {
+    getMemberDocuments(memberId)
+      .then((res) => setDocuments({ status: 'ok', lines: res.data }))
+      .catch(() => setDocuments({ status: 'error' }))
+  }, [memberId])
+
+  useEffect(() => { fetchDocuments() }, [fetchDocuments])
+
+  const retry = () => {
+    setDocuments({ status: 'loading' })
+    fetchDocuments()
+  }
+
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-semibold text-foreground">{T.documents}</h3>
+      {documents.status === 'loading' ? (
+        <Loading className="h-16" />
+      ) : documents.status === 'error' ? (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          {T.loadError}
+          <Button variant="outline" size="sm" onClick={retry}>{T.retry}</Button>
+        </div>
+      ) : (
+        <Table>
+          <TableHeader className="bg-muted">
+            <TableRow>
+              {T.documentCols.map((h, i) => <TableHead key={i}>{h}</TableHead>)}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {documents.lines.map((line) => (
+              <DocumentRow key={line.documentId ?? line.title} memberId={memberId} line={line} />
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
+  )
+}
+
+function DocumentRow({ memberId, line }: { memberId: string; line: MemberDocumentLine }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const { documentId, fileName = '', viewAs } = line
+
+  const openFile = async () => {
+    if (!documentId) return
+    const load = () => downloadMemberDocument(memberId, documentId)
+    setBusy(true)
+    setError(null)
+    try {
+      if (viewAs) await openInNewWindow(load, viewAs)
+      else saveAs((await load()).data, fileName)
+    } catch (e) {
+      const code = await blobErrorCode(e)
+      setError((code && ERROR_TEXT[code]) || T.fileError)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <TableRow>
+      <TableCell className="text-foreground sm:min-w-48">{line.title}</TableCell>
+      <TableCell className="break-all">
+        {documentId ? (
+          <>
+            <div className="text-foreground">{fileName}</div>
+            <div className="text-xs text-muted-foreground">{sizeText(line.fileSize ?? 0)}</div>
+            <FieldError>{error}</FieldError>
+          </>
+        ) : (
+          <span className="text-muted-foreground">{T.notUploaded}</span>
+        )}
+      </TableCell>
+      <TableCell className="whitespace-nowrap text-muted-foreground">
+        {line.registeredOn ? dot(line.registeredOn) : '-'}
+      </TableCell>
+      <TableCell className="text-right">
+        {documentId && (
+          <Button variant="outline" size="sm" className="shrink-0" onClick={openFile} disabled={busy}>
+            {viewAs ? (busy ? T.viewing : T.view) : (busy ? T.downloading : T.download)}
+          </Button>
+        )}
+      </TableCell>
+    </TableRow>
   )
 }
 

@@ -102,6 +102,23 @@ export const grantMembership = (memberId: string, body: { startsOn: string; ends
 export const deleteMembership = (memberId: string, membershipId: string) =>
   api.delete(`/admin/members/${memberId}/memberships/${membershipId}`)
 
+/** 회원 공통 서류함 한 줄 (CR-227). 올리지 않은 고정 칸은 category 와 title 만 온다. viewAs 는 새 탭으로 여는 형식이고 그 밖의 파일에는 없다 */
+export interface MemberDocumentLine {
+  documentId?: string
+  category: string
+  title: string
+  fileName?: string
+  fileSize?: number
+  registeredOn?: string
+  viewAs?: string
+}
+
+export const getMemberDocuments = (memberId: string) =>
+  api.get<MemberDocumentLine[]>(`/admin/members/${memberId}/documents`)
+
+export const downloadMemberDocument = (memberId: string, documentId: string) =>
+  api.get<Blob>(`/admin/members/${memberId}/documents/${documentId}/file`, { responseType: 'blob' })
+
 // Bid Requests (admin)
 export const getAdminBidRequests = (state?: string, page = 0) =>
   api.get('/admin/bid-requests', { params: { state, page, size: 20 } })

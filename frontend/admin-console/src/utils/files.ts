@@ -33,18 +33,41 @@ export async function blobErrorMessage(e: unknown, fallback: string): Promise<st
   }
 }
 
-/** 받은 PDF 를 새 창으로 연다. 기다리는 동안 창이 막히지 않게 누른 순간 빈 창을 먼저 연다 */
-export async function openPdf(load: () => Promise<{ data: Blob }>, fallback: string): Promise<string | null> {
+/** 파일로 받으려다 막힌 응답(JSON)의 오류 코드 (CR-227) */
+export async function blobErrorCode(e: unknown): Promise<string | undefined> {
+  const data = (e as { response?: { data?: unknown } } | null)?.response?.data
+  if (!(data instanceof Blob)) return undefined
+  try {
+    return (JSON.parse(await data.text()) as { error?: string }).error
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * 받은 파일을 새 창으로 연다. 기다리는 동안 창이 막히지 않게 누른 순간 빈 창을 먼저 열고, 실패하면 닫고 오류를 넘긴다.
+ * 연 창은 관리자 화면과 같은 출처라 type 에 스크립트를 담는 형식(html, svg)을 넣지 않는다 (BIZ-173)
+ */
+export async function openInNewWindow(load: () => Promise<{ data: Blob }>, type: string): Promise<void> {
   const win = window.open('', '_blank')
   try {
     const res = await load()
-    const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
+    const url = URL.createObjectURL(new Blob([res.data], { type }))
     if (win) win.location.href = url
     else window.open(url, '_blank')
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    return null
   } catch (e) {
     win?.close()
+    throw e
+  }
+}
+
+/** 받은 PDF 를 새 창으로 연다. 막히면 안내 문구를 돌려준다 */
+export async function openPdf(load: () => Promise<{ data: Blob }>, fallback: string): Promise<string | null> {
+  try {
+    await openInNewWindow(load, 'application/pdf')
+    return null
+  } catch (e) {
     return blobErrorMessage(e, fallback)
   }
 }
