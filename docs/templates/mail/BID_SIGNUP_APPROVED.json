@@ -1,0 +1,12 @@
+{
+  "solutionId": 6,
+  "templateCode": "BID_SIGNUP_APPROVED",
+  "templateName": "Bidding 가입 승인 (고객)",
+  "messageType": "EMAIL",
+  "locale": "ko_KR",
+  "isActive": true,
+  "storeContent": true,
+  "subject": "[WJbid] 회원가입이 승인되었습니다",
+  "content": "{{companyName}} 담당자님, 회원가입 신청이 승인되었습니다.\n\n가입을 신청하신 방법으로 로그인하시면 서비스를 이용하실 수 있습니다.\n\n로그인: {{loginUrl}}",
+  "contentHtml": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"></head><body style=\"margin:0;padding:0;background-color:#f4f4f4;font-family:Arial,sans-serif;\"><table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color:#f4f4f4;\"><tr><td align=\"center\" style=\"padding:20px 0;\"><table width=\"600\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#ffffff;border-radius:8px;overflow:hidden;\"><tr><td style=\"background:#1d4ed8;color:#ffffff;padding:28px 30px;\"><h1 style=\"margin:0;font-size:22px;font-weight:600;\">회원가입 승인</h1></td></tr><tr><td style=\"padding:32px 30px;\"><p style=\"margin:0 0 16px;font-size:15px;color:#111827;\">{{companyName}} 담당자님, 회원가입 신청이 승인되었습니다.</p><p style=\"margin:0 0 16px;font-size:15px;color:#111827;\">가입을 신청하신 방법으로 로그인하시면 서비스를 이용하실 수 있습니다.</p><p style=\"margin:8px 0 20px;\"><a href=\"{{loginUrl}}\" style=\"display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-size:15px;font-weight:600;\">로그인</a></p></td></tr><tr><td style=\"background:#f8f9fa;padding:20px;text-align:center;color:#6c757d;font-size:12px;\"><p style=\"margin:0;\">이 메일은 발신 전용입니다. 궁금한 점은 WJbid 고객센터로 문의해 주세요.</p></td></tr></table></td></tr></table></body></html>"
+}
