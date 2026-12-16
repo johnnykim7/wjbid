@@ -7,6 +7,9 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import cv2
+import numpy as np
+
 from fields import Registration, extract
 from image import UnreadableFile, decode
 from ocr import Ocr
@@ -86,5 +89,9 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # 모델은 처음 읽을 때 열린다. 열지 못하면 정상으로 보이지 않고 바로 멈추도록 숫자가 적힌 그림을 한 번 읽는다
+    paper = np.full((600, 400, 3), 255, "uint8")
+    if not ocr.lines(cv2.putText(paper, "1234567890", (40, 300), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0, 0, 0), 3)):
+        raise RuntimeError("글자 인식이 동작하지 않음")
     log.info("listening on %d", PORT)
     ThreadingHTTPServer(("", PORT), Handler).serve_forever()
