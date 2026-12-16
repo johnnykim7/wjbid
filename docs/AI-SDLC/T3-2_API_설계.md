@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.74 | 최종 수정: 2026-12-06 | 관련 CR: CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.75 | 최종 수정: 2026-12-16 | 관련 CR: CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1598,4 +1598,19 @@ app.aimbase:
 | opportunity-analysis (v3) | extract_facts 지시와 응답에 priceLines, priceChanges(원문 그대로 옮김, 머리 줄 표시, 수정 공고가 적은 번호만). build_compliance_matrix 지시 4-2 를 원천(priceLines), 하지 않는 것(요약 사실로 줄 만들기, 기간마다 스크립트로 찍어 내기), 머리 줄과 안내 줄 제외, 줄마다 원문 확인(글자 층은 검색, 그림은 Read), 수정 공고 범위, 기간 길이 규칙 범위로 고친다. save 단계 인자에 `"priceSources": "{{extract_facts.structured_data}}"` |
 
 - 연결(connection_id)과 단계 구성은 바뀌지 않는다. 올리기 전에 상용 현행 정의와 연결, 단계 등 핵심 칸을 대조한다
+- MCP 도구 인자가 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
+
+
+## CR-225: 큰 도구 결과 나눠 주기
+
+### MCP 도구 변경
+
+| 도구 | 바뀌는 것 |
+|------|----------|
+| get_section_context, get_section_verify_input, get_section_plan_input | 선택 인자 `chunk`(정수, 1부터)를 더한다. 결과가 app.mcp.tool-result-max-chars 이하면 응답은 그대로다. 넘으면 응답 앞에 `chunk`, `totalChunks`, `chunkNotice`(다음에 부를 번호 안내)를 싣고 그 부분만 준다(BIZ-172) |
+
+- 칸 차례를 지켜 채우고, 다 들어가지 않는 목록은 줄 단위로 다음 부분에 같은 이름으로 잇는다. 줄 하나(서류 하나)가 한 부분보다 크면 그 안의 목록(사실)을 나누고 짧은 칸(id, 이름)을 되풀이한다
+- 없는 번호를 넣으면 오류 글로 전체 부분 수를 알린다
+- 다른 도구는 나누지 않는다. 결과가 상한을 넘으면 서버 기록에 경고를 남긴다
+- 워크플로우 지시문은 바꾸지 않는다. 도구 설명과 응답의 chunkNotice 가 이어 부르기를 안내한다
 - MCP 도구 인자가 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
