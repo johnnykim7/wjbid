@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.59 | 최종 수정: 2026-12-16 | 관련 CR: CR-227, CR-226, CR-224, CR-221, CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.60 | 최종 수정: 2026-12-16 | 관련 CR: CR-228, CR-227, CR-226, CR-224, CR-221, CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -96,7 +96,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 
 | 모듈 | 기능 수 | 책임 | 외부 연동 |
 |------|---------|------|----------|
-| A. 인증 | 9 | 회원가입(이메일 인증번호), 로그인, JWT 관리, SNS 가입·로그인 (CR-146), 회원 구분 (CR-157), 비밀번호 재설정 (CR-186) | 네이버, 카카오 로그인(구글 보류), 알림 서버 메일 틀 (CR-146) |
+| A. 인증 | 11 | 회원가입(이메일 인증번호), 로그인, JWT 관리, SNS 가입·로그인 (CR-146), 회원 구분 (CR-157), 비밀번호 재설정 (CR-186), 로그인 실패 횟수 제한 (CR-196), 사업자등록증 확인 (CR-228) | 네이버, 카카오 로그인(구글 보류), 알림 서버 메일 틀 (CR-146), 국세청 진위확인, Aimbase 등록증 읽기 (CR-228) |
 | B. 공고 수집 | 13 | SAM.gov 수집 + **사전 분석 + 노출 관리** (CR-003), SAM 키 교체 (CR-203), 한국 수행 공고 수집 (CR-205) | SAM.gov API, **Aimbase** |
 | C. 공고 열람 | 4 | 검색, 상세, 필요 문서, 북마크 | — |
 | D. 입찰 접수 | 4 | 신청, 문서 업로드, 현황 조회 | MinIO |
@@ -108,7 +108,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 | J. MCP 서버 | 4 | Aimbase 연동 Tool | Aimbase |
 | K. 자격 진단 | 2 | AI 사전 진단 | Aimbase |
 | L. 요금 | 2 | 요금 안내 | — |
-| M. 관리자 | 6 | 회원/입찰/수집/**공고** 관리 (CR-003), 관리자 등급과 메뉴 권한, 관리자 추가와 해제 (CR-207) | — |
+| M. 관리자 | 7 | 회원/입찰/수집/**공고** 관리 (CR-003), 관리자 등급과 메뉴 권한, 관리자 추가와 해제 (CR-207), 가입 승인 (CR-228) | — |
 | N. 인증 가이드 | 1 | 정적 가이드 페이지 | — |
 | O. 고객센터 | 6 | 1:1 문의 접수, 관리자 알림, 관리자 조회·답변 (CR-132), 공지사항, 자주 묻는 질문 (CR-133), 1:1 문의 파일 첨부 (CR-202) | bp-notification |
 | P. 메뉴 속 화면 | ~~21~~ 20 | 속페이지 틀, 항목별 준비 안내, 등록·컨설팅 서비스 안내, ~~입찰 교실 4화면~~ 교육 3화면(CR-147: 무료 입찰 교실 폐기, 교육 자료·용어 사전·서식 모음은 고객센터 묶음) (CR-133, T1-1 R 모듈). 있는 데이터로 여는 6화면과 모은 공고 목록·집계 API 6개 (CR-135). 낙찰 업체 저장과 지난 낙찰 다시 받기, 낙찰 업체, 기지 관리와 기지별 지도, 서류 만료일과 유효기간 알림, 만료 메일 (CR-136, T1-1 T 모듈) | O. 고객센터(상담 신청), B. 공고 수집(모은 공고 읽기만, CR-136 은 낙찰 칸 저장), H. 알림(만료 메일, bp-notification) |
@@ -579,7 +579,7 @@ sequenceDiagram
 | 화면 | 주요 API | 비고 |
 |------|---------|------|
 | 홈 | `GET /site-photos`, `GET /opportunities/collected`, `GET /opportunities/stats/site` (CR-162) | 문구는 정적 콘텐츠. 사진 자리 넷은 사진 목록에서 방문마다 한 장(CR-153). 마감 전 공고 목록과 건수는 모은 공고에서 `openOnly`, `latestOnly`, `sort`, `dueWithinDays` 로(CR-155) |
-| 회원가입 | `POST /auth/email-codes`, `/auth/email-codes/verify`, `/auth/register` | 이메일 인증번호 확인을 마친 주소만 가입 (BIZ-062, CR-146) |
+| 회원가입 | `POST /auth/email-codes`, `/auth/email-codes/verify`, `/auth/business-registrations`, `GET /auth/business-registrations/{checkToken}`, `POST /auth/register` | 이메일 인증번호 확인을 마친 주소만 가입 (BIZ-062, CR-146). 사업자등록증과 국세청 조회가 맞으면 바로 가입, 아니면 이유를 알리고 승인 대기 신청 (BIZ-174, BIZ-175, CR-228) |
 | 비밀번호 재설정 | `POST /auth/email-codes`(purpose PASSWORD_RESET), `/auth/email-codes/verify`, `/auth/password-reset` | 재설정 번호 확인을 마친 사람만 비밀번호를 바꾼다 (BIZ-097, CR-186) |
 | SNS 가입·로그인 | `GET /auth/sns/providers`, `/oauth2/authorization/{provider}`, `/auth/sns/signup/{ticket}`, `POST /auth/sns/register`, `/auth/sns/login` | 네이버, 카카오(구글 보류). 키가 있는 곳만 (CR-146) |
 | 공고 검색 | ~~`GET /opportunities`, `/search`, `/near-deadline`~~ `GET /opportunities/collected` (CR-155) | 필터, 페이징. CR-155: 모은 공고 중 마감 전인 것 전부(BIZ-069), 검색어 `q`, 줄을 누르면 공고문 상세 또는 원본 공고 상세. CR-147: 화면 이름 마감 전 공고, 속페이지 틀, 숫자 칸은 검색어와 상관없는 마감 전 공고 전체 건수, 빈 상태 두 가지. CR-187: 검색어가 있으면 `latestOnly=true&sort=OPEN_FIRST&q=` 로 모은 공고 전부(BIZ-098), 제목 검색 결과, 발주처 칸과 상태 칸을 뺌. 머리말 추천 검색어는 `GET /opportunities/stats/bases` 의 공고 많은 기지 5곳. CR-188: 테스트 공고는 고객 목록, 건수, 최근 공고문, 신규 공고 알림에서 뺀다(BIZ-099) |
@@ -587,6 +587,7 @@ sequenceDiagram
 | 원본 공고 상세 | `GET /opportunities/origin/{opportunityId}` | 한글 본문(`descriptionKo`) 먼저, 원문 본문은 접어 둔다(CR-152, CR-155) |
 | 회원 구분 (CR-157) | `GET /members/me` 의 `membership` | 원본 공고 상세의 공고문 이동과 회원 전용 안내, 공고 상세 회원 안내, 판정 칸, 적격성 진단, 공고별 판정, 요금 안내 지금 단계, 내 프로필이 이 값으로 가른다. 서버는 공고문 조회, 적격성, 입찰 신청을 BIZ-071 로 다시 막는다 |
 | 관리자 회원 관리 (CR-157, CR-183, CR-227) | `GET /admin/members`, `GET /admin/members/{memberId}`(회원 상세, CR-183), `PATCH /admin/members/{memberId}`(회원 정보 수정, CR-183), `GET /admin/members/{memberId}/memberships`, `POST /admin/members/{memberId}/memberships`, `DELETE /admin/members/{memberId}/memberships/{membershipId}`, `GET /admin/members/{memberId}/documents`(회원 서류함 목록, CR-227), `GET /admin/members/{memberId}/documents/{documentId}/file`(서류 원본, CR-227) | 회원 여부와 끝일, 회원 기간 넣기, 지우기, 이력(BIZ-072), 회원 서류 원본 열기(BIZ-173) |
+| 관리자 가입 승인 (CR-228) | `GET /admin/members?approvalStatus=PENDING`, `GET /admin/members/{memberId}/signup-check`, `POST /admin/members/{memberId}/signup-check/recheck`, `POST /admin/members/{memberId}/signup-approval` | 회원 상세 창의 가입 확인 영역. 등록증 원본은 공통 서류함에서 연다 (BIZ-175) |
 | 입찰 신청 | `POST /bid-requests` | 서비스 레벨 선택 |
 | 내 입찰 현황 | `GET /bid-requests/my`, `/{id}`, `/{id}/history` | 자기 입찰 건만, 남의 건 404 (BIZ-060) |
 | 문서 업로드 | `POST /bid-requests/{id}/client-documents` | multipart, 자기 입찰 건만 (BIZ-060) |

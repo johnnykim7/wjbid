@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform FSM 상태 정의
 
-> 설계 버전: 1.14 | 최종 수정: 2026-12-04 | 관련 CR: CR-215, CR-212, CR-210, CR-174, CR-172, CR-003, CR-018, CR-132, CR-141, CR-154, CR-162, CR-169, CR-170, CR-171
+> 설계 버전: 1.15 | 최종 수정: 2026-12-16 | 관련 CR: CR-228, CR-215, CR-212, CR-210, CR-174, CR-172, CR-003, CR-018, CR-132, CR-141, CR-154, CR-162, CR-169, CR-170, CR-171
 
 > 단계: 1. Requirements | 설계
 >
@@ -16,6 +16,7 @@
 | BidDocument (입찰 문서) | DRAFT → LOCKED → ARCHIVED |
 | Inquiry (1:1 문의) | RECEIVED, ANSWERED (CR-132) |
 | BidDocumentTranslation (한글 번역) | RUNNING, DONE, FAILED. 실패한 판을 다시 번역하면 RUNNING (CR-215) |
+| Member (회원 가입 승인) | PENDING → APPROVED. 반려하면 회원을 지운다 (CR-228) |
 
 ---
 
@@ -58,6 +59,30 @@ stateDiagram-v2
 ### ANSWERED | 답변완료
 - **진입**: 답변 메일 발송 성공. 답변 본문, 보낸 시각, 보낸 관리자를 함께 남긴다
 - **금지 전이**: ANSWERED 에서 RECEIVED 로 되돌리기, ANSWERED 에 다시 답변. 요청하면 409
+
+---
+
+## Member 가입 승인 상태 (CR-228)
+
+> `members.approval_status`. 회원 구분(회원, 무료회원)과 따로다. CR-228 전에 가입한 회원과 자동 승인된 회원은 처음부터 APPROVED 다.
+
+```mermaid
+stateDiagram-v2
+    [*] --> APPROVED : 자동 승인 조건을 모두 채운 가입
+    [*] --> PENDING : 관리자 확인으로 신청
+    PENDING --> APPROVED : 관리자 승인, 또는 읽기를 마친 뒤 자동 승인
+    PENDING --> [*] : 관리자 반려(회원 삭제)
+```
+
+### PENDING | 승인 대기
+- **진입**: 자동 승인 조건(BIZ-174)을 채우지 못한 고객이 관리자 확인을 신청
+- **나가는 전이**: APPROVED(관리자 승인, 또는 이유가 `READING` 뿐이던 신청의 읽기가 끝나 조건을 모두 채움), 삭제(관리자 반려)
+- **막는 것**: 로그인, 토큰 발급, 서비스 알림, 관리자 지정(BIZ-175)
+- **동시 처리**: 상태가 PENDING 인 줄만 바꾼다. 먼저 저장된 처리만 남고 뒤의 요청은 409 `SIGNUP_ALREADY_DECIDED`, 자동 승인은 아무것도 하지 않는다
+
+### APPROVED | 승인
+- **진입**: 자동 승인, 관리자 승인
+- **금지 전이**: APPROVED 에서 PENDING 으로 되돌리기, APPROVED 회원의 반려. 요청하면 409
 
 ---
 

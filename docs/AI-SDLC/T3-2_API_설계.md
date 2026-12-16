@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.76 | 최종 수정: 2026-12-16 | 관련 CR: CR-227, CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.77 | 최종 수정: 2026-12-16 | 관련 CR: CR-228, CR-227, CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -41,18 +41,20 @@
 
 | 메서드 | 경로 | 설명 | 인증 | 기능 ID |
 |--------|------|------|------|---------|
-| POST | /auth/register | 이메일 회원가입 (CUSTOMER 역할). 이미 가입된 이메일은 409, `error: EMAIL_ALREADY_EXISTS` (CR-131, BIZ-008). 확인을 마친 인증번호가 없으면 400 `EMAIL_NOT_VERIFIED`, 가입하면 그 번호를 다 쓴 것으로 하고 이메일 확인 시각을 채운다 (CR-146, BIZ-062) | | BID-AUTH-001 |
-| POST | /auth/login | 로그인 (JWT Access+Refresh 발급) | | BID-AUTH-002 |
+| POST | /auth/register | 이메일 회원가입 (CUSTOMER 역할). 이미 가입된 이메일은 409, `error: EMAIL_ALREADY_EXISTS` (CR-131, BIZ-008). 확인을 마친 인증번호가 없으면 400 `EMAIL_NOT_VERIFIED`, 가입하면 그 번호를 다 쓴 것으로 하고 이메일 확인 시각을 채운다 (CR-146, BIZ-062). CR-228: `businessCheckToken`, `representativeName`, `openedOn`(YYYY-MM-DD), `requestApproval`(없으면 false)을 더 받고 `businessRegistrationNumber` 는 숫자 10자리여야 한다(400). 검사 순서는 이메일 확인, 이메일 중복, 등록증 확인이다. 확인 번호가 없으면 400 `BUSINESS_CHECK_REQUIRED`, 시간이 지났거나 이미 가입에 사용했거나 올린 이메일이 다르면 410 `BUSINESS_CHECK_EXPIRED`. 자동 승인 조건을 채우지 못하면 422 `BUSINESS_NOT_VERIFIED` 와 `reasons`(BIZ-174 순서)이고 회원과 인증번호는 그대로다. 그때 `requestApproval` 이 true 면 승인 대기 회원을 만들고 202 `{status: "PENDING"}`, 토큰은 주지 않는다 (BIZ-174, BIZ-175) | | BID-AUTH-001, BID-AUTH-011 |
+| POST | /auth/business-registrations | 사업자등록증 올리기, multipart `file` 과 `email`(이메일 가입) 또는 `ticket`(SNS 가입). 201 `{checkToken, readStatus, readWaitSeconds, expiresAt}`. 올리면 읽기를 시작한다. 이메일 확인을 마치지 않았으면 400 `EMAIL_NOT_VERIFIED`, SNS 표 410 `SNS_TICKET_EXPIRED`, PDF, JPG, PNG 가 아니거나 빈 파일이면 400 `BUSINESS_FILE_INVALID`, 크기 초과 400 `BUSINESS_FILE_TOO_LARGE`, 하루 횟수 초과 429 `BUSINESS_CHECK_DAILY_LIMIT` (CR-228, BIZ-176, POL-049) | | BID-AUTH-011 |
+| GET | /auth/business-registrations/{checkToken} | 읽기 상태와 읽은 값 `{readStatus, certificate, companyName, businessRegistrationNumber, representativeName, openedOn}`. 안 보이는 값은 null. 없는 번호와 시간 지난 번호는 410 `BUSINESS_CHECK_EXPIRED` (CR-228) | | BID-AUTH-011 |
+| POST | /auth/login | 로그인 (JWT Access+Refresh 발급). CR-228: 승인 대기 회원이고 비밀번호가 맞으면 403 `SIGNUP_APPROVAL_PENDING`, 틀리면 지금과 같은 401 (BIZ-175) | | BID-AUTH-002 |
 | POST | /auth/refresh | Refresh 토큰으로 Access 토큰 갱신 | | BID-AUTH-003 |
 | POST | /auth/email-codes | 인증번호 보내기 `{email, purpose}`. purpose 는 `SIGNUP`(없으면 이것) 또는 `PASSWORD_RESET`(CR-186). 200 `{expiresInSeconds, resendAfterSeconds}`. 가입 번호를 이미 가입된 메일로 요청하면 409 `EMAIL_ALREADY_EXISTS`, 재설정 번호를 가입되지 않은 메일로 요청하면 404 `EMAIL_NOT_REGISTERED`(CR-186, BIZ-097), 간격 전 429 `EMAIL_CODE_TOO_SOON`(`retryAfterSeconds`), 하루 한도 429 `EMAIL_CODE_DAILY_LIMIT`, 메일 실패 502 `EMAIL_SEND_FAILED` (CR-146, POL-037) | | BID-AUTH-005 |
 | POST | /auth/email-codes/verify | 인증번호 확인 `{email, code, purpose}`. 그 쓰임의 마지막 번호를 본다(purpose 없으면 SIGNUP, CR-186). 200. 틀림 400 `EMAIL_CODE_MISMATCH`(`remainingAttempts`), 시간 지남 410 `EMAIL_CODE_EXPIRED`, 횟수 넘음 429 `EMAIL_CODE_LOCKED` (CR-146) | | BID-AUTH-005 |
 | POST | /auth/password-reset | 비밀번호 재설정 `{email, newPassword}`. 200 `{reset: true}`. 그 이메일의 재설정 번호 확인을 마친 지 POL-037 시간 안이어야 하고, 바꾸면 그 번호를 다 쓴 것으로 한다. 확인이 없거나 시간이 지났으면 400 `EMAIL_NOT_VERIFIED`, 새 비밀번호 8자 미만 400, 회원이 없으면 404 `EMAIL_NOT_REGISTERED` (CR-186, BIZ-097) | | BID-AUTH-009 |
 | GET | /auth/sns/providers | 키가 설정된 SNS 목록 `[NAVER, KAKAO]` 중 일부(GOOGLE 은 보류) (CR-146) | | BID-AUTH-006 |
 | GET | /oauth2/authorization/{provider} | SNS 로그인 시작. 스프링 기본 주소, SNS 로그인 화면으로 보낸다 (CR-146) | | BID-AUTH-006, BID-AUTH-007 |
-| GET | /login/oauth2/code/{provider} | SNS 가 돌려보내는 주소(SNS 앱에 등록). 이어진 회원이면 LOGIN 표를 만들어 화면 `/auth/sns/done?ticket=`, 처음이면 SIGNUP 표로 `/register/sns?ticket=`, SNS 이메일로 가입된 회원이 있으면 `/login?sns=EMAIL_IN_USE`, 취소 `/login?sns=CANCELLED`, 실패 `/login?sns=FAILED` 로 보낸다 (CR-146, BIZ-063) | | BID-AUTH-006, BID-AUTH-007 |
+| GET | /login/oauth2/code/{provider} | SNS 가 돌려보내는 주소(SNS 앱에 등록). 이어진 회원이면 LOGIN 표를 만들어 화면 `/auth/sns/done?ticket=`, 처음이면 SIGNUP 표로 `/register/sns?ticket=`, SNS 이메일로 가입된 회원이 있으면 `/login?sns=EMAIL_IN_USE`, 취소 `/login?sns=CANCELLED`, 실패 `/login?sns=FAILED` 로 보낸다 (CR-146, BIZ-063). CR-228: 이어진 회원이 승인 대기면 `/login?sns=PENDING` | | BID-AUTH-006, BID-AUTH-007 |
 | POST | /auth/sns/login | LOGIN 표 `{ticket}` 를 Access, Refresh 토큰으로 바꾼다. 한 번만. 쓴 표, 시간 지난 표 410 `SNS_TICKET_EXPIRED` (CR-146, POL-038) | | BID-AUTH-007 |
 | GET | /auth/sns/signup/{ticket} | SNS 가입 화면 채울 값 `{provider, email, emailVerifiedByProvider}`. 쓴 표, 시간 지난 표 410 `SNS_TICKET_EXPIRED` (CR-146) | | BID-AUTH-006 |
-| POST | /auth/sns/register | SNS 가입 `{ticket, email, companyName, businessRegistrationNumber, contactPerson, phone, agreeTerms, agreePrivacy, agreeMarketing}`. 이메일이 SNS 확인 메일과 다르거나 SNS 확인이 없으면 확인을 마친 인증번호가 있어야 한다(없으면 400 `EMAIL_NOT_VERIFIED`). 이미 가입된 메일 409 `EMAIL_ALREADY_EXISTS`, 같은 SNS 계정이 먼저 가입을 마쳤으면 409 `SNS_ACCOUNT_IN_USE`, 표 410 `SNS_TICKET_EXPIRED`. 성공하면 회원, SNS 연결, 동의 이력을 남기고 토큰을 준다 (CR-146, BIZ-062, BIZ-063) | | BID-AUTH-006 |
+| POST | /auth/sns/register | SNS 가입 `{ticket, email, companyName, businessRegistrationNumber, contactPerson, phone, agreeTerms, agreePrivacy, agreeMarketing}`. 이메일이 SNS 확인 메일과 다르거나 SNS 확인이 없으면 확인을 마친 인증번호가 있어야 한다(없으면 400 `EMAIL_NOT_VERIFIED`). 이미 가입된 메일 409 `EMAIL_ALREADY_EXISTS`, 같은 SNS 계정이 먼저 가입을 마쳤으면 409 `SNS_ACCOUNT_IN_USE`, 표 410 `SNS_TICKET_EXPIRED`. 성공하면 회원, SNS 연결, 동의 이력을 남기고 토큰을 준다 (CR-146, BIZ-062, BIZ-063). CR-228: 등록증 칸 넷과 오류, 승인 대기 신청은 `/auth/register` 와 같다. 승인 대기로 신청하면 SNS 연결까지 남기고 202 `{status: "PENDING"}` 이다 | | BID-AUTH-006, BID-AUTH-011 |
 | GET | /members/me | 내 정보 조회. CR-157: `membership` `{ member, endsOn }` 를 싣는다. member 는 회원이면 true(관리자 포함), endsOn 은 오늘을 품은 기간 중 가장 늦은 끝일(YYYY-MM-DD, 관리자와 무료회원은 null) | 🔒 | BID-AUTH-004, BID-AUTH-008 |
 | PATCH | /members/me | 내 정보 수정. CR-183: `businessRegistrationNumber` 를 받는다. 보내지 않으면(null) 그대로 두고, 빈 글자면 지운다 | 🔒 | BID-AUTH-001, BID-AUTH-004 |
 
@@ -785,7 +787,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 
 | 메서드 | 경로 | 설명 | 인증 | 기능 ID |
 |--------|------|------|------|---------|
-| GET | /admin/members | 회원 목록 (페이징). CR-157: 줄마다 `member`(회원 여부, 관리자 true), `membershipEndsOn`(지금 기간의 끝일, 없으면 null) | 🔒 ADMIN | BID-ADMIN-001, BID-ADMIN-002 |
+| GET | /admin/members | 회원 목록 (페이징). CR-157: 줄마다 `member`(회원 여부, 관리자 true), `membershipEndsOn`(지금 기간의 끝일, 없으면 null). CR-228: 줄마다 `approvalStatus`(PENDING, APPROVED), 거르기 `approvalStatus=PENDING`. 승인 대기 수는 이 거르기의 전체 건수를 쓴다 | 🔒 ADMIN | BID-ADMIN-001, BID-ADMIN-002, BID-ADMIN-007 |
 | GET | /admin/members/{memberId} | 회원 한 명의 가입 정보 `{ id, email, emailVerifiedAt, companyName, businessRegistrationNumber, contactPerson, phone, address, role, createdAt, lastLoginAt, member, membershipEndsOn }`. 시각은 목록과 같은 `yyyy-MM-dd HH:mm`, 빈 칸은 목록처럼 싣지 않는다. 없는 회원 404 `MEMBER_NOT_FOUND` (CR-183) | 🔒 ADMIN | BID-ADMIN-002 |
 | PATCH | /admin/members/{memberId} | 회원 정보 수정 `{ companyName, businessRegistrationNumber, contactPerson, phone, address }`. 다섯 칸을 통째로 바꾼다. companyName 은 비울 수 없고(400), 나머지는 비우면 지운다. 길이는 표 칸과 같다(회사명 255, 사업자등록번호 50, 담당자 100, 전화번호 50). 이메일과 역할은 받지 않는다. 응답은 GET 과 같은 회원 상세. 없는 회원 404 `MEMBER_NOT_FOUND` (CR-183) | 🔒 ADMIN | BID-ADMIN-002 |
 | GET | /admin/members/{memberId}/memberships | 그 고객의 회원 기간 이력, 시작일 늦은 순. 줄 `{ id, startsOn, endsOn, memo, createdByEmail, createdAt, current }`. current 는 오늘을 품은 기간이면 true (CR-157) | 🔒 ADMIN | BID-ADMIN-002 |
@@ -793,6 +795,9 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | DELETE | /admin/members/{memberId}/memberships/{membershipId} | 회원 기간 삭제. 204. 그 고객의 기간이 아니면 404 `MEMBERSHIP_NOT_FOUND` (CR-157) | 🔒 ADMIN | BID-ADMIN-002 |
 | GET | /admin/members/{memberId}/documents | 그 회원의 공통 서류함 줄 목록 `[{ documentId, category, title, fileName, fileSize, registeredOn, viewAs }]`. 고정 칸 일곱 줄(사업자등록증, 사업자등록증명원 국문과 영문, 지명원·회사소개 PPT 국문과 영문, 재무제표, 인허가증)이 먼저이고 기타 서류가 최근 등록 순으로 뒤에 온다. 올리지 않은 고정 칸은 category 와 title 만 싣는다. title 은 고정 칸이면 분류 이름(국문·영문 칸은 "(국문)", "(영문)" 을 붙임), 기타면 문서 제목이다. registeredOn 은 `yyyy-MM-dd`. viewAs 는 브라우저에서 여는 형식(`application/pdf`, `image/jpeg`, `image/png`)이고 그 밖의 파일은 싣지 않는다. 없는 회원 404 `MEMBER_NOT_FOUND` (CR-227, BIZ-173) | 🔒 ADMIN | BID-ADMIN-002 |
 | GET | /admin/members/{memberId}/documents/{documentId}/file | 서류 원본. 항상 내려받기(attachment), `application/octet-stream`, nosniff, no-store. 그 회원의 서류가 아니거나 저장본이 없으면 404 `MEMBER_DOCUMENT_NOT_FOUND`, 없는 회원 404 `MEMBER_NOT_FOUND` (CR-227, BIZ-173) | 🔒 ADMIN | BID-ADMIN-002 |
+| GET | /admin/members/{memberId}/signup-check | 그 회원의 가입 확인 `{ approvalStatus, reasons, input: { businessRegistrationNumber, companyName, representativeName, openedOn }, read: { status, certificate, businessRegistrationNumber, companyName, representativeName, openedOn }, nts: { result, businessStatus, checkedAt }, decision, decidedByEmail, decidedAt, requestedAt }`. CR-228 전에 가입한 회원처럼 확인 기록이 없으면 404 `SIGNUP_CHECK_NOT_FOUND` (CR-228) | 🔒 ADMIN, 회원 관리 | BID-ADMIN-007 |
+| POST | /admin/members/{memberId}/signup-check/recheck | 고객이 넣은 값으로 국세청 재조회. 200 과 위와 같은 응답. 승인 상태는 바꾸지 않는다. 승인 대기가 아니면 409 `SIGNUP_ALREADY_DECIDED` (CR-228) | 🔒 ADMIN, 회원 관리 | BID-ADMIN-007 |
+| POST | /admin/members/{memberId}/signup-approval | 승인 또는 반려 `{ decision, reason }`. decision 은 `APPROVED`, `REJECTED`. 반려는 reason 1 ~ 500자가 있어야 한다(400). 승인 200, 반려 204. 이미 처리했으면 409 `SIGNUP_ALREADY_DECIDED`, 없는 회원 404 `MEMBER_NOT_FOUND` (CR-228, BIZ-175) | 🔒 ADMIN, 회원 관리 | BID-ADMIN-007 |
 
 - **변경 (CR-207)**: 목록과 상세의 회원 줄에 `adminGradeName`(관리자면 등급 이름, 고객이면 싣지 않음)을 더한다. 역할과 등급은 이 API 로 바꾸지 않는다
 
@@ -809,7 +814,7 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | DELETE | /admin/grades/{gradeId} | 등급 삭제. 204. 수퍼관리자 등급이면 400 `ADMIN_GRADE_SUPER_LOCKED`, 관리자가 쓰고 있으면 409 `{ "error": "ADMIN_GRADE_IN_USE", "adminCount": N }`, 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-005 |
 | GET | /admin/admins | 관리자 목록, 이메일 순. 줄 `{ memberId, email, contactPerson, companyName, gradeId, gradeName, superAdmin, lastLoginAt }`. 시각은 회원 목록과 같은 `yyyy-MM-dd HH:mm` | 🔒 수퍼관리자 | BID-ADMIN-006 |
 | GET | /admin/admins/candidate?email= | 관리자 추가 전에 회원 찾기. 이메일은 앞뒤 공백을 자르고 대소문자를 가리지 않고 똑같은 것만 찾는다. `{ memberId, email, companyName, contactPerson, createdAt, admin, hasPassword }`. 없으면 404 `MEMBER_NOT_FOUND` | 🔒 수퍼관리자 | BID-ADMIN-006 |
-| POST | /admin/admins | 관리자 추가 `{ memberId, gradeId }`. 201 과 관리자 목록의 줄. 회원이 없으면 404 `MEMBER_NOT_FOUND`, 이미 관리자면 409 `ALREADY_ADMIN`, 비밀번호가 없으면 400 `ADMIN_PASSWORD_REQUIRED`, 등급이 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-006 |
+| POST | /admin/admins | 관리자 추가 `{ memberId, gradeId }`. 201 과 관리자 목록의 줄. 회원이 없으면 404 `MEMBER_NOT_FOUND`, 이미 관리자면 409 `ALREADY_ADMIN`, 비밀번호가 없으면 400 `ADMIN_PASSWORD_REQUIRED`, 등급이 없으면 404 `ADMIN_GRADE_NOT_FOUND` (BIZ-157). CR-228: 승인 대기 회원이면 409 `SIGNUP_APPROVAL_PENDING` (BIZ-175) | 🔒 수퍼관리자 | BID-ADMIN-006 |
 | PUT | /admin/admins/{memberId}/grade | 관리자 등급 바꾸기 `{ gradeId }`. 200 과 관리자 목록의 줄. 관리자가 아니면 404 `ADMIN_NOT_FOUND`, 등급이 없으면 404 `ADMIN_GRADE_NOT_FOUND`, 마지막 수퍼관리자를 다른 등급으로 바꾸면 409 `LAST_SUPER_ADMIN`. 같은 등급이면 바뀌는 것 없이 200 (BIZ-156) | 🔒 수퍼관리자 | BID-ADMIN-006 |
 | DELETE | /admin/admins/{memberId} | 관리자 해제. 204. 역할을 CUSTOMER 로, 등급을 비운다. 관리자가 아니면 404 `ADMIN_NOT_FOUND`, 마지막 수퍼관리자면 409 `LAST_SUPER_ADMIN` (BIZ-156, BIZ-157) | 🔒 수퍼관리자 | BID-ADMIN-006 |
 
