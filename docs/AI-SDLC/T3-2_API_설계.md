@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.75 | 최종 수정: 2026-12-16 | 관련 CR: CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.76 | 최종 수정: 2026-12-16 | 관련 CR: CR-227, CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -791,6 +791,8 @@ CR-137 전에 있던 `POST /opportunities/{id}/qualification-check`(AI 자격 �
 | GET | /admin/members/{memberId}/memberships | 그 고객의 회원 기간 이력, 시작일 늦은 순. 줄 `{ id, startsOn, endsOn, memo, createdByEmail, createdAt, current }`. current 는 오늘을 품은 기간이면 true (CR-157) | 🔒 ADMIN | BID-ADMIN-002 |
 | POST | /admin/members/{memberId}/memberships | 회원 기간 넣기 `{ startsOn, endsOn, memo }`. 201 과 넣은 줄. 끝일이 시작일보다 앞이면 400 `MEMBERSHIP_PERIOD_INVALID`, 없는 회원 404 `MEMBER_NOT_FOUND` (CR-157, BIZ-072) | 🔒 ADMIN | BID-ADMIN-002 |
 | DELETE | /admin/members/{memberId}/memberships/{membershipId} | 회원 기간 삭제. 204. 그 고객의 기간이 아니면 404 `MEMBERSHIP_NOT_FOUND` (CR-157) | 🔒 ADMIN | BID-ADMIN-002 |
+| GET | /admin/members/{memberId}/documents | 그 회원의 공통 서류함 줄 목록 `[{ documentId, category, title, fileName, fileSize, registeredOn, viewAs }]`. 고정 칸 일곱 줄(사업자등록증, 사업자등록증명원 국문과 영문, 지명원·회사소개 PPT 국문과 영문, 재무제표, 인허가증)이 먼저이고 기타 서류가 최근 등록 순으로 뒤에 온다. 올리지 않은 고정 칸은 category 와 title 만 싣는다. title 은 고정 칸이면 분류 이름(국문·영문 칸은 "(국문)", "(영문)" 을 붙임), 기타면 문서 제목이다. registeredOn 은 `yyyy-MM-dd`. viewAs 는 브라우저에서 여는 형식(`application/pdf`, `image/jpeg`, `image/png`)이고 그 밖의 파일은 싣지 않는다. 없는 회원 404 `MEMBER_NOT_FOUND` (CR-227, BIZ-173) | 🔒 ADMIN | BID-ADMIN-002 |
+| GET | /admin/members/{memberId}/documents/{documentId}/file | 서류 원본. 항상 내려받기(attachment), `application/octet-stream`, nosniff, no-store. 그 회원의 서류가 아니거나 저장본이 없으면 404 `MEMBER_DOCUMENT_NOT_FOUND`, 없는 회원 404 `MEMBER_NOT_FOUND` (CR-227, BIZ-173) | 🔒 ADMIN | BID-ADMIN-002 |
 
 - **변경 (CR-207)**: 목록과 상세의 회원 줄에 `adminGradeName`(관리자면 등급 이름, 고객이면 싣지 않음)을 더한다. 역할과 등급은 이 API 로 바꾸지 않는다
 
