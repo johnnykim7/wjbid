@@ -77,9 +77,6 @@ public class BusinessRegistrationCheck extends BaseEntity {
     @Column(name = "read_finished_at")
     private LocalDateTime readFinishedAt;
 
-    @Column(name = "workflow_run_id", length = 100)
-    private String workflowRunId;
-
     @Column(name = "input_business_number", length = 20)
     private String inputBusinessNumber;
 
@@ -135,10 +132,6 @@ public class BusinessRegistrationCheck extends BaseEntity {
         String url = storageUrl;
         storageUrl = null;
         return url;
-    }
-
-    public void recordRun(String workflowRunId) {
-        this.workflowRunId = workflowRunId;
     }
 
     public void finishRead(ReadValues values, LocalDateTime at) {

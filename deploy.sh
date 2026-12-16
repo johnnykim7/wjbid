@@ -9,6 +9,7 @@
 #   └── logs/
 #
 # BE 는 jre 이미지에 jar 를 볼륨 마운트하는 방식 → 이미지 빌드 불필요.
+# 사업자등록증 읽기 서비스(CR-228)만 registration-reader/ 로 서버에서 이미지를 만든다.
 # jar(+compose) 교체 후 컨테이너만 재기동(--force-recreate).
 #
 # 사용법: ./deploy.sh         (FE + BE 모두)
@@ -48,9 +49,10 @@ deploy_be() {
   if [ -z "$FAT_JAR" ]; then echo "❌ fat jar 를 찾을 수 없습니다"; exit 1; fi
   echo "  jar = $FAT_JAR"
   ssh_run "mkdir -p $REMOTE"
+  tar -C registration-reader --exclude tests -cf - . | ssh_run "docker build -q -t wjbid-registration-reader -"
   scp_send "$FAT_JAR"             "$SERVER:$REMOTE/bidding-agency.jar"
   scp_send docker-compose.prod.yml "$SERVER:$REMOTE/docker-compose.yml"
-  ssh_run "cd $REMOTE && docker compose up -d --force-recreate bidding-agency"
+  ssh_run "cd $REMOTE && { docker compose up -d registration-reader || echo '등록증 읽기 서비스를 띄우지 못했습니다'; } && docker compose up -d --force-recreate bidding-agency"
   echo "✅ BE 완료 → $REMOTE/bidding-agency.jar"
 }
 

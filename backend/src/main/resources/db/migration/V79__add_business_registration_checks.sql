@@ -14,7 +14,6 @@ CREATE TABLE business_registration_checks (
     read_representative_name VARCHAR(100) NULL,
     read_opened_on DATE NULL,
     read_finished_at DATETIME(6) NULL,
-    workflow_run_id VARCHAR(100) NULL,
     input_business_number VARCHAR(20) NULL,
     input_representative_name VARCHAR(100) NULL,
     input_opened_on DATE NULL,

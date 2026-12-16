@@ -124,13 +124,18 @@ app:
   async:
     translation:
       queue-capacity: ${TRANSLATION_QUEUE_CAPACITY:1000}
-    # 가입 화면 사업자등록증 읽기 (CR-228)
+    # 가입 화면 사업자등록증 읽기 (CR-228). 읽기 서비스가 한 번에 한 장만 읽는다
     business-read:
-      threads: ${BUSINESS_READ_THREADS:2}
+      threads: ${BUSINESS_READ_THREADS:1}
       queue-capacity: ${BUSINESS_READ_QUEUE_CAPACITY:100}
   # 가입으로 이어지지 않은 사업자등록증 확인을 지우는 때 (CR-228, POL-049)
   signup-check:
     sweep-cron: ${SIGNUP_CHECK_SWEEP_CRON:0 25 * * * *}
+  # 같은 서버에서 도는 사업자등록증 읽기 서비스 (CR-228, registration-reader/)
+  registration-reader:
+    base-url: ${REGISTRATION_READER_URL:http://localhost:8422}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 60000
   # 국세청 사업자등록정보 진위확인, 공공데이터포털 15081808 (CR-228). 서비스키는 서버 .env 에만 둔다
   nts:
     base-url: ${NTS_BASE_URL:https://api.odcloud.kr/api/nts-businessman/v1}
@@ -233,11 +238,6 @@ app:
       opportunity-title-translation: ${AIMBASE_WF_OPP_TITLE_TRANSLATION:translate-opportunity-title}
       # CR-215: 문서 판 한글 번역 (관리자 검토용)
       document-translation: ${AIMBASE_WF_DOCUMENT_TRANSLATION:translate-bid-document}
-      business-registration-read: ${AIMBASE_WF_BUSINESS_REGISTRATION_READ:business-registration-read}  # CR-228
-    # CR-228: 고객이 가입 화면에서 기다리므로 공통 폴링보다 촘촘히 보고 일찍 포기한다
-    business-registration-read:
-      poll-interval-ms: ${BUSINESS_READ_POLL_INTERVAL_MS:2000}
-      poll-max-attempts: ${BUSINESS_READ_POLL_MAX_ATTEMPTS:150}
 
   # AI 설정 (자동화 + Multi-Provider)
   ai:

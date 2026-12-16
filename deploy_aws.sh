@@ -12,6 +12,7 @@
 #   admin-console/        관리자 화면 (nginx /admin/)
 #   storage/, logs/       건드리지 않는다
 # 바꾸기 전 것은 이름 끝에 .prev 를 붙여 한 벌 남긴다.
+# 사업자등록증 읽기 서비스(CR-228)는 레포 registration-reader/ 로 서버에서 이미지를 만든다. be 에 들어 있다.
 #
 # 사용법: ./deploy_aws.sh [all|fe|be] [커밋]
 #   ./deploy_aws.sh             HEAD 를 BE, FE 순서로
@@ -85,7 +86,16 @@ wait_health() {
   exit 1
 }
 
+# 실패하면 앱을 바꾸기 전에 멈추도록 이미지를 먼저 만든다. 바뀐 것이 없으면 만들어 둔 것을 그대로 쓴다
+build_reader() {
+  # 이 서비스가 생기기 전 커밋
+  if [ ! -d "$WT/registration-reader" ]; then return 0; fi
+  echo "[등록증 읽기 서비스 이미지]"
+  tar -C "$WT/registration-reader" --exclude tests -cf - . | ssh_run "docker build -q -t wjbid-registration-reader -"
+}
+
 deploy_be() {
+  build_reader
   echo "[BE 배포]"
   scp_send "$JAR" "$SERVER:$REMOTE/bidding-agency.jar.new"
   scp_send "$WT/docker-compose.aws.yml" "$SERVER:$REMOTE/docker-compose.yml.new"
@@ -94,8 +104,10 @@ deploy_be() {
   ssh_run "cd $REMOTE \
     && mv bidding-agency.jar bidding-agency.jar.prev && mv bidding-agency.jar.new bidding-agency.jar \
     && mv docker-compose.yml docker-compose.yml.prev && mv docker-compose.yml.new docker-compose.yml \
+    && { docker compose up -d registration-reader || echo '등록증 읽기 서비스를 띄우지 못했습니다. 가입은 승인 대기로 접수됩니다'; } \
     && docker compose up -d --force-recreate bidding-agency"
   wait_health
+  ssh_run "cd $REMOTE && docker compose ps --format '{{.Service}} {{.Status}}'"
 }
 
 deploy_fe() {

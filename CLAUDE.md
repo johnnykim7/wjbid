@@ -24,6 +24,13 @@ cd frontend/customer-portal && npm install && npm run dev   # 고객 포털 (:31
 cd frontend/admin-console && npm install && npm run dev     # 관리자 콘솔 (:3184)
 ```
 
+### 사업자등록증 읽기 서비스 (CR-228)
+```bash
+cd registration-reader
+docker build -t wjbid-registration-reader . && docker run --rm -p 127.0.0.1:8422:8000 wjbid-registration-reader  # 앱이 부르는 로컬 포트 8422
+MODEL_DIR=<모델 폴더> python -m pytest tests    # 모델 두 개의 주소는 Dockerfile 에 있다
+```
+
 ### 인프라 의존성
 - MariaDB: `59.8.160.12:3306` (DB: bidding_agency) — 별도 Docker 불필요
 - Redis: `59.8.160.12:6379`

@@ -50,7 +50,7 @@ export function BusinessFileField({ id, email, ticket, enabled, onToken, onRead,
         if (data.readStatus === 'READ') {
           onRead({
             companyName: data.companyName ?? '',
-            businessRegistrationNumber: data.businessRegistrationNumber ?? '',
+            businessRegistrationNumber: (data.businessRegistrationNumber ?? '').replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3'),
             representativeName: data.representativeName ?? '',
             openedOn: data.openedOn ?? '',
           })

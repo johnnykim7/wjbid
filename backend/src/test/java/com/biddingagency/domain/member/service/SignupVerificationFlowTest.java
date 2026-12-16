@@ -30,12 +30,11 @@ import com.biddingagency.domain.member.repository.MemberRepository;
 import com.biddingagency.domain.member.repository.MemberSocialAccountRepository;
 import com.biddingagency.domain.member.repository.SnsTicketRepository;
 import com.biddingagency.domain.setting.service.SystemSettingService;
-import com.biddingagency.integration.llmplatform.LLMPlatformClient;
-import com.biddingagency.integration.llmplatform.LLMPlatformException;
-import com.biddingagency.integration.llmplatform.dto.WorkflowRunResponse;
 import com.biddingagency.integration.notification.BpNotificationClient;
 import com.biddingagency.integration.nts.NtsBusinessClient;
 import com.biddingagency.integration.nts.NtsBusinessClient.NtsCheck;
+import com.biddingagency.integration.registration.RegistrationReaderClient;
+import com.biddingagency.integration.registration.RegistrationReaderClient.Registration;
 import com.biddingagency.integration.storage.StorageService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +55,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -75,7 +75,6 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -120,7 +119,7 @@ class SignupVerificationFlowTest {
 
     private final StorageService storage = mock(StorageService.class);
     private final NtsBusinessClient nts = mock(NtsBusinessClient.class);
-    private final LLMPlatformClient ai = mock(LLMPlatformClient.class);
+    private final RegistrationReaderClient readerClient = mock(RegistrationReaderClient.class);
     private final List<Object> events = new ArrayList<>();
 
     private TransactionTemplate tx;
@@ -165,7 +164,7 @@ class SignupVerificationFlowTest {
                 policy, events::add, clock, transactionManager);
         approval = new SignupApprovalService(checkRepository, memberRepository, consentRepository, documentRepository,
                 socialAccountRepository, storage, nts, events::add, tx, clock);
-        reader = new BusinessRegistrationReader(checkRepository, signup, documents, storage, ai, tx, Runnable::run, clock);
+        reader = new BusinessRegistrationReader(checkRepository, signup, documents, storage, readerClient, Runnable::run, clock);
     }
 
     private void verifiedCode(String email, Duration later) {
@@ -228,18 +227,6 @@ class SignupVerificationFlowTest {
 
     private <T> List<T> sent(Class<T> type) {
         return events.stream().filter(type::isInstance).map(type::cast).toList();
-    }
-
-    private static WorkflowRunResponse aiAnswer(Map<String, Object> data) {
-        WorkflowRunResponse run = new WorkflowRunResponse();
-        run.setId("run-1");
-        run.setStepResults(Map.of("read", Map.of("structured_data", data)));
-        return run;
-    }
-
-    private void aiAnswers(Map<String, Object> data) {
-        given(ai.uploadAttachment(any(), any(), any(), any())).willReturn("att-1");
-        given(ai.runBusinessRegistrationRead(any(), any(), any())).willReturn(aiAnswer(data));
     }
 
     @Test
@@ -309,8 +296,8 @@ class SignupVerificationFlowTest {
     @Test
     @DisplayName("TC-AUTH-053 읽기결과_빈값과공동대표")
     void 읽기결과_빈값과공동대표() {
-        aiAnswers(Map.of("isBusinessRegistration", true, "companyName", "한빛환경", "businessNumber", "123-45-67890",
-                "representativeNames", List.of("김민수", "이영희"), "openedOn", ""));
+        given(readerClient.read(any(), any())).willReturn(
+                new Registration(true, "한빛환경", "123-45-67890", List.of("김민수", "이영희"), ""));
         String token = uploadPdf();
 
         reader.read(check().getId());
@@ -322,21 +309,21 @@ class SignupVerificationFlowTest {
         assertThat(read.getReadBusinessNumber()).isEqualTo(NUMBER);
     }
 
-    @ParameterizedTest(name = "TC-AUTH-054 읽기_첨부세션으로실행하고삭제 실행성공={0}")
+    @ParameterizedTest(name = "TC-AUTH-054 읽기_성공과실패 성공={0}")
     @ValueSource(booleans = {true, false})
-    void 읽기_첨부세션으로실행하고삭제(boolean success) {
-        aiAnswers(Map.of("isBusinessRegistration", true));
-        if (!success) {
-            given(ai.runBusinessRegistrationRead(any(), any(), any())).willThrow(new LLMPlatformException("실패"));
+    void 읽기_성공과실패(boolean success) {
+        byte[] content = "%PDF-1.4".getBytes(StandardCharsets.UTF_8);
+        given(storage.load(any())).willReturn(content);
+        if (success) {
+            given(readerClient.read(any(), any())).willReturn(new Registration(true, "", "", List.of(), ""));
+        } else {
+            given(readerClient.read(any(), any())).willThrow(new ResourceAccessException("연결 안 됨"));
         }
         uploadPdf();
-        String session = "brn-" + check().getId();
 
         reader.read(check().getId());
 
-        verify(ai).uploadAttachment(eq(session), eq("business-registration.pdf"), eq("application/pdf"), any());
-        verify(ai).runBusinessRegistrationRead(eq(session), eq(List.of("att-1")), any());
-        verify(ai).deleteAttachment(session, "att-1");
+        verify(readerClient).read(content, "application/pdf");
         assertThat(check().getReadStatus()).isEqualTo(success ? BusinessReadStatus.READ : BusinessReadStatus.FAILED);
     }
 
