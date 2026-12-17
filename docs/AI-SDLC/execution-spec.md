@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.62 | 최종 수정: 2026-12-17 | 관련 CR: CR-229, CR-228, CR-227, CR-226, CR-224, CR-221, CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.63 | 최종 수정: 2026-12-18 | 관련 CR: CR-230, CR-229, CR-228, CR-227, CR-226, CR-224, CR-221, CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -114,7 +114,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 | P. 메뉴 속 화면 | ~~21~~ 20 | 속페이지 틀, 항목별 준비 안내, 등록·컨설팅 서비스 안내, ~~입찰 교실 4화면~~ 교육 3화면(CR-147: 무료 입찰 교실 폐기, 교육 자료·용어 사전·서식 모음은 고객센터 묶음) (CR-133, T1-1 R 모듈). 있는 데이터로 여는 6화면과 모은 공고 목록·집계 API 6개 (CR-135). 낙찰 업체 저장과 지난 낙찰 다시 받기, 낙찰 업체, 기지 관리와 기지별 지도, 서류 만료일과 유효기간 알림, 만료 메일 (CR-136, T1-1 T 모듈) | O. 고객센터(상담 신청), B. 공고 수집(모은 공고 읽기만, CR-136 은 낙찰 칸 저장), H. 알림(만료 메일, bp-notification) |
 | V. 미 연방 계약 자료 | ~~10~~ 4 | USAspending 매일 받기와 옵션 끝날짜 받기, 받기 기록, ~~계약 구분(예측)과 근거, 다음 달 공고, 재발주 달력, 회원 계약과 옵션 연장 알림, 계약 끝 메일,~~ 낙찰가 범위 (CR-142, T1-1 V 모듈. CR-147 에서 재발주 예측, 회원 계약, 계약 끝 메일 폐기) | USAspending.gov API, ~~H. 알림(계약 끝 메일, bp-notification),~~ C. 공고 열람(공고 업종 코드 읽기) |
 | U. 제출 전 검사 | 5 | 요구 항목을 공고 분석에서 채우기, 내 입찰 건과 건별 제출 전 검사, 요구 서류 올리기와 서류함에서 고르기, 형식·쪽수 판정 (CR-141, T1-1 U 모듈). AI 요구사항 추출과 MCP save_requirements 걷어냄 | MinIO, O. 고객센터(검토 신청) |
-| W. 서류함 고정 칸 | 1 | 서류함 고정 다섯 칸과 국문·영문 칸, 영문 먼저 고르기(BIZ-065), 가장 긴 낱말 분류 찾기(BIZ-066) (CR-147, T1-1 W 모듈) | 없음 |
+| W. 서류함 고정 칸 | 1 | 서류함 고정 다섯 칸과 국문·영문 칸, 영문 먼저 고르기(BIZ-065), 가장 긴 낱말 분류 찾기(BIZ-066) (CR-147, T1-1 W 모듈). 올린 서류 원본 열기와 내려받기(BIZ-173, CR-230) | 없음 |
 | AA. 검색 노출과 광고 전환추적 | ~~5~~ 10 | 검색 사이트 소유확인 표시, 사이트 설명 문구, robots.txt 와 사이트맵, 광고 전환추적, 처리방침 자동 수집 장치와 행태정보 조항 (CR-224). 공개 화면 32개를 빌드 때 화면별 HTML 로 미리 그리기(`npm run build` 끝에 `scripts/prerender.mjs`), 없는 주소 404 안내, 링크 미리보기 대표 이미지, nginx gzip, 준비 중 메뉴 숨김과 혜택 문구 (CR-226) | 네이버 전환추적, 구글 태그 |
 
 ---
@@ -602,6 +602,7 @@ sequenceDiagram
 | 사전 공고, 변경 공고, 공고문 예시, 최근 낙찰, 월별 동향, 업종별 발주 (CR-135) | `GET /opportunities/collected`, `/amendments`, `/sample`, `/awards`, `/stats/monthly`, `/stats/naics` | 로그인 없이. 모은 원본 공고를 읽기만 |
 | 낙찰 업체, 기지별 지도 (CR-136) | `GET /opportunities/awardees`, `/stats/bases`, `/stats/bases/{baseId}/opportunities` | 로그인 없이. 기지 목록이 비면 빈 상태 |
 | 유효기간 알림 (CR-136) | `GET /member-documents/expiry`, `PATCH /member-documents/{id}/expiry` | 로그인. 메일은 매일 09:00 Asia/Seoul 스케줄러 |
+| 공통 서류함 원본 (CR-230) | `GET /member-documents/{id}/file` | 로그인, 본인 서류만. PDF, JPG, PNG 는 새 탭, 그 밖은 내려받기 (BIZ-173) |
 | Admin 기지 관리, 지난 낙찰 공지 다시 받기 (CR-136) | `GET/POST/PUT/DELETE /admin/bases`, `GET /admin/bases/unmatched`, `POST /admin/opportunities/award-backfill` | 다시 받기는 SAM 검색 1회 |
 | 요금 안내 | `GET /pricing` | CR-129. CR-133 에서 속페이지 틀 안 |
 | 적격성 진단, 공고별 진단 (CR-137) | `GET /eligibility/notices`, `GET /eligibility/notices/{noticeId}`, `PUT /eligibility/notices/{noticeId}/answers/{itemNo}` | 로그인. 자격은 공고문 분석 결과를 읽고, 답만 저장(BIZ-032, BIZ-033) |

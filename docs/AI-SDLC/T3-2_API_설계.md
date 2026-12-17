@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.79 | 최종 수정: 2026-12-18 | 관련 CR: CR-229, CR-228, CR-227, CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.80 | 최종 수정: 2026-12-18 | 관련 CR: CR-230, CR-229, CR-228, CR-227, CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1170,7 +1170,7 @@ app.aimbase:
 | B-4. 기지 관리와 지난 낙찰 다시 받기 (Admin) | 6 | CR-136 |
 | B-6. 고객 화면 사진 (Admin) | 4 | CR-153 |
 | C-6. 고객 화면 사진 | 2 | CR-153 |
-| N. 회사 공통 서류함 | 7 | CR-125, CR-136 |
+| N. 회사 공통 서류함 | 8 | CR-125, CR-136, CR-230 |
 | D. 즐겨찾기 | 4 | 3 |
 | E. 자격 진단 | 4 | 3, CR-137, CR-140 |
 | F. 입찰 접수 | 7 | 4 |
@@ -1192,7 +1192,9 @@ app.aimbase:
 | CR-194. 제출 검사와 가격 표 | 10 | CR-194 |
 | CR-174. 전체 리뷰와 최종 파일 검사 | 5 | CR-174 |
 | K-2. 관리자 권한 (Admin) | 10 | CR-207 |
-| **합계** | **REST 176 + MCP 36 + SSE 2 + Aimbase 2** | |
+| **합계** | **REST 177 + MCP 36 + SSE 2 + Aimbase 2** | |
+
+> CR-230: N 에 서류 원본 하나를 더해 REST 177 이다. CR-227, CR-228, CR-229 에서 더한 API 는 이 표에 아직 들어 있지 않다.
 
 > CR-212: MCP 도구 셋(get_judge_issues, save_judgments, save_arbitration)을 더해 36 이다. REST 는 받지 않음 경로가 바뀌고 수는 그대로다.
 
@@ -1225,12 +1227,14 @@ app.aimbase:
 | POST | `/bid-requests/{bidRequestId}/required-document-slots/auto-fill` | 서류함에서 같은 카테고리 서류를 미충족 슬롯에 일괄 자동매칭(CR-125 2단계). CR-141: 슬롯 이름으로 서류함 분류를 찾고, 고객 올림 항목만, 그 입찰 건을 낸 회원만 |
 | GET | `/member-documents/expiry` | 서류별 만료 상태(CR-136). 응답: `alertDays[]`(POL-016, 꺼져 있으면 빈 배열), `soonDays`(가장 큰 알림 날, 꺼져 있으면 null), `today`(Asia/Seoul 날짜), `summary`(expired, soon, noDate, total), `documents[]`(id, category, categoryLabel, displayName, fileName, expiresOn, daysLeft, status, lastAlertedAt) |
 | PATCH | `/member-documents/{id}/expiry` | 만료일만 넣기·수정·삭제(CR-136). 본문 `{"expiresOn": "YYYY-MM-DD" 또는 null}`. 응답 MemberDocumentDto |
+| GET | `/member-documents/{id}/file` | 서류 원본(CR-230). 항상 내려받기(attachment), `application/octet-stream`, nosniff, no-store. 남의 서류이거나 저장본이 없으면 404 `MEMBER_DOCUMENT_NOT_FOUND`, 로그인하지 않으면 401 (BIZ-173) |
 
 - 응답 DTO: `MemberDocumentDto`(LAZY 폭발 방지) / `MemberDocumentVaultResponse`(fixedSlots[] + others[]).
 - 소유 검증: 타 member 문서 접근 시 403/404. auto-fill은 미충족(PENDING/MISSING) 슬롯만 대상, 이미 충족 슬롯 미덮어씀.
 - CR-136: POST·PUT 에 `expiresOn?`(YYYY-MM-DD) 를 더하고 MemberDocumentDto 에 `expiresOn` 을 싣는다. 날짜 형식이 틀리면 400.
 - CR-136 만료 상태(ExpiryStatus): `EXPIRED`(만료일이 오늘보다 앞), `SOON`(남은 날 0 이상 soonDays 이하), `OK`(그보다 많이 남음, 알림이 꺼져 있으면 0 이상 전부), `NONE`(만료일 없음). daysLeft = 만료일 - 오늘(Asia/Seoul). lastAlertedAt 은 이 서류의 알림 이력(DOCUMENT_EXPIRY) 중 보내기에 성공한 마지막 시각.
 - **변경 (CR-147)**: 고정 칸은 6슬롯에서 다섯 칸(BUSINESS_REGISTRATION, BUSINESS_REGISTRATION_CERTIFICATE, COMPANY_PROFILE, FINANCIAL_STATEMENT, LICENSE, 이 순서)이 된다. POST `/member-documents` 에 `language`(KO, EN)를 받는다. 국문·영문 칸(BUSINESS_REGISTRATION_CERTIFICATE, COMPANY_PROFILE)에 language 가 없으면 400(언어를 고르라는 안내), 다른 칸에 오면 무시하고 비워 둔다. 같은 칸·같은 언어로 다시 올리면 그 언어 서류만 바뀐다(BIZ-065). PUT `/member-documents/{id}` 는 그 서류의 분류와 언어를 그대로 둔다. GET `/member-documents` 응답의 `fixedSlots[]` 는 칸마다 `files[]` 를 낸다. `files[]` 한 줄은 `{ language(KO, EN 또는 null), document(서류 또는 null) }` 이고, 국문·영문 칸은 KO, EN 두 줄, 다른 칸은 language null 한 줄이다. MemberDocumentDto 에 `language` 를 더한다. auto-fill 처럼 분류로 서류 하나를 고를 때 국문·영문 칸은 EN 을 먼저, 없으면 KO 를 고른다(BIZ-065). 근거: 원문 "서류함 필요리스트", 사용자 10/11 20:01 /전승(정할 것 3)
+- **변경 (CR-230)**: MemberDocumentDto 에 `viewAs` 를 더한다. 브라우저에서 여는 형식(`application/pdf`, `image/jpeg`, `image/png`)이고 파일 이름 확장자로 정하며 그 밖의 파일은 싣지 않는다. 관리자 서류 목록의 `viewAs` 와 같은 값이다(BIZ-173)
 
 ## CR-194: 제출 검사와 가격 표
 
