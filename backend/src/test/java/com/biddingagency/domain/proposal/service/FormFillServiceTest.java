@@ -1,11 +1,14 @@
 package com.biddingagency.domain.proposal.service;
 
 import com.biddingagency.TestHelper;
+import com.biddingagency.domain.bid.entity.BidFormInput;
+import com.biddingagency.domain.bid.repository.BidFormInputRepository;
 import com.biddingagency.domain.bid.service.BidRequestService;
 import com.biddingagency.domain.compliance.repository.RequirementFulfillmentMapRepository;
 import com.biddingagency.domain.compliance.service.ComplianceFixture;
 import com.biddingagency.domain.document.service.BidDocumentService;
 import com.biddingagency.domain.notice.entity.Notice;
+import com.biddingagency.domain.proposal.entity.FormInputType;
 import com.biddingagency.domain.proposal.entity.ProposalBlock;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
 import com.biddingagency.domain.proposal.entity.SectionStatus;
@@ -42,7 +45,8 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
 /**
- * TC-DOC-436 ~ 451, 457 ~ 459: 정부 양식 절의 채움 검사와 본문 (CR-173, BIZ-132, BIZ-134, BIZ-135)
+ * TC-DOC-436 ~ 451, 457 ~ 459: 정부 양식 절의 채움 검사와 본문 (CR-173, BIZ-132, BIZ-134, BIZ-135).
+ * TC-DOC-750 ~ 759, 765: 고객이 정할 칸에 고객의 답을 넣은 본문 (CR-229, BIZ-177)
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -62,6 +66,7 @@ class FormFillServiceTest {
     @Mock private BidRequestService bidRequestService;
     @Mock private DocumentReadingService documentReadingService;
     @Mock private DocumentCompositionService documentCompositionService;
+    @Mock private BidFormInputRepository formInputRepository;
 
     private final ComplianceFixture f = new ComplianceFixture();
     private FormFillService service;
@@ -73,7 +78,7 @@ class FormFillServiceTest {
         ProposalService proposalService = new ProposalService(chapterRepository, sectionRepository, blockRepository,
                 verificationLogService, fulfillmentMapRepository);
         service = new FormFillService(proposalService, bidDocumentService, bidRequestService, documentReadingService,
-                documentCompositionService, verificationLogService);
+                documentCompositionService, verificationLogService, formInputRepository);
         section = formSection(FORM);
         given(chapterRepository.findById(f.chapter.getId())).willReturn(Optional.of(f.chapter));
         given(bidDocumentService.findById(f.document.getId())).willReturn(f.document);
@@ -262,10 +267,10 @@ class FormFillServiceTest {
     @Test
     @DisplayName("TC-DOC-448 본문_CLIENT_자리표시")
     void 본문_CLIENT_자리표시() {
-        save(client("Signature:", "Signature by authorized officer"));
+        save(client("CAGE Code:", "CAGE code is not on file"));
 
-        assertThat(List.<Object>of(boldTexts(), allText().contains("Signature: [Client data required: Signature by authorized officer] Date: ______")))
-                .containsExactly(List.of("[Client data required: Signature by authorized officer]"), true);
+        assertThat(List.<Object>of(boldTexts(), allText().endsWith("CAGE Code: [Client data required: CAGE code is not on file]")))
+                .containsExactly(List.of("[Client data required: CAGE code is not on file]"), true);
     }
 
     @Test
@@ -354,5 +359,173 @@ class FormFillServiceTest {
                 eq(section.getId()), any(), any(), eq(3));
         assertThat(List.<Object>of(same.isEmpty(), changed.isEmpty(), section.getStatus()))
                 .containsExactly(true, false, before);
+    }
+
+    // ─── 고객의 답 (CR-229) ──────────────────────────────────────────
+
+    /** 채움을 한 번 저장해 칸의 열쇠를 얻고, 고객의 답을 둔 뒤 같은 채움을 다시 저장한 본문 */
+    private String bodyWith(String text, BidFormInput.BidFormInputBuilder answer, Map<String, Object>... fills) {
+        section = formSection(text);
+        assertThat(save(fills).status()).isEqualTo("SAVED");
+        answered(0, answer);
+        savedBlocks.clear();
+        assertThat(save(fills).status()).isEqualTo("SAVED");
+        return allText();
+    }
+
+    private void answered(int fieldIndex, BidFormInput.BidFormInputBuilder answer) {
+        FormInputLayout.Field field = FormFillService.fields(section).get(fieldIndex);
+        given(formInputRepository.findByBidRequestId(f.bidRequest.getId())).willReturn(List.of(
+                answer.fieldKey(field.key()).inputType(field.type()).slotCount(field.slots().size()).build()));
+    }
+
+    private static BidFormInput.BidFormInputBuilder values(String... values) {
+        return BidFormInput.builder().valuesJson(List.of(values));
+    }
+
+    private static BidFormInput.BidFormInputBuilder choice(int index) {
+        return BidFormInput.builder().choiceIndex(index);
+    }
+
+    private FormInputType firstType() {
+        return FormFillService.fields(section).get(0).type();
+    }
+
+    private int unanswered() {
+        return FormFillService.unansweredCount(section, service.answers(f.bidRequest.getId()));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-750 서명자리_양식원문그대로_자리표시없음")
+    void 서명자리_양식원문그대로_자리표시없음() {
+        save(client("Signature:", "Signature by authorized officer"), client("Date:", "Date of signature by the offeror"));
+
+        assertThat(FormFillService.fields(section)).extracting(FormInputLayout.Field::type)
+                .containsExactly(FormInputType.SIGNATURE, FormInputType.SIGNATURE);
+        assertThat(plainText()).isEqualTo(FORM);
+        assertThat(unanswered()).isZero();
+    }
+
+    @Test
+    @DisplayName("TC-DOC-751 빈상자둘이어짐_선택_선택한상자에X")
+    void 빈상자둘이어짐_선택_선택한상자에X() {
+        String body = bodyWith("The Offeror represents that it [ ] will, [ ] will not provide covered equipment.",
+                choice(1), client("The Offeror represents that it", "The offeror decides this"));
+
+        assertThat(body).isEqualTo("The Offeror represents that it [ ] will, [X] will not provide covered equipment.");
+        assertThat(firstType()).isEqualTo(FormInputType.CHOICE);
+        assertThat(FormFillService.fields(section).get(0).slots()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-752 YesNo밑줄_선택_선택한밑줄에X")
+    void YesNo밑줄_선택_선택한밑줄에X() {
+        String body = bodyWith("Is this item imported? Yes ____ No ____", choice(0),
+                client("Is this item imported?", "The offeror decides this"));
+
+        assertThat(body).isEqualTo("Is this item imported? Yes [X] No ____");
+        assertThat(firstType()).isEqualTo(FormInputType.CHOICE);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-753 한줄밑줄여럿_빈칸마다값")
+    void 한줄밑줄여럿_빈칸마다값() {
+        String body = bodyWith("Regular Gasoline: Unit Price $____ Tax $____ Total $____", values("1.20", "0.30", "1.50"),
+                client("Regular Gasoline:", "The offeror sets the amounts"));
+
+        assertThat(body).isEqualTo("Regular Gasoline: Unit Price $1.20 Tax $0.30 Total $1.50");
+        assertThat(boldTexts()).containsExactly("1.20", "0.30", "1.50");
+        assertThat(FormFillService.fields(section).get(0).slots()).extracting(FormInputLayout.Slot::label)
+                .containsExactly("Regular Gasoline: Unit Price $", "Tax $", "Total $");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-754 밑줄없음_채울자리바로뒤에값")
+    void 밑줄없음_채울자리바로뒤에값() {
+        String body = bodyWith("Name of Offeror:\nAddress", values("Sample Trading Co."),
+                client("Name of Offeror:", "The offeror enters the name"));
+
+        assertThat(body).isEqualTo("Name of Offeror: Sample Trading Co.\nAddress");
+        assertThat(firstType()).isEqualTo(FormInputType.AFTER);
+        assertThat(boldTexts()).containsExactly(" Sample Trading Co.");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-755 빈칸일부만답함_답한칸이고비운밑줄은원문")
+    void 빈칸일부만답함_답한칸이고비운밑줄은원문() {
+        String body = bodyWith("Unit Price $____ Tax $____ Total $____", values("0", "", "120.00"),
+                client("Unit Price", "The offeror sets the amounts"));
+
+        assertThat(body).isEqualTo("Unit Price $0 Tax $____ Total $120.00");
+        assertThat(unanswered()).isZero();
+    }
+
+    @Test
+    @DisplayName("TC-DOC-756 비워둠_양식원문그대로")
+    void 비워둠_양식원문그대로() {
+        String form = "Unit Price $____ Tax $____ Total $____";
+        String body = bodyWith(form, BidFormInput.builder().leftBlank(true),
+                client("Unit Price", "The offeror sets the amounts"));
+
+        assertThat(body).isEqualTo(form);
+        assertThat(boldTexts()).isEmpty();
+        assertThat(unanswered()).isZero();
+    }
+
+    @Test
+    @DisplayName("TC-DOC-757 AI가절을다시씀_같은칸이면답이다시들어감")
+    void AI가절을다시씀_같은칸이면답이다시들어감() {
+        section = formSection("(a) Place of performance for this offer: ______");
+        save(client("(a) Place of performance for this offer:", "Not in the company file"));
+        answered(0, values("Pyeongtaek, Korea"));
+        savedBlocks.clear();
+
+        save(client("performance for this offer:", "The offeror must state the place of performance"));
+
+        assertThat(allText()).isEqualTo("(a) Place of performance for this offer: Pyeongtaek, Korea");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-758 칸종류나밑줄수가달라짐_답을쓰지않고자리표시")
+    void 칸종류나밑줄수가달라짐_답을쓰지않고자리표시() {
+        section = formSection("Unit Price $____ Tax $____ Total $____");
+        save(client("Unit Price", "The offeror sets the amounts"));
+        answered(0, values("1", "2", "3"));
+        savedBlocks.clear();
+
+        save(client("Unit Price", "The offeror sets the amounts"), client("Total $", "The offeror sets the total"));
+
+        assertThat(allText()).startsWith("Unit Price $[Client data required: The offeror sets the amounts] Tax $____");
+        assertThat(unanswered()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-759 AI가근거값으로채움_AI값을씀")
+    void AI가근거값으로채움_AI값을씀() {
+        section = formSection("UEI: ______");
+        save(client("UEI:", "UEI is not on file"));
+        answered(0, values("CUSTOMERVALUE"));
+        savedBlocks.clear();
+
+        save(fill("UEI:", "TEXT", "XBY4J73A66M4", "COMPANY", "uei"));
+
+        assertThat(allText()).isEqualTo("UEI: XBY4J73A66M4");
+        assertThat(FormFillService.fields(section)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("TC-DOC-765 saveFormFills_labelKo_고객칸에만남음")
+    void saveFormFills_labelKo_고객칸에만남음() {
+        Map<String, Object> named = client("CAGE Code:", "CAGE code is not on file");
+        named.put("labelKo", "케이지 코드 " + "가".repeat(120));
+        Map<String, Object> company = fill("UEI:", "TEXT", "XBY4J73A66M4", "COMPANY", "uei");
+        company.put("labelKo", "고유 식별 번호");
+
+        FormFillService.Result result = save(named, client("Offeror Name:", "Legal name is not on file"), company);
+
+        assertThat(result.status()).isEqualTo("SAVED");
+        assertThat(FormFillService.fields(section)).extracting(FormInputLayout.Field::labelKo)
+                .containsExactly(null, "케이지 코드 " + "가".repeat(93));
+        assertThat(section.getFormFillsJson()).filteredOn(m -> m.containsKey("labelKo")).hasSize(1);
     }
 }

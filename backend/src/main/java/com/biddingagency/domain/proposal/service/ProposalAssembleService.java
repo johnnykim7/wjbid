@@ -49,6 +49,7 @@ public class ProposalAssembleService {
     private final ProposalService proposalService;
     private final DocumentVersionService documentVersionService;
     private final BidDocumentService bidDocumentService;
+    private final FormFillService formFillService;
     private final ApplicationEventPublisher eventPublisher;
 
     /** 관리자 다시 묶기를 막는 사유 (BIZ-164) */
@@ -75,8 +76,8 @@ public class ProposalAssembleService {
     }
 
     /**
-     * 관리자가 AI 없이 지금 절 본문으로 다시 묶는다 (CR-210 13차, BIZ-164).
-     * 묶은 글이 마지막 버전과 같으면 새 버전을 만들지 않는다. 누른 관리자가 결과를 화면에서 보므로 문서 생성 완료 알림은 보내지 않는다.
+     * AI 없이 지금 절 본문으로 다시 묶는다 (CR-210 13차, BIZ-164). 관리자의 다시 묶기와 고객의 정부 양식 저장이 부른다.
+     * 묶은 글이 마지막 버전과 같으면 새 버전을 만들지 않는다. 누른 사람이 결과를 화면에서 보므로 문서 생성 완료 알림은 보내지 않는다.
      */
     @Transactional
     public Reassembly reassemble(UUID documentId, UUID editorId) {
@@ -88,12 +89,14 @@ public class ProposalAssembleService {
         if (blocker != null) {
             return new Reassembly(blocker, latestNo, false);
         }
+        // BIZ-177: 정부 양식 절은 고객의 답과 지금 규칙으로 본문을 다시 만든 뒤 묶는다
+        formFillService.rebuildBodies(documentId, formFillService.answers(document.getBidRequest().getId()));
         Map<String, Object> built = buildDocument(tree);
         if (latest.isPresent() && sameContent(latest.get().getContentJson(), built)) {
             return new Reassembly(null, latestNo, false);
         }
         BidDocumentVersion version = documentVersionService.saveVersion(documentId, built, CHANGE_SUMMARY, editorId);
-        log.info("[CR-210] 관리자 다시 묶기: documentId={}, version={}", documentId, version.getVersionNo());
+        log.info("[CR-210] 다시 묶기: documentId={}, version={}", documentId, version.getVersionNo());
         return new Reassembly(null, version.getVersionNo(), true);
     }
 

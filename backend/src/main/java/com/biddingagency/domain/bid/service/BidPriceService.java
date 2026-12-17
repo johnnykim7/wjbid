@@ -2,7 +2,6 @@ package com.biddingagency.domain.bid.service;
 
 import com.biddingagency.domain.bid.entity.BidPriceInput;
 import com.biddingagency.domain.bid.entity.BidRequest;
-import com.biddingagency.domain.bid.entity.BidRequestState;
 import com.biddingagency.domain.bid.repository.BidPriceInputRepository;
 import com.biddingagency.domain.member.entity.Member;
 import com.biddingagency.domain.notice.entity.Notice;
@@ -22,7 +21,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,9 +40,6 @@ public class BidPriceService {
     public static final String INCOMPLETE = "INCOMPLETE";
     public static final String COMPLETE = "COMPLETE";
 
-    private static final Set<BidRequestState> LOCKED = EnumSet.of(
-            BidRequestState.CONFIRMED, BidRequestState.SUBMITTED,
-            BidRequestState.AWARDED, BidRequestState.NOT_AWARDED, BidRequestState.CLOSED);
     private static final int MAX_SCALE = 6;
     private static final int MAX_INTEGER_DIGITS = 14;
     /** 고객 내보내기는 한글이고 관리자 내보내기는 공고에 내는 파일이라 영문이다 (CR-174, BIZ-148) */
@@ -64,7 +59,7 @@ public class BidPriceService {
     @Transactional(readOnly = true)
     public PriceTable customerTable(UUID bidRequestId, Member viewer) {
         BidRequest bidRequest = bidRequestService.findAccessible(bidRequestId, viewer);
-        return build(bidRequest, !LOCKED.contains(bidRequest.getState()));
+        return build(bidRequest, !bidRequest.getState().isConfirmedOrLater());
     }
 
     @Transactional(readOnly = true)
@@ -75,7 +70,7 @@ public class BidPriceService {
     @Transactional
     public PriceTable save(UUID bidRequestId, Member viewer, String updatedBy, List<UnitPrice> unitPrices) {
         BidRequest bidRequest = bidRequestService.findAccessible(bidRequestId, viewer);
-        if (LOCKED.contains(bidRequest.getState())) {
+        if (bidRequest.getState().isConfirmedOrLater()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "확정된 건의 단가는 바꿀 수 없습니다");
         }
         Set<String> known = new java.util.HashSet<>();

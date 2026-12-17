@@ -226,6 +226,24 @@ public class ProposalService {
         return blockRepository.findBySectionIdOrderByOrderNoAsc(sectionId);
     }
 
+    /**
+     * 정부 양식 절의 본문만 바꾼다 (CR-229, BIZ-177). 절 상태는 그대로 두어 다시 작성 대상 표시가 남는다.
+     * 글이 같으면 블록을 바꾸지 않고 false 를 돌려준다
+     */
+    @Transactional
+    public boolean replaceFormBody(UUID sectionId, List<BlockInput> blocks) {
+        ProposalSection section = getSection(sectionId);
+        if (section.isLocked()) {
+            throw new IllegalStateException("Cannot replace blocks of LOCKED section: " + sectionId);
+        }
+        List<Map<String, Object>> current = getBlocks(sectionId).stream().map(ProposalBlock::getContentJson).toList();
+        if (current.equals(blocks.stream().map(BlockInput::contentJson).toList())) {
+            return false;
+        }
+        writeBlocks(sectionId, blocks);
+        return true;
+    }
+
     private void writeBlocks(UUID sectionId, List<BlockInput> blocks) {
         blockRepository.deleteBySectionId(sectionId);
         blockRepository.flush();

@@ -111,6 +111,9 @@ public final class SettingKey {
     /** 키 교체 창의 SAM.gov 키 발급 화면 주소. 비면 단추를 숨기고 안내 그림만 보인다 (POL-044, CR-203) */
     public static final String SAM_KEY_ISSUE_URL = "SAM_KEY_ISSUE_URL";
 
+    /** 정부 양식 입력에서 값 하나의 글자 수 상한. 비었거나 1 보다 작으면 500 (POL-050, CR-229) */
+    public static final String FORM_INPUT_MAX_LENGTH = "FORM_INPUT_MAX_LENGTH";
+
     private SettingKey() {
     }
 }

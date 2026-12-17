@@ -1445,4 +1445,22 @@ class ProposalMcpToolTest {
             assertThat((String) definition.get("description")).as(name).contains("holder");
         }
     }
+
+    @Test
+    @DisplayName("TC-DOC-765 saveFormFills_labelKo_선택인자")
+    void saveFormFills_labelKo_선택인자() throws Exception {
+        UUID sectionId = UUID.randomUUID();
+        List<Map<String, Object>> fills = List.of(
+                Map.of("anchor", "Total", "kind", "TEXT", "source", "CLIENT", "reason", "The offeror sets it", "labelKo", "합계 금액"),
+                Map.of("anchor", "Tax", "kind", "TEXT", "source", "CLIENT", "reason", "The offeror sets it"));
+        given(formFillService.save(sectionId, fills)).willReturn(new FormFillService.Result("SAVED", List.of(), 0, 2));
+
+        JsonNode result = objectMapper.readTree(tool.saveFormFills(Map.of("sectionId", sectionId.toString(), "fills", fills)));
+
+        JsonNode schema = ProposalMcpTool.TOOL_DEFINITIONS.stream().filter(t -> "save_form_fills".equals(t.get("name")))
+                .map(t -> objectMapper.<JsonNode>valueToTree(t)).findFirst().orElseThrow();
+        assertThat(result.get("status").asText()).isEqualTo("SAVED");
+        assertThat(schema.findValue("items").get("properties").has("labelKo")).isTrue();
+        assertThat(schema.findValue("items").path("required").toString()).doesNotContain("labelKo");
+    }
 }

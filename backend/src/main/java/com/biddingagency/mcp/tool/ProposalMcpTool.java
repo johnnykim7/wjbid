@@ -240,6 +240,8 @@ public class ProposalMcpTool {
                     "source 는 COMPANY(get_section_context 의 company, sourceKey 는 칸 이름), FACT(sourceDocuments 의 사실, readingId 와 sourceKey 는 사실 key), " +
                     "NOTICE(noticeFacts 의 사실, sourceKey 는 사실 key), CLIENT(고객이 정할 칸, reason 에 이유) 가운데 하나입니다. " +
                     "서명, 서명 날짜, 서명자 이름과 직위는 언제나 CLIENT 입니다. 해당 여부를 선택하는 표명은 고객 서류나 공고 사실에 그 답이 적혀 있을 때만 CHECK 하고 아니면 CLIENT 입니다. " +
+                    "CLIENT 줄은 고객이 화면에서 답하므로 줄마다 labelKo 에 무엇을 적거나 선택하는 칸인지 한글로 짧게 적으세요. " +
+                    "선택 상자가 있는 줄은 줄마다 채움을 따로 두고 anchor 를 첫 상자 바로 앞의 글로 하세요. " +
                     "공고가 일부 자리만 채우라고 하면 그 자리만 채우세요. 영문 양식이라 value 와 reason 은 영문입니다. " +
                     "법인명과 주소는 고객 서류의 SAM.gov 등록 사실을 먼저 쓰고, 회원 회사 칸 값이 한글이면 CLIENT 로 두세요. " +
                     "anchor 가 없거나 두 번 나옴, 두 채움의 자리가 겹침, COMPANY, FACT, NOTICE 의 value 가 그 출처 값에 글자 그대로 없음, 서명 자리에 CLIENT 가 아닌 채움, " +
@@ -261,7 +263,8 @@ public class ProposalMcpTool {
                                 "source", Map.of("type", "string", "description", "COMPANY | FACT | NOTICE | CLIENT"),
                                 "sourceKey", Map.of("type", "string", "description", "COMPANY 면 company 칸 이름, FACT 와 NOTICE 면 사실 key"),
                                 "readingId", Map.of("type", "string", "description", "FACT 면 sourceDocuments 의 readingId"),
-                                "reason", Map.of("type", "string", "description", "CLIENT 면 고객이 정해야 하는 이유(영문)")
+                                "reason", Map.of("type", "string", "description", "CLIENT 면 고객이 정해야 하는 이유(영문)"),
+                                "labelKo", Map.of("type", "string", "description", "CLIENT 면 고객 화면에 보일 그 칸의 한글 이름(100자 이하)")
                             )
                         ))
                     )

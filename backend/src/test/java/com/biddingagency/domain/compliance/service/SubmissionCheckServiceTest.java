@@ -889,4 +889,48 @@ class SubmissionCheckServiceTest {
 
         assertThat(lineOf(service.check(bidRequestId), "REQ-001").status()).isEqualTo("NOT_CHECKED");
     }
+
+    @Test
+    @DisplayName("TC-DOC-766 고객작성필요_답하지않은칸만셈")
+    void 고객작성필요_답하지않은칸만셈() {
+        line("REQ-030", RequirementLevel.SHALL, "SYSTEM_FORM");
+        line("REQ-031", RequirementLevel.SHALL, "SYSTEM_FORM");
+        String text = "Place: ____\nOwner: ____\nSignature: ____";
+        ProposalSection answeredForm = clientForm("REQ-030", text, "Place:", "Owner:", "Signature:");
+        ProposalSection openForm = clientForm("REQ-031", text + "\nPhone: ____", "Place:", "Owner:", "Signature:", "Phone:");
+        givenFormsDocument(answeredForm, openForm);
+        givenVerdict(Verdict.PASS);
+        // 두 절의 첫 세 칸은 같은 파일의 같은 자리라 답 하나가 두 절에 모두 들어간다
+        given(formFillService.answers(bidRequestId)).willReturn(Map.of(
+                fieldKey(1, 6), answered(false), fieldKey(1, 16), answered(true)));
+
+        SubmissionCheckService.Check check = service.check(bidRequestId);
+
+        assertThat(lineOf(check, "REQ-030").status()).isEqualTo("MET");
+        assertThat(lineOf(check, "REQ-031").status()).isEqualTo("CLIENT_INPUT");
+    }
+
+    private ProposalSection clientForm(String ref, String text, String... anchors) {
+        ProposalSection form = governmentForm("SF 1449", List.of(ref), Verdict.PASS);
+        ReflectionTestUtils.setField(form, "formSourceJson", new HashMap<>(Map.of("sourceFile", "Attachment_1.pdf",
+                "pageFrom", 1, "pageTo", 1, "text", text)));
+        List<Map<String, Object>> fills = new ArrayList<>();
+        for (String anchor : anchors) {
+            fills.add(Map.of("anchor", anchor, "kind", "TEXT", "value", "", "source", "CLIENT", "reason", "The offeror decides this"));
+        }
+        ReflectionTestUtils.setField(form, "formFillsJson", fills);
+        return form;
+    }
+
+    /** 칸의 열쇠: 공고 파일 이름, 쪽, 그 쪽에서 값이 들어갈 자리 앞의 공백 아닌 글자 수 */
+    private static String fieldKey(int page, int ahead) {
+        return com.biddingagency.common.ContentHash.of(("Attachment_1.pdf\n" + page + "\n" + ahead)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private static com.biddingagency.domain.bid.entity.BidFormInput answered(boolean leftBlank) {
+        return com.biddingagency.domain.bid.entity.BidFormInput.builder()
+                .inputType(com.biddingagency.domain.proposal.entity.FormInputType.BLANKS).slotCount(1)
+                .leftBlank(leftBlank).valuesJson(leftBlank ? null : List.of("Osan")).build();
+    }
 }

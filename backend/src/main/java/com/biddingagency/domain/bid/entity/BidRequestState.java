@@ -38,6 +38,11 @@ public enum BidRequestState {
         return this == GENERATING || this == REVIEW;
     }
 
+    /** 확정 뒤에는 고객이 넣은 값을 바꾸지 못한다 (가격 표 BIZ-108, 정부 양식 BIZ-177) */
+    public boolean isConfirmedOrLater() {
+        return this == CONFIRMED || this == SUBMITTED || isTerminal();
+    }
+
     public boolean requiresClientAction() {
         return this == DOCS_PENDING;
     }

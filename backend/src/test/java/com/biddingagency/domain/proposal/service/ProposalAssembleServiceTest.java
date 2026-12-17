@@ -52,6 +52,7 @@ class ProposalAssembleServiceTest {
     @Mock private ProposalService proposalService;
     @Mock private DocumentVersionService documentVersionService;
     @Mock private BidDocumentService bidDocumentService;
+    @Mock private FormFillService formFillService;
     @Mock private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks private ProposalAssembleService assembleService;

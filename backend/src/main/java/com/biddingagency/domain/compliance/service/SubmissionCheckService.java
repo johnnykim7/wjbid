@@ -2,6 +2,7 @@ package com.biddingagency.domain.compliance.service;
 
 import com.biddingagency.domain.analysis.dto.BidAnalysisDto;
 import com.biddingagency.domain.analysis.service.BidAnalysisService;
+import com.biddingagency.domain.bid.entity.BidFormInput;
 import com.biddingagency.domain.bid.entity.BidRequest;
 import com.biddingagency.domain.bid.entity.ClientDocument;
 import com.biddingagency.domain.bid.repository.ClientDocumentRepository;
@@ -249,6 +250,7 @@ public class SubmissionCheckService {
                                  Map<String, List<SectionRow>> byRef, Map<UUID, SectionRow> byId,
                                  Map<String, PlanEvidence> evidenceByRef, Map<UUID, Integer> formClientFields) {
         SharedInput shared = sharedInput(bidRequest, notice);
+        Map<String, BidFormInput> formAnswers = formFillService.answers(bidRequest.getId());
         for (BidDocument document : documentRepository.findByBidRequestId(bidRequest.getId())) {
             boolean forms = document.getDocumentType() == DocumentType.GOVERNMENT_FORMS;
             for (ProposalService.ChapterWithSections chapter : proposalService.getTree(document.getId())) {
@@ -257,7 +259,7 @@ public class SubmissionCheckService {
                     sections.add(row);
                     byId.put(section.getId(), row);
                     if (forms) {
-                        formClientFields.put(section.getId(), FormFillService.clientFieldCount(section));
+                        formClientFields.put(section.getId(), FormFillService.unansweredCount(section, formAnswers));
                     }
                     if (section.getRequirementRefs() != null) {
                         for (String ref : new HashSet<>(section.getRequirementRefs())) {
