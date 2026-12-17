@@ -37,7 +37,7 @@ export function DdayBadge({ deadline }: { deadline?: string | null }) {
         : 'bg-brand-soft text-brand'
 
   return (
-    <span className={`inline-flex px-1.5 py-0.5 rounded text-[10px] font-semibold ${tone}`}>
+    <span className={`inline-flex px-1.5 py-0.5 rounded text-xs font-semibold ${tone}`}>
       {label}
     </span>
   )

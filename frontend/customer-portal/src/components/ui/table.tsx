@@ -27,7 +27,8 @@ export function TableRow({ className, ...props }: React.HTMLAttributes<HTMLTable
 }
 
 export function TableHead({ className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
-  return <DsTableHead className={cn('!border-line-soft', className)} {...props} />
+  // 표 머리는 새 화면 표 머리(15px 안팎)에 맞춘다(CR-231)
+  return <DsTableHead className={cn('!border-line-soft text-[15px]', className)} {...props} />
 }
 
 export function TableCell({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {

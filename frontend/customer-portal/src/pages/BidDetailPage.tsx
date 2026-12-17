@@ -339,9 +339,9 @@ export default function BidDetailPage({ origin = false }: { origin?: boolean }) 
                       <table className="w-full text-sm mcard">
                         <thead>
                           <tr className="bg-surface border-b border-line">
-                            <th className="text-left px-4 py-2.5 text-xs font-semibold text-ink-mute uppercase">항목</th>
-                            <th className="text-left px-4 py-2.5 text-xs font-semibold text-ink-mute uppercase">일자</th>
-                            <th className="text-left px-4 py-2.5 text-xs font-semibold text-ink-mute uppercase">비고</th>
+                            <th className="text-left px-4 py-2.5 text-[15px] font-semibold text-ink-mute uppercase">항목</th>
+                            <th className="text-left px-4 py-2.5 text-[15px] font-semibold text-ink-mute uppercase">일자</th>
+                            <th className="text-left px-4 py-2.5 text-[15px] font-semibold text-ink-mute uppercase">비고</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-line-soft max-md:divide-y-0 max-md:[&>tr:last-child]:border-b-0">
@@ -374,9 +374,9 @@ export default function BidDetailPage({ origin = false }: { origin?: boolean }) 
                             <div className="flex items-center gap-2 mb-1">
                               <span className="font-bold text-sm text-ink">{doc.name}</span>
                               {doc.mandatory ? (
-                                <span className="px-1.5 py-0.5 bg-danger-soft text-danger rounded text-[10px] font-semibold uppercase">필수</span>
+                                <span className="px-1.5 py-0.5 bg-danger-soft text-danger rounded text-xs font-semibold uppercase">필수</span>
                               ) : (
-                                <span className="px-1.5 py-0.5 bg-surface text-ink-mute rounded text-[10px] font-semibold uppercase">선택</span>
+                                <span className="px-1.5 py-0.5 bg-surface text-ink-mute rounded text-xs font-semibold uppercase">선택</span>
                               )}
                             </div>
                             {doc.description && <p className="text-sm text-ink-sub mb-1">{doc.description}</p>}

@@ -149,7 +149,7 @@ function MetaGrid({ content }: { content: Node[] }) {
             key={i}
             className={`px-3 py-2 ${i < cells.length - 1 ? 'border-r ' + NAVY_BORDER : ''} text-center`}
           >
-            <div className="text-[10px] text-dark-text uppercase tracking-wide">{label}</div>
+            <div className="text-xs text-dark-text uppercase tracking-wide">{label}</div>
             <div className="text-sm font-semibold mt-0.5 break-keep">{value || '-'}</div>
           </div>
         )
@@ -224,7 +224,7 @@ function DataTable({
         <thead>
           <tr className={`${NAVY}`}>
             {headers.map((h, i) => (
-              <th key={i} className="px-3 py-2 text-left font-semibold border-r border-dark-line last:border-0">
+              <th key={i} className="px-3 py-2 text-left text-[15px] font-semibold border-r border-dark-line last:border-0">
                 {h}
               </th>
             ))}
@@ -256,7 +256,7 @@ function GroupedList({ groups }: { groups: { label: string; items: string[]; req
           <div className="bg-surface px-3 py-1.5 text-sm font-semibold text-ink flex items-center justify-between">
             <span>{g.label}</span>
             {g.required && (
-              <span className="text-[10px] px-1.5 py-0.5 bg-danger-soft text-danger rounded">필수</span>
+              <span className="text-xs px-1.5 py-0.5 bg-danger-soft text-danger rounded">필수</span>
             )}
           </div>
           <ul className="list-disc pl-8 py-2 space-y-1 text-sm text-ink-sub">

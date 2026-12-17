@@ -71,7 +71,7 @@ interface VaultResponse {
 function ExpiryLine({ doc, withLink }: { doc: MemberDocumentDto; withLink?: boolean }) {
   if (!doc.expiresOn) {
     return (
-      <p className="text-[11px] text-ink-mute">
+      <p className="text-xs text-ink-mute">
         {XT.none}
         {withLink && <> · <Link to={EXPIRY_PATH} className="text-brand font-medium">{XT.setOnExpiryPage}</Link></>}
       </p>
@@ -80,7 +80,7 @@ function ExpiryLine({ doc, withLink }: { doc: MemberDocumentDto; withLink?: bool
   const left = daysLeftKst(doc.expiresOn)
   const label = left < 0 ? EXPIRY_TEXT.expired : left === 0 ? EXPIRY_TEXT.today : EXPIRY_TEXT.dday(left)
   return (
-    <p className="text-[11px] text-ink-mute">
+    <p className="text-xs text-ink-mute">
       {XT.label} {doc.expiresOn} · <span className={left < 0 ? 'text-danger font-bold' : 'font-medium text-ink-sub'}>{label}</span>
     </p>
   )
@@ -116,7 +116,7 @@ function OpenFileButton({ doc, disabled, onError, className }: {
 }
 
 function FileError({ message }: { message?: string | null }) {
-  return message ? <p role="alert" className="text-[11px] text-danger">{message}</p> : null
+  return message ? <p role="alert" className="text-xs text-danger">{message}</p> : null
 }
 
 const slotKey = (category: string, language: Language | null) => `${category}:${language ?? ''}`
@@ -306,7 +306,7 @@ export default function DocumentsPage() {
                       </Badge>
                     )}
                   </div>
-                  {hint && <p className="text-[11px] text-ink-mute mt-1">{hint}</p>}
+                  {hint && <p className="text-xs text-ink-mute mt-1">{hint}</p>}
 
                   <div className="flex-1 mt-3 space-y-4">
                     {slot.files.map((f) => {
@@ -321,7 +321,7 @@ export default function DocumentsPage() {
                               <i className="fa-solid fa-file-lines text-brand" />
                               <div className="min-w-0">
                                 <p className="text-xs font-medium text-ink-sub truncate">{doc.fileName}</p>
-                                <p className="text-[11px] text-ink-mute">
+                                <p className="text-xs text-ink-mute">
                                   {formatSize(doc.fileSize)} · {doc.createdAt?.slice(0, 10)}
                                 </p>
                                 <ExpiryLine doc={doc} withLink />
@@ -451,7 +451,7 @@ export default function DocumentsPage() {
                 className="w-full text-sm text-ink-sub file:mr-3 file:rounded-md file:border-0 file:bg-surface file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-line"
               />
               {otherFile && (
-                <p className="mt-1 text-[11px] text-ink-mute">
+                <p className="mt-1 text-xs text-ink-mute">
                   {otherFile.name} · {formatSize(otherFile.size)}
                 </p>
               )}
@@ -464,7 +464,7 @@ export default function DocumentsPage() {
                   <Button variant="ghost" size="sm" onClick={() => setOtherExpiry(null)}>{XT.clear}</Button>
                 )}
               </div>
-              <p className="mt-1 text-[11px] text-ink-mute">{XT.fieldHint}</p>
+              <p className="mt-1 text-xs text-ink-mute">{XT.fieldHint}</p>
             </div>
             <div>
               <label className="block text-xs font-medium text-ink-sub mb-1">설명</label>

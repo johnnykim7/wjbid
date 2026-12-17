@@ -62,7 +62,7 @@ function GenericComingSoon({ name }: { name: string | null }) {
   const t = COMING_SOON_GENERIC
   return (
     <div className="bg-white border border-line rounded-[14px] px-10 py-16 text-center">
-      <span className="inline-flex items-center h-7 px-3 rounded bg-brand-deep text-white text-[13px] font-semibold">{t.tag}</span>
+      <span className="inline-flex items-center h-7 px-3 rounded bg-brand-deep text-white text-xs font-semibold">{t.tag}</span>
       <h1 className="mt-4 text-[28px] text-ink">{name ? t.titleWith(name) : t.title}</h1>
       <p className="mt-2 text-[16px] text-ink-sub">{t.desc}</p>
       <div className="mt-8 flex justify-center gap-2.5">

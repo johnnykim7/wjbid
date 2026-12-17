@@ -43,6 +43,11 @@
 
   --font-sans: "Pretendard Variable", Pretendard, system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* 글자 크기(CR-231). 옛 화면이 text-xs, text-sm 으로 쓴 글씨를 새 화면(wjbid-*.css)의 작은 글씨 14px, 본문 16px 에 맞춘다.
+     디자인시스템 부품도 이 두 값을 따른다. 휴대폰 카드 보기 글자는 아래 CR-216 값 그대로다 */
+  --text-xs: 14px;
+  --text-sm: 16px;
 }
 
 :root {
