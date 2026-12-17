@@ -36,7 +36,7 @@ import java.util.UUID;
  * - 고정 카테고리(fixed=true): member당 1건. 재업로드=교체(기존 파일 삭제 후 갱신).
  * - 국문·영문 칸(bilingual=true): 언어마다 1건. 같은 언어로 다시 올리면 그 언어 파일만 교체(BIZ-065).
  * - OTHER: 다건 허용. displayName(필수)·description(선택).
- * - 소유 검증: 모든 수정/삭제는 본인 memberId 일치 확인.
+ * - 소유 검증: 모든 수정/삭제와 원본 받기는 본인 memberId 일치 확인.
  * - 관리자는 회원 관리 화면에서 목록과 원본을 읽기만 한다(CR-227, BIZ-173).
  */
 @Slf4j
@@ -48,7 +48,7 @@ public class MemberDocumentService {
     /** 국문·영문 칸에서 한 건을 고를 때 차례. 미 정부 제출은 영문이라 영문이 먼저다(BIZ-065) */
     private static final List<DocumentLanguage> PICK_ORDER = List.of(DocumentLanguage.EN, DocumentLanguage.KO);
 
-    /** 관리자 화면이 새 탭으로 여는 파일(BIZ-173). 스크립트를 담을 수 있는 html, svg 가 들어오지 않게 이 목록만 연다 */
+    /** 화면이 새 탭으로 여는 파일(BIZ-173). 스크립트를 담을 수 있는 html, svg 가 들어오지 않게 이 목록만 연다 */
     private static final Map<String, String> VIEW_TYPES = Map.of(
             "pdf", MediaType.APPLICATION_PDF_VALUE,
             "jpg", MediaType.IMAGE_JPEG_VALUE,
@@ -259,17 +259,20 @@ public class MemberDocumentService {
     @Transactional(readOnly = true)
     public Download openForAdmin(UUID memberId, UUID docId, UUID adminId) {
         requireMember(memberId);
-        MemberDocument doc = repository.findById(docId)
-                .filter(d -> d.getMemberId().equals(memberId))
-                .orElseThrow(() -> new MembershipException(MembershipError.MEMBER_DOCUMENT_NOT_FOUND));
-        try {
-            InputStream content = storageService.open(doc.getStorageUrl());
-            log.info("[member-doc] admin {} opened {} of member {}", adminId, docId, memberId);
-            return new Download(doc.getFileName(), doc.getFileSize(), content);
-        } catch (UncheckedIOException e) {
-            log.warn("[member-doc] 저장본 없음: {}", docId, e);
-            throw new MembershipException(MembershipError.MEMBER_DOCUMENT_NOT_FOUND);
-        }
+        Download download = open(memberId, docId);
+        log.info("[member-doc] admin {} opened {} of member {}", adminId, docId, memberId);
+        return download;
+    }
+
+    /** 고객이 자기 서류함에서 원본을 연다. 남의 서류와 저장본이 없는 서류는 찾을 수 없음으로 답한다 (CR-230, BIZ-173) */
+    @Transactional(readOnly = true)
+    public Download openOwn(UUID memberId, UUID docId) {
+        return open(memberId, docId);
+    }
+
+    /** 올린 사람이 보낸 형식은 믿지 않고 파일 이름으로 정한다. 여는 파일이 아니면 null (BIZ-173) */
+    public static String viewTypeOf(String fileName) {
+        return VIEW_TYPES.get(UploadFileNames.extensionOf(fileName));
     }
 
     // ── helpers ──────────────────────────────────────────────
@@ -280,9 +283,16 @@ public class MemberDocumentService {
         }
     }
 
-    /** 올린 사람이 보낸 형식은 믿지 않고 파일 이름으로 정한다. 여는 파일이 아니면 null */
-    private static String viewTypeOf(String fileName) {
-        return VIEW_TYPES.get(UploadFileNames.extensionOf(fileName));
+    private Download open(UUID memberId, UUID docId) {
+        MemberDocument doc = repository.findById(docId)
+                .filter(d -> d.getMemberId().equals(memberId))
+                .orElseThrow(() -> new MembershipException(MembershipError.MEMBER_DOCUMENT_NOT_FOUND));
+        try {
+            return new Download(doc.getFileName(), doc.getFileSize(), storageService.open(doc.getStorageUrl()));
+        } catch (UncheckedIOException e) {
+            log.warn("[member-doc] 저장본 없음: {}", docId, e);
+            throw new MembershipException(MembershipError.MEMBER_DOCUMENT_NOT_FOUND);
+        }
     }
 
     private static List<DocumentLanguage> languagesOf(DocumentCategory category) {

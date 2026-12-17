@@ -1,5 +1,6 @@
 package com.biddingagency.controller.admin;
 
+import com.biddingagency.common.AttachmentResponse;
 import com.biddingagency.domain.admin.AdminMenu;
 import com.biddingagency.domain.admin.repository.AdminGradeRepository;
 import com.biddingagency.domain.admin.entity.AdminGrade;
@@ -24,19 +25,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.CacheControl;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -128,7 +123,6 @@ public class MemberAdminController {
         return ResponseEntity.ok(memberDocumentService.listForAdmin(memberId));
     }
 
-    // 서버가 주는 원본은 브라우저가 열지 못하게 언제나 내려받기다. 열 수 있는 파일은 화면이 viewAs 로 연다(BIZ-173)
     @GetMapping("/{memberId}/documents/{documentId}/file")
     @Operation(summary = "회원 공통 서류 원본 (CR-227)")
     public void downloadDocument(@PathVariable UUID memberId, @PathVariable UUID documentId,
@@ -136,20 +130,7 @@ public class MemberAdminController {
                                  HttpServletResponse response) throws IOException {
         MemberDocumentService.Download download = memberDocumentService.openForAdmin(memberId, documentId,
                 userDetails.getMember().getId());
-        try (InputStream content = download.content()) {
-            response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
-            response.setContentLengthLong(download.sizeBytes());
-            response.setHeader("X-Content-Type-Options", "nosniff");
-            response.setHeader(HttpHeaders.CACHE_CONTROL, CacheControl.noStore().getHeaderValue());
-            response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
-                    ContentDisposition.attachment().filename(download.fileName(), StandardCharsets.UTF_8).build().toString());
-            content.transferTo(response.getOutputStream());
-        } catch (RuntimeException | IOException e) {
-            if (!response.isCommitted()) {
-                response.reset();
-            }
-            throw e;
-        }
+        AttachmentResponse.write(response, download.fileName(), download.sizeBytes(), download.content());
     }
 
     @GetMapping("/{memberId}/signup-check")

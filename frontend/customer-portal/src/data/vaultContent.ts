@@ -11,4 +11,11 @@ export const VAULT_TEXT = {
   } as Record<string, string>,
   language: { KO: '국문', EN: '영문' } as Record<string, string>,
   partial: '일부 등록',
+  /** 올린 서류 원본 (CR-230) */
+  view: '열기',
+  viewing: '여는 중',
+  download: '내려받기',
+  downloading: '받는 중',
+  fileNotFound: '서류를 찾을 수 없습니다',
+  fileError: '파일을 불러오지 못했습니다. 다시 시도해 주세요',
 }

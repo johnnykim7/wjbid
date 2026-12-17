@@ -48,7 +48,8 @@ import static org.mockito.Mockito.never;
 
 /**
  * 서류함 고정 칸과 국문·영문 칸 (CR-147, BIZ-065, BIZ-066, T3-5 TC-DOC-201~209),
- * 관리자 회원 상세의 서류 목록과 원본 (CR-227, BIZ-173, T3-5 TC-MEM-021~026)
+ * 관리자 회원 상세의 서류 목록과 원본 (CR-227, BIZ-173, T3-5 TC-MEM-021~026),
+ * 고객 본인의 서류 원본 (CR-230, BIZ-173, T3-5 TC-MEM-028~029)
  */
 @ExtendWith(MockitoExtension.class)
 class MemberDocumentServiceTest {
@@ -290,5 +291,35 @@ class MemberDocumentServiceTest {
         MembershipError missingFile = errorOf(() -> service.openForAdmin(owner, doc.getId(), UUID.randomUUID()));
 
         assertThat(List.of(otherMember, missingFile)).containsOnly(MembershipError.MEMBER_DOCUMENT_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("TC-MEM-028 내서류원본_파일이름과내용")
+    void 내서류원본_파일이름과내용() throws IOException {
+        MemberDocument doc = uploaded(DocumentCategory.COMPANY_PROFILE, DocumentLanguage.KO, "지명원·회사소개 PPT(국문)",
+                "회사소개.pptx", LocalDateTime.of(2026, 12, 1, 9, 0));
+        given(repository.findById(doc.getId())).willReturn(Optional.of(doc));
+        given(storageService.open(doc.getStorageUrl())).willReturn(new ByteArrayInputStream(new byte[]{1, 2, 3}));
+
+        Download download = service.openOwn(owner, doc.getId());
+
+        assertThat(tuple(download.fileName(), download.sizeBytes(), download.content().readAllBytes()))
+                .isEqualTo(tuple("회사소개.pptx", 3L, new byte[]{1, 2, 3}));
+    }
+
+    @Test
+    @DisplayName("TC-MEM-029 내서류원본_남의서류와저장본없음_찾을수없음")
+    void 내서류원본_남의서류와저장본없음_찾을수없음() {
+        MemberDocument doc = uploaded(DocumentCategory.BUSINESS_REGISTRATION, null, "사업자등록증", "reg.pdf",
+                LocalDateTime.of(2026, 12, 1, 9, 0));
+        given(repository.findById(doc.getId())).willReturn(Optional.of(doc));
+
+        MembershipError notOwner = errorOf(() -> service.openOwn(UUID.randomUUID(), doc.getId()));
+        then(storageService).should(never()).open(anyString());
+        given(storageService.open(doc.getStorageUrl()))
+                .willThrow(new UncheckedIOException("파일 열기 실패", new IOException()));
+        MembershipError missingFile = errorOf(() -> service.openOwn(owner, doc.getId()));
+
+        assertThat(List.of(notOwner, missingFile)).containsOnly(MembershipError.MEMBER_DOCUMENT_NOT_FOUND);
     }
 }

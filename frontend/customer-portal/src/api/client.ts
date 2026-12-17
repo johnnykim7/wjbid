@@ -336,6 +336,10 @@ export const replaceMemberDocument = (
 export const deleteMemberDocument = (id: string) =>
   api.delete(`/member-documents/${id}`)
 
+/** 내가 올린 서류의 원본 (CR-230) */
+export const downloadMemberDocument = (id: string) =>
+  api.get<Blob>(`/member-documents/${id}/file`, { responseType: 'blob' })
+
 // CR-136: 서류 만료일과 유효기간 알림
 export const getDocumentExpiry = () => api.get('/member-documents/expiry')
 

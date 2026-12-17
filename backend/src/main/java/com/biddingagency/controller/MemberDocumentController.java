@@ -1,5 +1,6 @@
 package com.biddingagency.controller;
 
+import com.biddingagency.common.AttachmentResponse;
 import com.biddingagency.domain.member.entity.DocumentCategory;
 import com.biddingagency.domain.member.entity.DocumentLanguage;
 import com.biddingagency.domain.member.entity.MemberDocument;
@@ -9,6 +10,7 @@ import com.biddingagency.security.CustomUserDetails;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -59,7 +62,9 @@ public class MemberDocumentController {
             String displayName,
             String description,
             LocalDate expiresOn,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            /** 새 탭으로 여는 형식. 여는 파일이 아니면 싣지 않는다 (CR-230, BIZ-173) */
+            String viewAs
     ) {
         public static MemberDocumentDto from(MemberDocument d) {
             return new MemberDocumentDto(
@@ -75,7 +80,8 @@ public class MemberDocumentController {
                     d.getDisplayName(),
                     d.getDescription(),
                     d.getExpiresOn(),
-                    d.getCreatedAt()
+                    d.getCreatedAt(),
+                    MemberDocumentService.viewTypeOf(d.getFileName())
             );
         }
     }
@@ -130,6 +136,14 @@ public class MemberDocumentController {
                 .toList();
 
         return ResponseEntity.ok(new VaultResponse(fixedSlots, others));
+    }
+
+    @GetMapping("/{id}/file")
+    @Operation(summary = "내 서류 원본 (CR-230)")
+    public void download(@PathVariable UUID id, @AuthenticationPrincipal CustomUserDetails userDetails,
+                         HttpServletResponse response) throws IOException {
+        MemberDocumentService.Download download = service.openOwn(userDetails.getMember().getId(), id);
+        AttachmentResponse.write(response, download.fileName(), download.sizeBytes(), download.content());
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -16,12 +16,14 @@ import {
   getMemberDocumentVault,
   uploadMemberDocument,
   deleteMemberDocument,
+  downloadMemberDocument,
 } from '../api/client'
 import { DatePick } from '../components/expiry/DatePick'
 import { daysLeftKst } from '../utils/kstDate'
 import { EXPIRY_TEXT, VAULT_EXPIRY_TEXT as XT } from '../data/expiryContent'
 import { VAULT_TEXT as VT } from '../data/vaultContent'
 import { formatSize } from '../utils/fileSize'
+import { blobErrorCode, openInNewTab, saveAs } from '../utils/files'
 
 const EXPIRY_PATH = '/documents/expiry'
 
@@ -42,6 +44,8 @@ interface MemberDocumentDto {
   createdAt: string
   /** CR-147: 국문·영문 칸만 값이 있다 */
   language?: Language | null
+  /** CR-230: 새 탭으로 여는 형식. 없으면 내려받는 파일이다 (BIZ-173) */
+  viewAs?: string
 }
 
 type Language = 'KO' | 'EN'
@@ -82,6 +86,39 @@ function ExpiryLine({ doc, withLink }: { doc: MemberDocumentDto; withLink?: bool
   )
 }
 
+/** 올린 서류의 원본을 새 탭으로 열거나 내려받는다 (CR-230). 실패 안내는 파일 이름 아래에 보이도록 넘긴다 */
+function OpenFileButton({ doc, disabled, onError, className }: {
+  doc: MemberDocumentDto
+  disabled?: boolean
+  onError: (message: string | null) => void
+  className?: string
+}) {
+  const [opening, setOpening] = useState(false)
+
+  const openFile = async () => {
+    setOpening(true)
+    onError(null)
+    try {
+      if (doc.viewAs) await openInNewTab(() => downloadMemberDocument(doc.id), doc.viewAs)
+      else saveAs((await downloadMemberDocument(doc.id)).data, doc.fileName)
+    } catch (e) {
+      onError((await blobErrorCode(e)) === 'MEMBER_DOCUMENT_NOT_FOUND' ? VT.fileNotFound : VT.fileError)
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  return (
+    <Button variant="outline" size="sm" className={className} disabled={disabled || opening} onClick={openFile}>
+      {doc.viewAs ? (opening ? VT.viewing : VT.view) : (opening ? VT.downloading : VT.download)}
+    </Button>
+  )
+}
+
+function FileError({ message }: { message?: string | null }) {
+  return message ? <p role="alert" className="text-[11px] text-danger">{message}</p> : null
+}
+
 const slotKey = (category: string, language: Language | null) => `${category}:${language ?? ''}`
 
 export default function DocumentsPage() {
@@ -89,6 +126,8 @@ export default function DocumentsPage() {
   const [loading, setLoading] = useState(true)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** 서류 번호별 원본 열기 실패 안내 (CR-230) */
+  const [fileErrors, setFileErrors] = useState<Record<string, string | null>>({})
 
   // 고정 슬롯 업로드용 숨은 input
   const fixedInputRef = useRef<HTMLInputElement>(null)
@@ -107,6 +146,7 @@ export default function DocumentsPage() {
       const { data } = await getMemberDocumentVault()
       setVault(data)
       setError(null)
+      setFileErrors({})
     } catch {
       setError('서류함을 불러오지 못했습니다.')
     } finally {
@@ -117,6 +157,9 @@ export default function DocumentsPage() {
   useEffect(() => {
     load()
   }, [])
+
+  const setFileError = (id: string) => (message: string | null) =>
+    setFileErrors((prev) => ({ ...prev, [id]: message }))
 
   const stats = useMemo(() => {
     if (!vault) return { stored: 0, fixedMissing: 0 }
@@ -282,6 +325,7 @@ export default function DocumentsPage() {
                                   {formatSize(doc.fileSize)} · {doc.createdAt?.slice(0, 10)}
                                 </p>
                                 <ExpiryLine doc={doc} withLink />
+                                <FileError message={fileErrors[doc.id]} />
                               </div>
                             </div>
                           ) : (
@@ -289,7 +333,10 @@ export default function DocumentsPage() {
                               <i className="fa-solid fa-cloud-arrow-up mr-1.5" /> 파일을 업로드하세요
                             </div>
                           )}
-                          <div className="flex gap-2">
+                          <div className="flex items-center gap-2">
+                            {doc && (
+                              <OpenFileButton doc={doc} disabled={!!busy} onError={setFileError(doc.id)} className="flex-1" />
+                            )}
                             <Button
                               variant={doc ? 'outline' : 'primary'}
                               size="sm"
@@ -338,7 +385,7 @@ export default function DocumentsPage() {
         {vault && vault.others.length > 0 ? (
           <div className="space-y-2">
             {vault.others.map((doc) => (
-              <Card key={doc.id} className="px-4 py-3 flex items-center gap-3">
+              <Card key={doc.id} className="px-4 py-3 flex flex-row items-center gap-3">
                 <i className="fa-solid fa-file-lines text-brand text-lg shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-ink truncate">{doc.displayName || doc.fileName}</p>
@@ -347,7 +394,14 @@ export default function DocumentsPage() {
                     {doc.description ? ` · ${doc.description}` : ''}
                   </p>
                   <ExpiryLine doc={doc} />
+                  <FileError message={fileErrors[doc.id]} />
                 </div>
+                <OpenFileButton
+                  doc={doc}
+                  disabled={busyKey === doc.id}
+                  onError={setFileError(doc.id)}
+                  className="shrink-0"
+                />
                 <Button
                   variant="ghost"
                   size="icon"
