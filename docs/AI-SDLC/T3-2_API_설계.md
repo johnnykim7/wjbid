@@ -1,6 +1,6 @@
 # SAM.gov Bidding Agency Platform API 설계
 
-> 설계 버전: 1.80 | 최종 수정: 2026-12-18 | 관련 CR: CR-230, CR-229, CR-228, CR-227, CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
+> 설계 버전: 1.81 | 최종 수정: 2026-12-18 | 관련 CR: CR-230, CR-229, CR-228, CR-227, CR-225, CR-222, CR-221, CR-219, CR-220, CR-215, CR-213, CR-212, CR-210, CR-207, CR-206, CR-173 4회차, CR-174, CR-203, CR-173, CR-172, CR-001, CR-002, CR-003, CR-003a, CR-129, CR-131, CR-132, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-144, CR-146, CR-147, CR-152, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-168, CR-169, CR-170, CR-171, CR-178, CR-179, CR-180, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-191, CR-194, CR-196, CR-198, CR-199, CR-202
 
 > 단계: 3. Detail Design | 실행스펙 섹션 3에 포함
 >
@@ -1644,7 +1644,7 @@ app.aimbase:
 | maxLength | 정수 | 값 하나의 글자 수 상한(POL-050) |
 | answeredCount, totalCount | 정수 | 답한 칸 수, 서명을 뺀 전체 칸 수 |
 | forms[] | `{sectionId, title, sourceFile, pageFrom, pageTo, busy, answeredCount, totalCount, fields[]}` | 문서 순서, 절 순서. busy 는 그 절을 다시 쓰는 중이거나 잠긴 절이면 true |
-| forms[].fields[] | `{key, type, label, anchor, excerpt, reason, page, options[], slots[], answer}` | 원문 순서. type 은 `SIGNATURE`, `CHOICE`, `BLANKS`, `AFTER`. label 은 한글 이름이고 없으면 null. excerpt 는 채울 자리 둘레의 양식 원문. reason 은 AI 가 적은 영문 이유. options 는 CHOICE 의 보기 글, slots 는 BLANKS 의 밑줄마다 앞에 있는 글 |
+| forms[].fields[] | `{key, type, label, anchor, excerpt, reason, page, options[], slots[], answer}` | 원문 순서. type 은 `SIGNATURE`, `CHOICE`, `BLANKS`, `AFTER`. label 은 한글 이름이고 없으면 null. excerpt 는 채울 자리 둘레의 양식 원문이며 `[{text, slot}]` 조각의 배열이다. slot 은 그 조각이 몇 번째 보기나 빈칸의 자리인지(0부터)이고 그 밖의 글은 null 이다. 빈칸이 여럿이면 표 머리가 보이도록 위로 5줄을 더 싣는다. reason 은 AI 가 적은 영문 이유. options 는 CHOICE 의 보기 글(하나일 수 있음), slots 는 BLANKS 의 밑줄마다 앞에 있는 글이고 낱말이 없으면 빈 글이다 |
 | forms[].fields[].answer | `{leftBlank, choice, values[]}` 또는 null | 지금 쓰이는 답. 칸의 종류나 수가 달라져 쓰지 않는 답은 null |
 
 저장 요청 `{"answers": [{"key", "leftBlank", "choice", "values"}]}`
@@ -1668,6 +1668,6 @@ app.aimbase:
 |------|----------|
 | 다시 묶기(BIZ-164) | 요청과 응답은 그대로다. 묶기 전에 그 문서의 정부 양식 절 본문을 다시 만든다 |
 | 제출 검사 조회 | 응답 꼴은 그대로다. CLIENT_INPUT 줄은 답하지 않은 칸이 있는 절만이다 |
-| save_form_fills | fills[] 에 선택 칸 `labelKo`(칸의 한글 이름, 100자 이하)를 더한다. CLIENT 줄에만 저장한다. 한글 검사(BIZ-135)에서 이 칸은 보지 않는다. 도구 설명에 CLIENT 줄마다 적으라고 안내하고 워크플로우 지시문은 바꾸지 않는다 |
+| save_form_fills | fills[] 에 선택 칸 `labelKo`(칸의 한글 이름, 100자 이하)를 더한다. CLIENT 줄에만 저장한다. 한글 검사(BIZ-135)에서 이 칸은 보지 않고, 100자를 넘으면 앞 100자만 둔다. 도구 설명에 CLIENT 줄마다 적으라는 것과 선택 상자가 있는 줄은 줄마다 채움을 따로 두라는 것을 안내하고 워크플로우 지시문은 바꾸지 않는다 |
 
 - MCP 도구 인자가 늘어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
