@@ -27,7 +27,7 @@ public class RegistrationReaderClient {
 
     /** 보이지 않는 값은 빈 글자다. openedOn 은 yyyy-MM-dd */
     public record Registration(boolean certificate, String companyName, String businessNumber,
-                               List<String> representativeNames, String openedOn) {
+                               List<String> representativeNames, String openedOn, String address) {
     }
 
     @Autowired

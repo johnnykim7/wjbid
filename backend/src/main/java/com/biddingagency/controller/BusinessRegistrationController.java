@@ -28,7 +28,8 @@ public class BusinessRegistrationController {
 
     /** 안 보이는 값은 null 로 내려 화면이 그 칸을 고객에게 맡기게 한다 */
     public record ReadResult(BusinessReadStatus readStatus, Boolean certificate, String companyName,
-                             String businessRegistrationNumber, String representativeName, LocalDate openedOn) {
+                             String businessRegistrationNumber, String representativeName, LocalDate openedOn,
+                             String address) {
     }
 
     @PostMapping
@@ -47,6 +48,7 @@ public class BusinessRegistrationController {
     public ReadResult read(@PathVariable String checkToken) {
         BusinessRegistrationCheck check = checkService.find(checkToken);
         return new ReadResult(check.getReadStatus(), check.getReadIsCertificate(), check.getReadCompanyName(),
-                check.getReadBusinessNumber(), check.getReadRepresentativeName(), check.getReadOpenedOn());
+                check.getReadBusinessNumber(), check.getReadRepresentativeName(), check.getReadOpenedOn(),
+                check.getReadAddress());
     }
 }

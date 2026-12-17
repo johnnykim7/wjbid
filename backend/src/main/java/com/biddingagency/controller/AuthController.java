@@ -82,6 +82,7 @@ public class AuthController {
                         request.getCompanyName(),
                         request.getContactPerson(),
                         request.getPhone(),
+                        request.getAddress(),
                         request.getBusinessRegistrationNumber(),
                         request.isAgreeTerms(),
                         request.isAgreePrivacy(),

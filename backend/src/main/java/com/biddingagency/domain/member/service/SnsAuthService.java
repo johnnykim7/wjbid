@@ -70,7 +70,7 @@ public class SnsAuthService {
     }
 
     public record RegisterCommand(String ticket, String email, String companyName, String businessRegistrationNumber,
-                                  String contactPerson, String phone,
+                                  String contactPerson, String phone, String address,
                                   boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing) {
     }
 
@@ -168,7 +168,7 @@ public class SnsAuthService {
         }
 
         Member member = memberService.registerSnsMember(email, now, command.companyName(),
-                command.contactPerson(), command.phone(), command.businessRegistrationNumber(),
+                command.contactPerson(), command.phone(), command.address(), command.businessRegistrationNumber(),
                 command.agreeTerms(), command.agreePrivacy(), command.agreeMarketing(), approvalStatus);
         socialAccountRepository.save(MemberSocialAccount.builder()
                 .memberId(member.getId())

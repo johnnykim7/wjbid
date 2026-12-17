@@ -9,6 +9,9 @@ export const COUNT_WORD = ['', '한', '두', '세', '네', '다섯', '여섯', '
 export type CompanyKey = 'companyName' | 'businessRegistrationNumber' | 'representativeName' | 'openedOn' | 'contactPerson' | 'phone'
 export const COMPANY_KEYS: CompanyKey[] = ['companyName', 'businessRegistrationNumber', 'representativeName', 'openedOn', 'contactPerson', 'phone']
 
+/** 비어 있어도 가입되는 회사 정보 칸 */
+export type CompanyFieldKey = CompanyKey | 'address'
+
 /** 2019-13-45 처럼 없는 날짜를 걸러 낸다 */
 const isDate = (v: string) => {
   const d = new Date(`${v}T00:00:00Z`)
@@ -31,8 +34,8 @@ export const openedOnText = (value: string) => {
 }
 
 /** 사업자등록증에서 읽은 값 (CR-228). 안 보이는 값은 빈 글자다 */
-export type BusinessRead = Pick<Record<CompanyKey, string>, 'companyName' | 'businessRegistrationNumber' | 'representativeName' | 'openedOn'>
-export const BUSINESS_READ_KEYS = ['companyName', 'businessRegistrationNumber', 'representativeName', 'openedOn'] as const
+export const BUSINESS_READ_KEYS = ['companyName', 'businessRegistrationNumber', 'representativeName', 'openedOn', 'address'] as const
+export type BusinessRead = Record<(typeof BUSINESS_READ_KEYS)[number], string>
 
 /**
  * 고객이 넣은 칸은 그대로 두고 빈 칸만 채운다.

@@ -77,6 +77,7 @@ export const getBusinessRegistration = (token: string) =>
     businessRegistrationNumber: string | null
     representativeName: string | null
     openedOn: string | null
+    address: string | null
   }>(`/auth/business-registrations/${encodeURIComponent(token)}`)
 
 /** 인증번호, 비밀번호 재설정, SNS 가입에서 서버가 주는 오류 코드 (CR-146, CR-186) */
@@ -139,6 +140,7 @@ export const snsRegister = (data: {
   businessRegistrationNumber: string; contactPerson: string; phone: string
   representativeName: string; openedOn: string
   businessCheckToken: string; requestApproval: boolean
+  address?: string
   agreeTerms: boolean; agreePrivacy: boolean; agreeMarketing: boolean
 }) => api.post('/auth/sns/register', data)
 

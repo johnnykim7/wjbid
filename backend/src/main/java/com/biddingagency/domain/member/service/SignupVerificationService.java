@@ -82,7 +82,7 @@ public class SignupVerificationService {
     }
 
     public record EmailSignup(String email, String password, String companyName, String contactPerson, String phone,
-                              String businessRegistrationNumber,
+                              String address, String businessRegistrationNumber,
                               boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing) {
     }
 
@@ -91,7 +91,7 @@ public class SignupVerificationService {
         memberService.requireRegistrable(signup.email());
         return verify(signup.email(), signup.businessRegistrationNumber(), proof,
                 status -> memberService.register(signup.email(), signup.password(), signup.companyName(),
-                        signup.contactPerson(), signup.phone(), signup.businessRegistrationNumber(),
+                        signup.contactPerson(), signup.phone(), signup.address(), signup.businessRegistrationNumber(),
                         signup.agreeTerms(), signup.agreePrivacy(), signup.agreeMarketing(), status));
     }
 

@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Input, Label, Checkbox } from '@therecommerce-develop/ds-ui'
 import { Icon } from '../layout/Icon'
-import { BUSINESS_REASON, openedOnText, type Agree, type CompanyKey } from './authRules'
+import { BUSINESS_REASON, openedOnText, type Agree, type CompanyFieldKey, type CompanyKey } from './authRules'
 
 /** 이메일 가입과 SNS 가입이 같이 쓰는 칸들 (CR-131, CR-146) */
 
@@ -14,11 +14,11 @@ export function EmailNotRegistered() {
   return <>가입되지 않은 이메일입니다.<Link to="/register">회원가입</Link></>
 }
 
-export function Fld({ id, label, error, hint, ...input }: ComponentProps<typeof Input> & { id: string; label: string; error?: ReactNode; hint?: string }) {
+export function Fld({ id, label, optional, error, hint, ...input }: ComponentProps<typeof Input> & { id: string; label: string; optional?: boolean; error?: ReactNode; hint?: string }) {
   const hintId = `${id}-hint`
   return (
     <div className="fld">
-      <Label htmlFor={id} className="wj-reset fl">{label} <span className="rq">*</span></Label>
+      <Label htmlFor={id} className="wj-reset fl">{label} {optional ? <span className="op">선택</span> : <span className="rq">*</span>}</Label>
       <Input
         id={id}
         className="wj-reset in"
@@ -40,9 +40,9 @@ export function CompanyPart({ no, idPrefix, values, errors, onChange, setRef, ch
   children?: ReactNode
   no: number
   idPrefix: string
-  values: Record<CompanyKey, string>
+  values: Record<CompanyFieldKey, string>
   errors: Partial<Record<CompanyKey, string>>
-  onChange: (key: CompanyKey, value: string) => void
+  onChange: (key: CompanyFieldKey, value: string) => void
   setRef: (key: CompanyKey, el: HTMLElement | null) => void
 }) {
   return (
@@ -74,6 +74,10 @@ export function CompanyPart({ no, idPrefix, values, errors, onChange, setRef, ch
           value={values.openedOn} onChange={(e) => onChange('openedOn', openedOnText(e.target.value))} error={errors.openedOn}
         />
       </div>
+      <Fld
+        id={`${idPrefix}-address`} label="주소" optional autoComplete="street-address" placeholder="예: 서울특별시 강남구 테헤란로 1, 2층" maxLength={500}
+        value={values.address} onChange={(e) => onChange('address', e.target.value)}
+      />
       <div className="cols2">
         <Fld
           ref={(el: HTMLInputElement | null) => setRef('contactPerson', el)}

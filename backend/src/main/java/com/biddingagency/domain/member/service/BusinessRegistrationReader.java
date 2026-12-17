@@ -39,6 +39,7 @@ public class BusinessRegistrationReader {
     private static final int BUSINESS_NUMBER_DIGITS = 10;
     private static final int COMPANY_NAME_MAX = 255;
     private static final int REPRESENTATIVE_NAME_MAX = 100;
+    private static final int ADDRESS_MAX = 500;
 
     private final BusinessRegistrationCheckRepository checkRepository;
     private final SignupVerificationService verificationService;
@@ -128,11 +129,12 @@ public class BusinessRegistrationReader {
                 number.length() == BUSINESS_NUMBER_DIGITS ? number : null,
                 cut(read.companyName(), COMPANY_NAME_MAX),
                 cut(read.representativeNames().stream().findFirst().orElse(""), REPRESENTATIVE_NAME_MAX),
-                dateOf(read.openedOn()));
+                dateOf(read.openedOn()),
+                cut(read.address(), ADDRESS_MAX));
     }
 
     private static String cut(String value, int max) {
-        return value.isEmpty() ? null : value.length() <= max ? value : value.substring(0, max);
+        return value == null || value.isEmpty() ? null : value.length() <= max ? value : value.substring(0, max);
     }
 
     private static LocalDate dateOf(String value) {

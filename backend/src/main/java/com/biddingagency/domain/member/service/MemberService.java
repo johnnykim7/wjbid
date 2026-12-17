@@ -46,14 +46,14 @@ public class MemberService {
      */
     @Transactional
     public Member register(String email, String password, String companyName, String contactPerson,
-                           String phone, String businessRegistrationNumber,
+                           String phone, String address, String businessRegistrationNumber,
                            boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing,
                            MemberApprovalStatus approvalStatus) {
         // 이미 가입된 메일이면 인증 안내보다 로그인 안내가 먼저다
         requireNewEmail(email);
         emailCodeService.consumeVerified(email, EmailCodePurpose.SIGNUP);
         return createCustomer(email, passwordEncoder.encode(password), LocalDateTime.now(clock), companyName,
-                contactPerson, phone, businessRegistrationNumber, agreeTerms, agreePrivacy, agreeMarketing,
+                contactPerson, phone, address, businessRegistrationNumber, agreeTerms, agreePrivacy, agreeMarketing,
                 approvalStatus);
     }
 
@@ -75,15 +75,16 @@ public class MemberService {
      */
     @Transactional
     public Member registerSnsMember(String email, LocalDateTime emailVerifiedAt, String companyName,
-                                    String contactPerson, String phone, String businessRegistrationNumber,
+                                    String contactPerson, String phone, String address,
+                                    String businessRegistrationNumber,
                                     boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing,
                                     MemberApprovalStatus approvalStatus) {
-        return createCustomer(email, null, emailVerifiedAt, companyName, contactPerson, phone,
+        return createCustomer(email, null, emailVerifiedAt, companyName, contactPerson, phone, address,
                 businessRegistrationNumber, agreeTerms, agreePrivacy, agreeMarketing, approvalStatus);
     }
 
     private Member createCustomer(String email, String passwordHash, LocalDateTime emailVerifiedAt,
-                                  String companyName, String contactPerson, String phone,
+                                  String companyName, String contactPerson, String phone, String address,
                                   String businessRegistrationNumber,
                                   boolean agreeTerms, boolean agreePrivacy, boolean agreeMarketing,
                                   MemberApprovalStatus approvalStatus) {
@@ -100,6 +101,7 @@ public class MemberService {
                 .businessRegistrationNumber(businessRegistrationNumber)
                 .contactPerson(contactPerson)
                 .phone(phone)
+                .address(blankToNull(address))
                 .role(Member.Role.CUSTOMER)
                 .approvalStatus(approvalStatus)
                 .build();

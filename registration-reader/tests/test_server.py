@@ -50,4 +50,4 @@ def test_tc_brr_007_요청_거부(call, content_type, body, length, status):
     again, read = call("image/png", (SAMPLES / "corp_side.png").read_bytes())
     assert again == 200
     assert read == {"certificate": True, "companyName": "주식회사 가나다건설시험", "businessNumber": "123-45-67890",
-                    "representativeNames": ["홍길동"], "openedOn": "2019-04-01"}
+                    "representativeNames": ["홍길동"], "openedOn": "2019-04-01", "address": "서울특별시 가상구 시험로12, 3층"}

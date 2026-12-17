@@ -21,6 +21,7 @@
 .wj .au .fld { display: block; margin-top: 22px; }
 .wj .au .fl { display: flex; align-items: center; gap: 4px; font-size: 16.5px; font-weight: 700; color: var(--color-ink); margin-bottom: 8px; line-height: 1.5; cursor: default; }
 .wj .au .fl .rq { color: var(--color-danger); }
+.wj .au .fl .op { color: var(--color-ink-mute); font-size: 14px; font-weight: 400; }
 .wj .au .in { display: block; width: 100%; height: 56px; padding: 0px 18px; border: 1.5px solid color-mix(in srgb, var(--color-line-strong) 75%, var(--color-line)); border-radius: 8px; font-size: 17.5px; color: var(--color-ink); background: white; cursor: text; }
 .wj .au .in::placeholder { color: color-mix(in srgb, var(--color-ink-mute) 50%, var(--color-ink-faint)); opacity: 1; }
 .wj .au .in:focus-visible { outline: none; }

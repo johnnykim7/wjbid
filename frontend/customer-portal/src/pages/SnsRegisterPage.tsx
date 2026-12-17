@@ -11,12 +11,12 @@ import { BusinessFileField } from '../components/auth/BusinessFileField'
 import { CompanyPart, AgreePart, EmailTaken, NotVerified, SignupReceived } from '../components/auth/AuthFields'
 import {
   REQUIRED, COUNT_WORD, COMPANY_KEYS, AGREE_REQUIRED, BUSINESS_READ_KEYS, SNS_NAME, companyErrorOf, filledWith,
-  type Agree, type BusinessRead, type CompanyKey,
+  type Agree, type BusinessRead, type CompanyFieldKey, type CompanyKey,
 } from '../components/auth/authRules'
 import { IMAGES } from '../data/homeContent'
 import '../wjbid-auth.css'
 
-type ErrorKey = 'email' | 'businessFile' | CompanyKey | 'agree'
+type ErrorKey = 'email' | 'businessFile' | CompanyFieldKey | 'agree'
 const ERROR_ORDER: ErrorKey[] = ['email', 'businessFile', ...COMPANY_KEYS, 'agree']
 
 type Signup = { provider: string; email: string | null; emailVerifiedByProvider: boolean }
@@ -36,8 +36,8 @@ export default function SnsRegisterPage() {
   const [useOtherEmail, setUseOtherEmail] = useState(false)
   const [email, setEmail] = useState('')
   const [emailVerified, setEmailVerified] = useState(false)
-  const [company, setCompany] = useState<Record<CompanyKey, string>>({
-    companyName: '', businessRegistrationNumber: '', representativeName: '', openedOn: '', contactPerson: '', phone: '',
+  const [company, setCompany] = useState<Record<CompanyFieldKey, string>>({
+    companyName: '', businessRegistrationNumber: '', representativeName: '', openedOn: '', address: '', contactPerson: '', phone: '',
   })
   const [agree, setAgree] = useState<Agree>({ terms: false, privacy: false, marketing: false })
   const [errors, setErrors] = useState<Partial<Record<ErrorKey, React.ReactNode>>>({})
@@ -76,7 +76,7 @@ export default function SnsRegisterPage() {
     el.scrollIntoView({ block: 'center' })
   }
 
-  const updateCompany = (key: CompanyKey, value: string) => {
+  const updateCompany = (key: CompanyFieldKey, value: string) => {
     setCompany((c) => ({ ...c, [key]: value }))
     setErrors((e) => ({ ...e, [key]: undefined }))
   }
@@ -155,6 +155,7 @@ export default function SnsRegisterPage() {
         requestApproval,
         contactPerson: company.contactPerson.trim(),
         phone: company.phone.trim(),
+        address: company.address.trim(),
         agreeTerms: agree.terms,
         agreePrivacy: agree.privacy,
         agreeMarketing: agree.marketing,

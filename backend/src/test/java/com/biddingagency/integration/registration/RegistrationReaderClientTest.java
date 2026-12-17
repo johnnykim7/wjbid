@@ -36,7 +36,7 @@ class RegistrationReaderClientTest {
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G'};
     private static final String ANSWER = """
             {"certificate": true, "companyName": "한빛환경", "businessNumber": "123-45-67890",
-             "representativeNames": ["김민수", "이영희"], "openedOn": ""}""";
+             "representativeNames": ["김민수", "이영희"], "openedOn": "", "address": "경기도 가상시 시험로 1"}""";
 
     private MockRestServiceServer server;
     private RegistrationReaderClient client;
@@ -67,7 +67,7 @@ class RegistrationReaderClientTest {
         server.expect(requestTo("http://reader.test/read")).andRespond(withSuccess(ANSWER, MediaType.APPLICATION_JSON));
 
         assertThat(client.read(PNG, "image/png"))
-                .isEqualTo(new Registration(true, "한빛환경", "123-45-67890", List.of("김민수", "이영희"), ""));
+                .isEqualTo(new Registration(true, "한빛환경", "123-45-67890", List.of("김민수", "이영희"), "", "경기도 가상시 시험로 1"));
     }
 
     static Stream<ResponseCreator> failures() {

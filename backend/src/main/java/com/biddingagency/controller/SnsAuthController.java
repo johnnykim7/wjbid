@@ -61,6 +61,7 @@ public class SnsAuthController {
         Member member = signupVerificationService.registerSns(new SnsAuthService.RegisterCommand(
                         request.ticket(), request.email(), request.companyName().trim(),
                         request.businessRegistrationNumber().trim(), request.contactPerson().trim(), request.phone().trim(),
+                        request.address(),
                         request.agreeTerms(), request.agreePrivacy(), request.agreeMarketing()),
                 new SignupVerificationService.Proof(request.businessCheckToken(), request.representativeName(),
                         request.openedOn(), request.requestApproval()));

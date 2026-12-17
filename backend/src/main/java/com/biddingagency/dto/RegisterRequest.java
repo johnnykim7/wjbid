@@ -49,6 +49,7 @@ public class RegisterRequest {
 
     private boolean requestApproval;
 
+    @Size(max = 500)
     private String address;
 
     // 가입 동의 (CR-124) — 약관·개인정보는 필수, 마케팅은 선택

@@ -41,6 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -98,7 +99,7 @@ class SignupVerificationFlowTest {
     private static final LocalDate OPENED = LocalDate.of(2020, 3, 1);
     private static final UUID ADMIN_ID = UUID.randomUUID();
     private static final NtsCheck NTS_OK = new NtsCheck(NtsResult.MATCHED, "01");
-    private static final ReadValues READ_OK = new ReadValues(true, NUMBER, "한빛환경", "김민수", OPENED);
+    private static final ReadValues READ_OK = new ReadValues(true, NUMBER, "한빛환경", "김민수", OPENED, "경기도 가상시 시험로 1");
 
     @Autowired
     private BusinessRegistrationCheckRepository checkRepository;
@@ -207,10 +208,18 @@ class SignupVerificationFlowTest {
         return register(EMAIL, "123-45-67890", token, requestApproval);
     }
 
+    private Member registerAt(String address) {
+        return register(EMAIL, "123-45-67890", uploadAndRead(READ_OK), false, address);
+    }
+
     private Member register(String email, String number, String token, boolean requestApproval) {
+        return register(email, number, token, requestApproval, null);
+    }
+
+    private Member register(String email, String number, String token, boolean requestApproval, String address) {
         return signup.register(
                 new SignupVerificationService.EmailSignup(email, "password-1", "한빛환경", "김민수", "010-1234-5678",
-                        number, true, true, false),
+                        address, number, true, true, false),
                 new SignupVerificationService.Proof(token, " 김민수 ", OPENED, requestApproval));
     }
 
@@ -297,7 +306,7 @@ class SignupVerificationFlowTest {
     @DisplayName("TC-AUTH-053 읽기결과_빈값과공동대표")
     void 읽기결과_빈값과공동대표() {
         given(readerClient.read(any(), any())).willReturn(
-                new Registration(true, "한빛환경", "123-45-67890", List.of("김민수", "이영희"), ""));
+                new Registration(true, "한빛환경", "123-45-67890", List.of("김민수", "이영희"), "", "경기도 가상시 시험로 1, 2층"));
         String token = uploadPdf();
 
         reader.read(check().getId());
@@ -307,6 +316,18 @@ class SignupVerificationFlowTest {
         assertThat(read.getReadRepresentativeName()).isEqualTo("김민수");
         assertThat(read.getReadOpenedOn()).isNull();
         assertThat(read.getReadBusinessNumber()).isEqualTo(NUMBER);
+        assertThat(read.getReadAddress()).isEqualTo("경기도 가상시 시험로 1, 2층");
+    }
+
+    @ParameterizedTest(name = "TC-AUTH-071 가입_주소저장 주소={0}")
+    @CsvSource(value = {"' 경기도 가상시 시험로 1 ', 경기도 가상시 시험로 1", "'', NULL"}, nullValues = "NULL")
+    void 가입_주소저장(String address, String saved) {
+        given(nts.validate(any(), any(), any())).willReturn(NTS_OK);
+
+        Member member = registerAt(address);
+
+        assertThat(member.getApprovalStatus()).isEqualTo(MemberApprovalStatus.APPROVED);
+        assertThat(memberRepository.findByEmail(EMAIL).orElseThrow().getAddress()).isEqualTo(saved);
     }
 
     @ParameterizedTest(name = "TC-AUTH-054 읽기_성공과실패 성공={0}")
@@ -315,7 +336,7 @@ class SignupVerificationFlowTest {
         byte[] content = "%PDF-1.4".getBytes(StandardCharsets.UTF_8);
         given(storage.load(any())).willReturn(content);
         if (success) {
-            given(readerClient.read(any(), any())).willReturn(new Registration(true, "", "", List.of(), ""));
+            given(readerClient.read(any(), any())).willReturn(new Registration(true, "", "", List.of(), "", ""));
         } else {
             given(readerClient.read(any(), any())).willThrow(new ResourceAccessException("연결 안 됨"));
         }
@@ -342,10 +363,10 @@ class SignupVerificationFlowTest {
 
     static Stream<Arguments> 어긴조건() {
         return Stream.of(
-                Arguments.of(SignupCheckReason.NOT_CERTIFICATE, new ReadValues(false, NUMBER, null, null, null), NTS_OK),
-                Arguments.of(SignupCheckReason.UNREADABLE, new ReadValues(true, null, null, null, null), NTS_OK),
+                Arguments.of(SignupCheckReason.NOT_CERTIFICATE, new ReadValues(false, NUMBER, null, null, null, null), NTS_OK),
+                Arguments.of(SignupCheckReason.UNREADABLE, new ReadValues(true, null, null, null, null, null), NTS_OK),
                 Arguments.of(SignupCheckReason.UNREADABLE, null, NTS_OK),
-                Arguments.of(SignupCheckReason.NUMBER_DIFFERENT, new ReadValues(true, "9999999999", null, null, null), NTS_OK),
+                Arguments.of(SignupCheckReason.NUMBER_DIFFERENT, new ReadValues(true, "9999999999", null, null, null, null), NTS_OK),
                 Arguments.of(SignupCheckReason.NTS_UNAVAILABLE, READ_OK, NtsCheck.UNAVAILABLE),
                 Arguments.of(SignupCheckReason.NTS_MISMATCH, READ_OK, new NtsCheck(NtsResult.MISMATCHED, null)),
                 Arguments.of(SignupCheckReason.BUSINESS_SUSPENDED, READ_OK, new NtsCheck(NtsResult.MATCHED, "02")),
@@ -376,7 +397,7 @@ class SignupVerificationFlowTest {
     void 이유여러개_정한순서() {
         given(nts.validate(any(), any(), any())).willReturn(new NtsCheck(NtsResult.MATCHED, "03"));
 
-        AuthFlowException error = registerError(uploadAndRead(new ReadValues(true, "9999999999", null, null, null)));
+        AuthFlowException error = registerError(uploadAndRead(new ReadValues(true, "9999999999", null, null, null, null)));
 
         assertThat(error.getDetails()).isEqualTo(Map.of("reasons", List.of("NUMBER_DIFFERENT", "BUSINESS_CLOSED")));
     }
@@ -427,7 +448,7 @@ class SignupVerificationFlowTest {
     @Test
     @DisplayName("TC-AUTH-060 조회횟수초과_국세청안부름")
     void 조회횟수초과_국세청안부름() {
-        String token = uploadAndRead(new ReadValues(true, "9999999999", null, null, null));
+        String token = uploadAndRead(new ReadValues(true, "9999999999", null, null, null, null));
         for (int i = 0; i < 10; i++) {
             registerError(token);
         }
@@ -475,7 +496,7 @@ class SignupVerificationFlowTest {
     void 읽는중신청_번호다름_관리자알림() {
         UUID memberId = register(uploadPdf(), true).getId();
 
-        signup.finishRead(check().getId(), new ReadValues(true, "9999999999", null, null, null));
+        signup.finishRead(check().getId(), new ReadValues(true, "9999999999", null, null, null, null));
 
         assertThat(memberRepository.findById(memberId)).map(Member::isPendingApproval).hasValue(true);
         assertThat(sent(SignupDecidedEvent.class)).isEmpty();

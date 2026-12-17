@@ -47,6 +47,7 @@ class SnsAuthServiceTest {
     private static final LocalDateTime NOW = LocalDateTime.now(CLOCK);
     private static final String KAKAO_ID = "4100000001";
     private static final String KAKAO_EMAIL = "kim@kakao.com";
+    private static final String ADDRESS = "경기도 가상시 시험로 1";
     private static final String TICKET = "ticket-value";
 
     @Mock
@@ -86,7 +87,7 @@ class SnsAuthServiceTest {
     }
 
     private SnsAuthService.RegisterCommand command(String email) {
-        return new SnsAuthService.RegisterCommand(TICKET, email, "한빛환경", "123-45-67890", "김민수", "010-1234-5678",
+        return new SnsAuthService.RegisterCommand(TICKET, email, "한빛환경", "123-45-67890", "김민수", "010-1234-5678", ADDRESS,
                 true, true, false);
     }
 
@@ -137,7 +138,7 @@ class SnsAuthServiceTest {
         given(memberRepository.existsByEmail(KAKAO_EMAIL)).willReturn(false);
         given(socialAccountRepository.findByProviderAndProviderUserId(SnsProvider.KAKAO, KAKAO_ID)).willReturn(Optional.empty());
         Member member = savedMember(KAKAO_EMAIL);
-        given(memberService.registerSnsMember(eq(KAKAO_EMAIL), eq(NOW), anyString(), anyString(), anyString(), anyString(),
+        given(memberService.registerSnsMember(eq(KAKAO_EMAIL), eq(NOW), anyString(), anyString(), anyString(), eq(ADDRESS), anyString(),
                 eq(true), eq(true), eq(false), eq(MemberApprovalStatus.APPROVED))).willReturn(member);
 
         service.register(command(KAKAO_EMAIL), MemberApprovalStatus.APPROVED);
@@ -162,7 +163,7 @@ class SnsAuthServiceTest {
         assertThatThrownBy(() -> service.register(command("kim@naver.com"), MemberApprovalStatus.APPROVED))
                 .isInstanceOfSatisfying(AuthFlowException.class,
                         e -> assertThat(e.getError()).isEqualTo(AuthError.EMAIL_NOT_VERIFIED));
-        then(memberService).should(never()).registerSnsMember(any(), any(), any(), any(), any(), any(),
+        then(memberService).should(never()).registerSnsMember(any(), any(), any(), any(), any(), any(), any(),
                 anyBoolean(), anyBoolean(), anyBoolean(), any());
     }
 
@@ -174,7 +175,7 @@ class SnsAuthServiceTest {
         given(memberRepository.existsByEmail("work@company.com")).willReturn(false);
         given(socialAccountRepository.findByProviderAndProviderUserId(SnsProvider.KAKAO, KAKAO_ID)).willReturn(Optional.empty());
         Member member = savedMember("work@company.com");
-        given(memberService.registerSnsMember(eq("work@company.com"), any(), any(), any(), any(), any(),
+        given(memberService.registerSnsMember(eq("work@company.com"), any(), any(), any(), any(), any(), any(),
                 anyBoolean(), anyBoolean(), anyBoolean(), any())).willReturn(member);
 
         service.register(command("work@company.com"), MemberApprovalStatus.APPROVED);

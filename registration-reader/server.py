@@ -71,6 +71,7 @@ class Handler(BaseHTTPRequestHandler):
             "businessNumber": result.business_number,
             "representativeNames": result.representative_names,
             "openedOn": result.opened_on,
+            "address": result.address,
         })
 
     def _reply(self, status: HTTPStatus, body: dict):

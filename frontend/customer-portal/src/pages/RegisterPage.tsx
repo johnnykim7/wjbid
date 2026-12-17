@@ -16,7 +16,8 @@ import {
 import { IMAGES } from '../data/homeContent'
 import '../wjbid-auth.css'
 
-type FieldKey = 'email' | 'password' | 'passwordConfirm' | CompanyKey
+type RequiredKey = 'email' | 'password' | 'passwordConfirm' | CompanyKey
+type FieldKey = RequiredKey | 'address'
 type ErrorKey = FieldKey | 'businessFile' | 'agree'
 
 // 화면에서 위에서 아래로 놓인 순서. 첫 오류 칸으로 옮길 때 쓴다
@@ -36,6 +37,7 @@ export default function RegisterPage() {
     businessRegistrationNumber: '',
     representativeName: '',
     openedOn: '',
+    address: '',
     contactPerson: '',
     phone: '',
   })
@@ -135,6 +137,7 @@ export default function RegisterPage() {
         requestApproval,
         contactPerson: form.contactPerson.trim(),
         phone: form.phone.trim(),
+        address: form.address.trim(),
         agreeTerms: agree.terms,
         agreePrivacy: agree.privacy,
         agreeMarketing: agree.marketing,

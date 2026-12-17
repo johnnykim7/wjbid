@@ -41,10 +41,20 @@ def test_tc_brr_001_견본_다섯값(read, name, expected):
     assert result.opened_on in (opened_on, "")
 
 
+@pytest.mark.parametrize("name, expected", [
+    ("corp.pdf", "경기도 가상시 시험구 예시대로 1234, 501호"), ("corp_dark.jpg", "경기도 가상시 시험구 예시대로 1234, 501호"),
+    ("person_photo.jpg", "대전광역시 가상구 모의로 91, 2층(시험동)"), ("person_flipped.jpg", "대전광역시 가상구 모의로 91, 2층(시험동)"),
+    ("joint_photo.jpg", "경기도 가상시 견본로 34"), ("corp_side.png", "서울특별시 가상구 시험로 12, 3층"),
+])
+def test_tc_brr_008_견본_주소(read, name, expected):
+    # 띄어쓰기는 고객이 확인하고 고친다
+    assert read(name).address.replace(" ", "") == expected.replace(" ", "")
+
+
 @pytest.mark.parametrize("name", ["bankbook.png", "registration_proof.png"])
 def test_tc_brr_002_다른문서_등록증아님(read, name):
     assert read(name) == Registration()
 
 
 def test_tc_brr_003_흐린값_빈값(read):
-    assert read("opened_on_hidden.png") == Registration(True, "사아자상사시험", "333-44-55566", ["박견본"], "")
+    assert read("opened_on_hidden.png") == Registration(True, "사아자상사시험", "333-44-55566", ["박견본"], "", "부산광역시 가상구 모의길 56")

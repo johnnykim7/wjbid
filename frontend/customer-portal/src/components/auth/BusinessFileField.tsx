@@ -53,6 +53,7 @@ export function BusinessFileField({ id, email, ticket, enabled, onToken, onRead,
             businessRegistrationNumber: (data.businessRegistrationNumber ?? '').replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3'),
             representativeName: data.representativeName ?? '',
             openedOn: data.openedOn ?? '',
+            address: data.address ?? '',
           })
           setPhase('done')
           return

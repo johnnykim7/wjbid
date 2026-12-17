@@ -74,6 +74,9 @@ public class BusinessRegistrationCheck extends BaseEntity {
     @Column(name = "read_opened_on")
     private LocalDate readOpenedOn;
 
+    @Column(name = "read_address", length = 500)
+    private String readAddress;
+
     @Column(name = "read_finished_at")
     private LocalDateTime readFinishedAt;
 
@@ -120,7 +123,7 @@ public class BusinessRegistrationCheck extends BaseEntity {
 
     /** 등록증에서 읽은 값. 안 보이는 값은 비어 있다 */
     public record ReadValues(boolean certificate, String businessNumber, String companyName,
-                             String representativeName, LocalDate openedOn) {
+                             String representativeName, LocalDate openedOn, String address) {
     }
 
     public void attachFile(String storageUrl) {
@@ -141,6 +144,7 @@ public class BusinessRegistrationCheck extends BaseEntity {
         this.readCompanyName = values.companyName();
         this.readRepresentativeName = values.representativeName();
         this.readOpenedOn = values.openedOn();
+        this.readAddress = values.address();
         this.readFinishedAt = at;
     }
 
@@ -198,6 +202,7 @@ public class BusinessRegistrationCheck extends BaseEntity {
         this.readCompanyName = null;
         this.readRepresentativeName = null;
         this.readOpenedOn = null;
+        this.readAddress = null;
     }
 
     public List<SignupCheckReason> getReasonList() {

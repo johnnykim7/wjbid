@@ -53,6 +53,7 @@ public final class AuthFlowRequests {
             boolean requestApproval,
             @NotBlank String contactPerson,
             @NotBlank String phone,
+            @Size(max = 500) String address,
             @AssertTrue boolean agreeTerms,
             @AssertTrue boolean agreePrivacy,
             boolean agreeMarketing) {
