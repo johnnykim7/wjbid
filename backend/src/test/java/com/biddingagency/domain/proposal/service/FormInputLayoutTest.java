@@ -168,4 +168,22 @@ class FormInputLayoutTest {
                 "Corporate entity (not tax-exempt)", "Corporate entity (tax-exempt)",
                 "Government entity (Federal, State, or local)", "Foreign government", "International organization", "Other");
     }
+
+    @Test
+    @DisplayName("화면에보일원문_표의한줄이면윗줄을싣고쪽머리글은뺌")
+    void 화면에보일원문_표의한줄이면윗줄을싣고쪽머리글은뺌() {
+        String text = "First page\fW00000-00-R-0000\nPage 63 of 69\nPetroleum Tax:\nLiters Price Tax\nRegular ____ (L) ____ ____\n"
+                + "Customs Tax:\nItem Units Cost\n____ ____ ____";
+
+        List<Field> fields = fields(text, "Regular", "Customs Tax:");
+
+        assertThat(shown(text, fields.get(0))).isEqualTo("Petroleum Tax:\nLiters Price Tax\nRegular <1> (L) <2> <3>");
+        assertThat(shown(text, fields.get(1))).isEqualTo("Customs Tax:\nItem Units Cost\n<1> <2> <3>");
+    }
+
+    private static String shown(String text, Field field) {
+        StringBuilder out = new StringBuilder();
+        FormInputLayout.excerpt(text, field).forEach(e -> out.append(e.slot() == null ? e.text() : "<" + (e.slot() + 1) + ">"));
+        return out.toString().strip();
+    }
 }

@@ -354,7 +354,7 @@ final class FormInputLayout {
         int head = slots.isEmpty() ? field.anchorStart() : Math.min(field.anchorStart(), slots.get(0).start());
         int tail = slots.isEmpty() ? field.anchorEnd() : Math.max(field.anchorEnd(), slots.get(slots.size() - 1).end());
         int from = FormText.lineStart(text, head);
-        if (field.type() == FormInputType.BLANKS && slots.size() > 1) {
+        if (slots.size() > 1 && field.type() == FormInputType.BLANKS && from == FormText.lineStart(text, slots.get(0).start())) {
             from = tableHead(text, from);
         }
         from = Math.max(from, FormText.lineStart(text, Math.max(0, tail - EXCERPT_BEFORE)));
@@ -375,9 +375,14 @@ final class FormInputLayout {
         return out;
     }
 
-    /** 표의 한 줄만 보이면 어느 칸인지 알 수 없어 같은 쪽의 윗줄을 함께 싣는다 */
+    /** 표의 한 줄만 보이면 어느 칸인지 알 수 없어 같은 쪽의 윗줄을 함께 싣는다. 쪽 머리글은 싣지 않는다 */
     private static int tableHead(String text, int from) {
-        for (int i = 0; i < TABLE_HEAD_LINES && from > 0 && text.charAt(from - 1) != '\f'; i++) {
+        int top = text.lastIndexOf('\f', from - 1);
+        Matcher header = PAGE_HEADER.matcher(text);
+        if (top >= 0 && header.region(top, text.length()).lookingAt()) {
+            top = header.end();
+        }
+        for (int i = 0; i < TABLE_HEAD_LINES && from - 1 > top; i++) {
             from = FormText.lineStart(text, from - 1);
         }
         return from;
