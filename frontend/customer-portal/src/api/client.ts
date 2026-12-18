@@ -2,6 +2,7 @@ import axios from 'axios'
 import type { EligibilityAnswerValue, EligibilityDetail, EligibilityNoticeRow, EligibilitySaved, OpportunityFile, VaultListResponse } from '../types'
 import type { PreCheckClientItem, PreCheckDetail, PreCheckRow } from '../types/preCheck'
 import type { PriceTable, UnitPriceInput } from '../types/priceTable'
+import type { FormInputAnswer, FormInputs } from '../types/formInput'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
 
@@ -382,3 +383,10 @@ export const savePriceTable = (bidRequestId: string, unitPrices: UnitPriceInput[
 
 export const exportPriceTable = (bidRequestId: string) =>
   api.get<Blob>(`/bid-requests/${bidRequestId}/price-table/export`, { responseType: 'blob' })
+
+// CR-229 정부 양식 입력
+export const getFormInputs = (bidRequestId: string) =>
+  api.get<FormInputs>(`/bid-requests/${bidRequestId}/form-inputs`)
+
+export const saveFormInputs = (bidRequestId: string, answers: FormInputAnswer[]) =>
+  api.put<FormInputs>(`/bid-requests/${bidRequestId}/form-inputs`, { answers })

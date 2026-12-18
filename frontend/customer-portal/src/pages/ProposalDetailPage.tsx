@@ -5,6 +5,8 @@ import { Badge } from '../components/ui/badge'
 import { LoadingSpinner } from '../components/ui/loading-spinner'
 import { PreCheckBoard } from '../components/precheck/PreCheckBoard'
 import { PriceTablePanel } from '../components/price/PriceTablePanel'
+import { FormInputPanel } from '../components/forminput/FormInputPanel'
+import { FORM_INPUT_TEXT } from '../data/formInputContent'
 import {
   getBidRequest,
   getBidRequestDocuments,
@@ -53,6 +55,8 @@ function extractText(contentJson: Record<string, unknown>): string {
   return traverse(contentJson).trim()
 }
 
+type DetailTab = 'uploads' | 'documents' | 'price' | 'forms' | 'history'
+
 export default function ProposalDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -65,9 +69,11 @@ export default function ProposalDetailPage() {
   const [searchParams] = useSearchParams()
   // 기본 탭은 '제출 서류'(uploads). ?tab= 으로 딥링크 시 해당 탭으로 진입
   const tabParam = searchParams.get('tab')
-  const initialTab: 'uploads' | 'documents' | 'price' | 'history' =
-    tabParam === 'documents' || tabParam === 'price' || tabParam === 'history' ? tabParam : 'uploads'
-  const [activeTab, setActiveTab] = useState<'uploads' | 'documents' | 'price' | 'history'>(initialTab)
+  const initialTab: DetailTab =
+    tabParam === 'documents' || tabParam === 'price' || tabParam === 'forms' || tabParam === 'history' ? tabParam : 'uploads'
+  const [activeTab, setActiveTab] = useState<DetailTab>(initialTab)
+  // 정부 양식 탭은 처음 열 때 불러오고, 저장하지 않은 값이 남도록 다른 탭으로 옮겨도 내리지 않는다(CR-229)
+  const [formsOpened, setFormsOpened] = useState(initialTab === 'forms')
   const [activeDocIdx, setActiveDocIdx] = useState(0)
 
   const loadAll = async () => {
@@ -95,6 +101,14 @@ export default function ProposalDetailPage() {
   }
 
   useEffect(() => { loadAll() }, [id])
+
+  const reloadDocuments = async () => {
+    if (!id) return
+    try {
+      const { data } = await getBidRequestDocuments(id)
+      setDocuments((data as BidDocSummary[]) ?? [])
+    } catch { /* 다시 읽지 못하면 앞의 목록을 그대로 둔다 */ }
+  }
 
   const reloadPreCheck = async () => {
     if (!id) return
@@ -148,11 +162,15 @@ export default function ProposalDetailPage() {
           { key: 'uploads', label: '제출 서류', icon: 'fa-solid fa-cloud-arrow-up', count: preCheck?.clientItems.length ?? 0 },
           { key: 'documents', label: '작성 문서', icon: 'fa-solid fa-file-lines', count: documents.length },
           { key: 'price', label: '가격 표', icon: 'fa-solid fa-table-list', count: 0 },
+          { key: 'forms', label: FORM_INPUT_TEXT.tab, icon: 'fa-solid fa-file-signature', count: 0 },
           { key: 'history', label: '진행 이력', icon: 'fa-solid fa-clock-rotate-left', count: history.length },
         ] as const).map(tab => (
           <button
             key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
+            onClick={() => {
+              setActiveTab(tab.key)
+              if (tab.key === 'forms') setFormsOpened(true)
+            }}
             className={`px-4 py-3 text-sm font-medium border-b-2 transition max-md:flex-none max-md:whitespace-nowrap max-md:px-2.5 ${
               activeTab === tab.key
                 ? 'border-brand text-brand'
@@ -260,6 +278,12 @@ export default function ProposalDetailPage() {
         )}
 
         {activeTab === 'price' && id && <PriceTablePanel bidRequestId={id} />}
+
+        {formsOpened && id && (
+          <div hidden={activeTab !== 'forms'}>
+            <FormInputPanel bidRequestId={id} onSaved={reloadDocuments} />
+          </div>
+        )}
 
         {/* History Tab */}
         {activeTab === 'history' && (
