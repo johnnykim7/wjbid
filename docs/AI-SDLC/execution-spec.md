@@ -1,6 +1,6 @@
 # 실행 지시서: SAM.gov Bidding Agency Platform
 
-> 설계 버전: 1.63 | 최종 수정: 2026-12-18 | 관련 CR: CR-230, CR-229, CR-228, CR-227, CR-226, CR-224, CR-221, CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
+> 설계 버전: 1.64 | 최종 수정: 2026-12-19 | 관련 CR: CR-233, CR-230, CR-229, CR-228, CR-227, CR-226, CR-224, CR-221, CR-210, CR-207, CR-206, CR-173 4회차, CR-205, CR-174, CR-203, CR-173, CR-172, CR-003, CR-132, CR-133, CR-135, CR-136, CR-137, CR-140, CR-141, CR-142, CR-143, CR-146, CR-147, CR-153, CR-155, CR-157, CR-159, CR-160, CR-162, CR-169, CR-170, CR-171, CR-178, CR-180, CR-181, CR-182, CR-183, CR-186, CR-187, CR-188, CR-189, CR-194, CR-196, CR-199, CR-202
 
 > **프로젝트:** bidding-agency-platform (미군 조달 입찰 AI 대행 서비스)
 > **프로젝트 유형:** 풀스택 (BE: Java 17 + Spring Boot 3.2 / FE: React 19 × 2)
@@ -388,6 +388,7 @@ SAM.gov에 올라오는 미군(USFK) 조달 입찰 공고를 자동 수집하고
 - **(CR-210 16차)** 두 지시문의 회사 상태 줄과 3-2 가 고객 확인(conditionConfirmations)도 근거로 보고, 대상이 있는지나 종류를 묻는 자리표시와 값 자리 자리표시를 가른다. 서버 소스는 바뀌지 않는다
 - **(CR-210 17차)** 작업 흐름 proposal-write-section 지시문에 서류 수치를 적힌 숫자와 단위 그대로 쓰는 줄과 스스로 점검 3-7 을 더한다(BIZ-089). 서버 소스는 바뀌지 않는다
 - **(CR-221)** 고객 확인에 결과(ConfirmationResult MET, NOT_MET, win_strategy_confirmations.result, V77 이 있는 줄을 MET 으로 채움)를 둔다. 기록 요청은 result 필수(@NotNull). WinStrategyService 의 고객 확인 목록(confirmedConditions)은 result 를 싣고, ProposalMcpTool 의 conditionConfirmations 는 MET 만 싣고, SubmissionCheckService 는 관리자 근거나 MET 확인이 있으면 해소로 가른다. 수주 전략 저장 검사는 MET 이면 RESOLVED 와 needsCustomer false, NOT_MET 이면 needsCustomer false 를 본다. win-strategy 지시문 9항을 고쳐 상용 현행과 대조한 뒤 올리고, BE 배포 뒤 Aimbase 연결을 다시 맺는다. 가상 고객 시뮬레이션(tools/simulation)도 결과를 보낸다
+- **(CR-233)** AIWorkflowService 의 절 쓰기(writeSection)가 절을 작성 중으로 둔 뒤 DocumentReadingService 로 그 절의 없는 서류(근거 서류와 섹션 기획서 증빙 줄의 readingId 가운데 지금 읽음 서류에 없는 것)를 구한다. 있으면 읽지 않은 후보를 같은 흐름에서 읽고(분석 진입과 같은 대상, 읽는 중이면 기한까지 기다림), 섹션 기획서가 있는 절은 planSections 로 그 절 하나를 기획한다. 저장되지 않으면 한 번 더 부르고, 그래도 저장되지 않으면 RULE 기록과 NEEDS_REGEN 으로 끝낸다. 섹션 기획서가 없는 절은 근거 서류에서 없는 서류를 뺀다. ProposalPlanningService.saveSectionPlans 는 기획 중이 아니어도 작성 중이고 없는 서류가 있는 절을 받고, 저장하면 근거 서류에서 없는 서류를 뺀 뒤 execution.readingIds 를 추가한다(BIZ-178, BIZ-128, BIZ-160). 표와 화면은 바뀌지 않는다. save_section_plans 설명이 바뀌어 BE 배포 뒤 Aimbase 연결을 다시 맺는다
 
 **핵심 검증:** 템플릿 등록 → **사전 분석 캐시 확인** → Aimbase Workflow 실행 (3파이프라인 입력) → 문서 생성 → DB 저장 → 관리자 이메일
 

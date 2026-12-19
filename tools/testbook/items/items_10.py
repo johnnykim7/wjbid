@@ -4248,4 +4248,16 @@ dict(id='IT-10-239', flow='정부 양식 입력', kind='예외', title='휴대�
      pair={1: [1], 2: [2]},
      req=['BID-DOC-013', 'BID-MOBILE-001'], fc=['BID-DOC-013', 'BID-MOBILE-001'], screen='고객 /proposals/{id}', pri='Medium', src=['CR-229']),
 
+dict(id='IT-10-240', flow='절 다시 작성', kind='예외', title='회사 서류함 서류를 다른 파일로 바꾼 뒤 그 전에 쓴 절을 다시 작성하면 그 절만 지금 서류로 다시 기획되고 본문이 저장되어 검증까지 간다',
+     pre="CR-233 서버, 상용 건 W90VN827RA002 의 절 「Prime Contractor's Registration and Certifications」(서류함 사업자등록증명과 SAM 등록 서류를 12/14 에 바꿈, 다시 작성 대상)",
+     steps='1. 관리자 제안서 Section 관리에서 그 절을 다시 작성한다\n'
+           '2. 작성이 끝난 뒤 그 절의 섹션 기획서와 근거 서류, 본문, 절 검증 기록을 본다\n'
+           '3. 제출 검사를 다시 실행한다',
+     expect='1. 1단계 절이 작성 중으로 바뀌고 작성이 끝날 때까지 작성 중이다\n'
+            '2. 2단계 섹션 기획서의 붙일 서류가 지금 서류함 파일의 서류 읽기이고, 근거 서류에 바꾸기 전 서류 읽기 6aa1b493, 27ddcae5 가 없으며, 본문이 저장되고 절 검증 기록이 남는다\n'
+            '3. 3단계 그 절에 묶인 요구 줄이 입력 바뀜으로 나오지 않는다',
+     judge=['합동', '서버', '서버'],
+     pair={1: [1], 2: [2], 3: [3]},
+     req=['BID-DOC-005', 'BID-DOC-011'], fc=['BID-DOC-005', 'BID-DOC-011'], screen='관리자 제안서 Section 관리', pri='High', src=['CR-233']),
+
 ]
