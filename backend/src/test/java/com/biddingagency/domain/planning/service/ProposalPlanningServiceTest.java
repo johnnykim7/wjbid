@@ -526,6 +526,68 @@ class ProposalPlanningServiceTest {
                 .containsExactly(List.of(), 1, false);
     }
 
+    // TC-DOC-782, 784, 786, 787: 절을 쓰기 전 확인이 다시 기획하는 절 (CR-233, BIZ-128, BIZ-160, BIZ-178)
+
+    private static final String NOT_RUNNING = "입찰 건의 지금 기획 회차가 기획 중이 아닙니다. 저장하지 않았습니다";
+
+    @Test
+    @DisplayName("TC-DOC-782 기획서저장_근거서류에서없는서류빠짐")
+    @SuppressWarnings("unchecked")
+    void 기획서저장_근거서류에서없는서류빠짐() {
+        round(PlanningStatus.RUNNING);
+        ProposalSection s = plannable("1.1", List.of("R-OLD", "R-1", "R-2"));
+        given(documentReadingService.doneReadingNames(bid.getId())).willReturn(SectionPlanValidatorTest.DONE);
+        Map<String, Object> plan = SectionPlanValidatorTest.fullPlan();
+        ((Map<String, Object>) plan.get("execution")).put("readingIds", List.of("R-9"));
+
+        service.saveSectionPlans(technical.getId(), List.of(entry(s, plan)));
+
+        assertThat(s.getSourceReadingIds()).containsExactly("R-1", "R-2", "R-9");
+    }
+
+    @Test
+    @DisplayName("TC-DOC-784 기획서저장_확정회차_작성중이고없는서류_저장")
+    void 기획서저장_확정회차_작성중이고없는서류_저장() {
+        ProposalPlanning confirmed = round(PlanningStatus.CONFIRMED);
+        ProposalSection s = plannable("1.1", List.of("R-OLD", "R-1", "R-2"));
+        s.markDrafting();
+        given(documentReadingService.doneReadingNames(bid.getId())).willReturn(SectionPlanValidatorTest.DONE);
+
+        Map<String, Object> result = service.saveSectionPlans(technical.getId(), List.of(entry(s, SectionPlanValidatorTest.fullPlan())));
+
+        assertThat(List.<Object>of(result.get("saved"), confirmed.getStatus()))
+                .containsExactly(List.of(s.getId().toString()), PlanningStatus.CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("TC-DOC-786 기획서저장_확정회차_작성중아님_거부")
+    @SuppressWarnings("unchecked")
+    void 기획서저장_확정회차_작성중아님_거부() {
+        round(PlanningStatus.CONFIRMED);
+        ProposalSection s = plannable("1.1", List.of("R-OLD", "R-1", "R-2"));
+        s.markDrafting();
+        s.markDrafted();
+        given(documentReadingService.doneReadingNames(bid.getId())).willReturn(SectionPlanValidatorTest.DONE);
+
+        Map<String, Object> result = service.saveSectionPlans(technical.getId(), List.of(entry(s, SectionPlanValidatorTest.fullPlan())));
+
+        assertThat(((List<Map<String, Object>>) result.get("rejected")).get(0).get("reasons")).isEqualTo(List.of(NOT_RUNNING));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-787 기획서저장_확정회차_없는서류없음_거부")
+    @SuppressWarnings("unchecked")
+    void 기획서저장_확정회차_없는서류없음_거부() {
+        round(PlanningStatus.CONFIRMED);
+        ProposalSection s = plannable("1.1", List.of("R-1", "R-2"));
+        s.markDrafting();
+        given(documentReadingService.doneReadingNames(bid.getId())).willReturn(SectionPlanValidatorTest.DONE);
+
+        Map<String, Object> result = service.saveSectionPlans(technical.getId(), List.of(entry(s, SectionPlanValidatorTest.fullPlan())));
+
+        assertThat(((List<Map<String, Object>>) result.get("rejected")).get(0).get("reasons")).isEqualTo(List.of(NOT_RUNNING));
+    }
+
     // ─── 조회 ───────────────────────────────────────────────────────────
 
     @Test

@@ -166,6 +166,18 @@ public class ProposalSection extends BaseEntity {
         }
     }
 
+    /** BIZ-178: 고객이 서류를 바꾸거나 지웠거나 만료되어 이 건의 읽음 서류에 없는 근거 서류를 뺀다 */
+    public void removeSourceReadings(Collection<String> readingIds) {
+        guardNotLocked();
+        if (sourceReadingIds == null || readingIds.isEmpty()) {
+            return;
+        }
+        List<String> kept = new ArrayList<>(sourceReadingIds);
+        if (kept.removeAll(readingIds)) {
+            this.sourceReadingIds = kept;
+        }
+    }
+
     public boolean hasPlan() {
         return planJson != null && !planJson.isEmpty();
     }

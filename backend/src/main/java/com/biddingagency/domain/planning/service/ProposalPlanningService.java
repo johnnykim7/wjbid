@@ -25,7 +25,9 @@ import com.biddingagency.domain.planning.entity.ProposalPlanning;
 import com.biddingagency.domain.planning.repository.ProposalPlanningRepository;
 import com.biddingagency.domain.proposal.entity.ProposalChapter;
 import com.biddingagency.domain.proposal.entity.ProposalSection;
+import com.biddingagency.domain.proposal.entity.SectionStatus;
 import com.biddingagency.domain.proposal.service.DocumentCompositionService;
+import com.biddingagency.domain.proposal.service.EvidenceAttachService;
 import com.biddingagency.domain.proposal.service.ProposalService;
 import com.biddingagency.domain.reading.service.DocumentPagesService;
 import com.biddingagency.domain.reading.service.DocumentPagesService.PageInfo;
@@ -241,23 +243,37 @@ public class ProposalPlanningService {
     public Map<String, Object> saveSectionPlans(UUID documentId, List<Map<String, Object>> plans) {
         BidDocument document = bidDocumentService.findById(documentId);
         UUID bidRequestId = document.getBidRequest().getId();
-        String refusal = !currentRunning(bidRequestId) ? NOT_RUNNING
-                : !document.getDocumentType().isEvaluated()
-                ? "평가받지 않는 문서(" + document.getDocumentType().name() + ")는 섹션 기획서를 두지 않습니다" : null;
+        boolean running = currentRunning(bidRequestId);
+        String notEvaluated = document.getDocumentType().isEvaluated() ? null
+                : "평가받지 않는 문서(" + document.getDocumentType().name() + ")는 섹션 기획서를 두지 않습니다";
         List<ProposalSection> sections = orderedSections(documentId);
         Map<String, ProposalSection> byId = new HashMap<>();
         sections.forEach(s -> byId.put(s.getId().toString(), s));
 
-        Map<String, PageInfo> files = refusal != null ? Map.of()
-                : documentPagesService.pageInfo(bidRequestId, evidenceReadingIds(plans));
-        Map<String, String> doneReadings = refusal != null ? Map.of()
+        Map<String, String> doneReadings = notEvaluated != null ? Map.of()
                 : documentReadingService.doneReadingNames(bidRequestId);
+        // BIZ-178: 기획 중인 회차가 아니면 절을 쓰기 전 확인이 다시 기획하는 절만 받는다
+        List<String> refusals = new ArrayList<>();
+        List<Map<String, Object>> accepted = new ArrayList<>();
+        for (Map<String, Object> entry : plans) {
+            ProposalSection section = byId.get(sectionIdOf(entry));
+            boolean replanning = section != null && isReplanning(section, doneReadings.keySet());
+            String refusal = !running && !replanning ? NOT_RUNNING : notEvaluated;
+            refusals.add(refusal);
+            if (refusal == null) {
+                accepted.add(entry);
+            }
+        }
+        Map<String, PageInfo> files = accepted.isEmpty() ? Map.of()
+                : documentPagesService.pageInfo(bidRequestId, evidenceReadingIds(accepted));
 
         List<String> saved = new ArrayList<>();
         List<Map<String, Object>> rejected = new ArrayList<>();
-        for (Map<String, Object> entry : plans) {
-            String sectionId = entry.get("sectionId") == null ? null : entry.get("sectionId").toString();
+        for (int i = 0; i < plans.size(); i++) {
+            Map<String, Object> entry = plans.get(i);
+            String sectionId = sectionIdOf(entry);
             ProposalSection section = byId.get(sectionId);
+            String refusal = refusals.get(i);
             List<String> reasons;
             if (refusal != null) {
                 reasons = List.of(refusal);
@@ -273,6 +289,8 @@ public class ProposalPlanningService {
             if (reasons.isEmpty()) {
                 Map<String, Object> plan = map(entry.get("plan"));
                 section.savePlan(normalized(plan, files), now());
+                // BIZ-160, 178: 새 기획의 붙일 서류는 지금 서류라 여기서 빠지는 것은 바뀌거나 지워진 근거 서류뿐이다
+                section.removeSourceReadings(missingReadings(section, doneReadings.keySet()));
                 section.addSourceReadings(SectionPlanValidator.executionReadingIds(plan));
                 saved.add(sectionId);
             } else {
@@ -295,6 +313,39 @@ public class ProposalPlanningService {
         result.put("rejected", rejected);
         result.put("remaining", remaining);
         return result;
+    }
+
+    private static String sectionIdOf(Map<String, Object> entry) {
+        return entry.get("sectionId") == null ? null : entry.get("sectionId").toString();
+    }
+
+    /** BIZ-178: 절의 근거 서류와 섹션 기획서 증빙 줄의 붙일 서류 readingId */
+    public static Set<String> referencedReadings(ProposalSection section) {
+        Set<String> ids = new LinkedHashSet<>();
+        if (section.getSourceReadingIds() != null) {
+            ids.addAll(section.getSourceReadingIds());
+        }
+        Map<String, Map<String, Object>> lines = EvidenceAttachService.evidenceLines(section.getPlanJson());
+        if (lines != null) {
+            lines.values().forEach(line -> EvidenceAttachService.items(line).forEach(item -> {
+                if (item.get("readingId") != null) {
+                    ids.add(item.get("readingId").toString());
+                }
+            }));
+        }
+        return ids;
+    }
+
+    /** BIZ-178: 절이 가리키는 서류 가운데 지금 이 건의 읽음 서류(current)에 없는 것. 고객이 바꾸거나 지웠거나 만료된 서류다 */
+    public static Set<String> missingReadings(ProposalSection section, Set<String> current) {
+        Set<String> missing = new LinkedHashSet<>(referencedReadings(section));
+        missing.removeAll(current);
+        return missing;
+    }
+
+    /** BIZ-178: 기획 중인 회차가 아니어도 섹션 기획서를 받는 절. 절을 쓰기 전 확인이 작성 중으로 두고 다시 기획하는 절이다 */
+    static boolean isReplanning(ProposalSection section, Set<String> current) {
+        return section.getStatus() == SectionStatus.DRAFTING && !missingReadings(section, current).isEmpty();
     }
 
     /** 증빙 줄이 붙일 서류로 가리킨 readingId. 저장 검사가 그 서류의 꼴과 쪽수를 본다(BIZ-136) */

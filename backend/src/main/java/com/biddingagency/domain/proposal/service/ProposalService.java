@@ -312,6 +312,12 @@ public class ProposalService {
         getSection(sectionId).markNeedsRegen();
     }
 
+    /** BIZ-178: 섹션 기획서가 없는 절은 쓰기 전에 지금 서류에 없는 근거 서류를 뺀다 */
+    @Transactional
+    public void removeSourceReadings(UUID sectionId, java.util.Collection<String> readingIds) {
+        getSection(sectionId).removeSourceReadings(readingIds);
+    }
+
     @Transactional
     public void lockSection(UUID sectionId) {
         getSection(sectionId).lock();

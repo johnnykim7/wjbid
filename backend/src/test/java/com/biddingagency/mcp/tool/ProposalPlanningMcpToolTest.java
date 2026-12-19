@@ -99,6 +99,16 @@ class ProposalPlanningMcpToolTest {
     }
 
     @Test
+    @DisplayName("TC-DOC-785 도구설명_기획서저장_작성중절받음")
+    void 도구설명_기획서저장_작성중절받음() {
+        String description = ProposalPlanningMcpTool.TOOL_DEFINITIONS.stream()
+                .filter(d -> "save_section_plans".equals(d.get("name"))).findFirst().orElseThrow()
+                .get("description").toString();
+
+        assertThat(description).contains("작성 중이고 근거 서류나 붙일 서류 가운데 이 건의 지금 읽음 서류에 없는 것이 있는 절은 받습니다");
+    }
+
+    @Test
     @DisplayName("TC-DOC-597 섹션기획입력_고객서류목록_쪽글읽기더한서류받음")
     void 섹션기획입력_고객서류목록_쪽글읽기더한서류받음() throws Exception {
         List<Map<String, Object>> docs = List.of(Map.of("readingId", "R-2", "fileName", "holding.pdf", "status", "DONE"));

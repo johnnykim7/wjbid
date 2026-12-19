@@ -726,4 +726,17 @@ class DocumentReadingServiceTest {
 
         assertThat(service.overview(closed.getId()).readingStarted()).isFalse();
     }
+
+    // TC-DOC-778: 만료된 서류함 서류는 지금 읽음 서류에서 빠져 절이 가리키면 없는 서류다 (CR-233, BIZ-085, BIZ-178)
+    @Test
+    @DisplayName("TC-DOC-778 근거서류인서류함서류만료_없는서류")
+    void 근거서류인서류함서류만료_없는서류() throws Exception {
+        vaultDocument("registration.pdf", "r", LocalDate.now(CLOCK).minusDays(1));
+        DocumentReading registration = done("r", "registration.pdf", List.of(fact("Registration", "123-45-67890")));
+        com.biddingagency.domain.proposal.entity.ProposalSection section = com.biddingagency.domain.proposal.entity.ProposalSection
+                .builder().sourceReadingIds(List.of(registration.getId().toString())).build();
+
+        assertThat(com.biddingagency.domain.planning.service.ProposalPlanningService.missingReadings(section,
+                service.doneReadingNames(bid.getId()).keySet())).containsExactly(registration.getId().toString());
+    }
 }

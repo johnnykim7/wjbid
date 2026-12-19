@@ -81,7 +81,8 @@ public class ProposalPlanningMcpTool {
                     "CR-173 2회차: answerForm 이 EVIDENCE 인 줄은 evidence([{readingId, pageFrom, pageTo}], 붙일 근거 서류와 쪽 범위)가 있어야 하고 다른 줄은 두지 않는다. " +
                     "붙일 서류가 없으면 evidence 는 빈 배열이고 reason 이 있다. readingId 는 그 절의 sourceDocuments 나 execution.readingIds 의 서류 가운데 attachable 인 것이고 쪽 범위는 1 이상, totalPages 이하다. " +
                     "원문이 요구한 서류와 다른 서류로 답하면 equivalenceReason 에 그 이유를 적는다. " +
-                    "입찰 건의 지금 기획 회차가 기획 중이 아니면 전부 거부합니다. " +
+                    "입찰 건의 지금 기획 회차가 기획 중이 아니면 거부합니다. 다만 작성 중이고 근거 서류나 붙일 서류 가운데 이 건의 지금 읽음 서류에 없는 것이 있는 절은 받습니다" +
+                    "(CR-233, 서버가 그 절을 쓰기 전에 지금 서류로 다시 기획할 때). 저장하면 그 절의 근거 서류에서 지금 읽음 서류에 없는 것을 빼고 execution.readingIds 를 더합니다. " +
                     "응답은 saved(저장한 sectionId), rejected([{sectionId, reasons}], 사유대로 고쳐 다시 저장하세요), remaining(이 문서에서 아직 섹션 기획서가 없는 sectionId)입니다.",
             "inputSchema", Map.of(
                 "type", "object",

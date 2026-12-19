@@ -784,4 +784,159 @@ class AIWorkflowServiceTest {
 
         verify(proposalService).markNeedsRegen(section.getId());
     }
+
+    // TC-DOC-775 ~ 777, 779 ~ 781, 783: 절을 쓰기 전 확인 (CR-233, BIZ-178)
+
+    private static final String OLD_READING = "R-OLD";
+    private static final String NOW_READING = "R-NOW";
+
+    /**
+     * 근거 서류가 sources 인 절. plan 이면 섹션 기획서를 두고, evidence 가 있으면 증빙 줄 하나가 그 서류를 붙인다.
+     * 이 건의 지금 읽음 서류는 current 다
+     */
+    private ProposalSection givenSourcedSection(List<String> sources, boolean plan, String evidence, Set<String> current) {
+        Map<String, Object> planJson = null;
+        if (plan) {
+            Map<String, Object> line = new java.util.LinkedHashMap<>();
+            line.put("reqId", "REQ-001");
+            line.put("answerForm", evidence == null ? "NARRATIVE" : "EVIDENCE");
+            if (evidence != null) {
+                line.put("evidence", List.of(Map.of("readingId", evidence, "pageFrom", 1, "pageTo", 1)));
+            }
+            planJson = new java.util.HashMap<>(Map.of("checklist", List.of(line)));
+        }
+        ProposalSection section = TestHelper.withId(ProposalSection.builder().chapterId(UUID.randomUUID())
+                .sourceReadingIds(new ArrayList<>(sources)).planJson(planJson).build());
+        lenient().when(proposalService.getSection(section.getId())).thenReturn(section);
+        givenChapter();
+        BidRequest br = bidRequest(opportunity(IndustryType.GROUND_MAINTENANCE));
+        lenient().when(bidDocumentService.findById(DOCUMENT_ID)).thenReturn(BidDocument.builder().bidRequest(br).build());
+        Map<String, String> done = new java.util.LinkedHashMap<>();
+        current.forEach(id -> done.put(id, id + ".pdf"));
+        lenient().when(documentReadingService.doneReadingNames(br.getId())).thenReturn(done);
+        lenient().when(verificationLogService.nextAttempt(any(), eq(section.getId()))).thenReturn(1);
+        return section;
+    }
+
+    /** 절 기획 실행. saves 차례대로 섹션 기획서를 저장하거나 저장하지 않는다 */
+    private void givenPlanRuns(ProposalSection section, boolean... saves) {
+        java.util.Iterator<Boolean> runs = java.util.stream.IntStream.range(0, saves.length)
+                .mapToObj(i -> saves[i]).iterator();
+        given(llmPlatformClient.runProposalSectionPlan(any())).willAnswer(call -> {
+            if (runs.next()) section.savePlan(new java.util.HashMap<>(Map.of("checklist", List.of())), LocalDateTime.now());
+            return null;
+        });
+    }
+
+    @Test
+    @DisplayName("TC-DOC-775 절쓰기_없는서류없음_바로작성")
+    void 절쓰기_없는서류없음_바로작성() {
+        ProposalSection section = givenSourcedSection(List.of(NOW_READING), true, NOW_READING, Set.of(NOW_READING));
+        givenWriteRuns(section.getId(), true);
+        givenVerdicts(section.getId(), com.biddingagency.domain.proposal.entity.Verdict.PASS);
+
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
+
+        verify(documentReadingService, never()).queueUnread(any());
+        verify(llmPlatformClient, never()).runProposalSectionPlan(any());
+        verify(llmPlatformClient, org.mockito.Mockito.times(1)).runWriteSection(any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-776 절쓰기_붙일서류바뀜_그절만다시기획후작성")
+    @SuppressWarnings("unchecked")
+    void 절쓰기_붙일서류바뀜_그절만다시기획후작성() {
+        ProposalSection section = givenSourcedSection(List.of(OLD_READING), true, OLD_READING, Set.of(NOW_READING));
+        givenPlanRuns(section, true);
+        givenWriteRuns(section.getId(), true);
+        givenVerdicts(section.getId(), com.biddingagency.domain.proposal.entity.Verdict.PASS);
+
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
+
+        org.mockito.ArgumentCaptor<Map<String, Object>> plans = org.mockito.ArgumentCaptor.forClass(Map.class);
+        org.mockito.InOrder order = inOrder(llmPlatformClient);
+        order.verify(llmPlatformClient).runProposalSectionPlan(plans.capture());
+        order.verify(llmPlatformClient).runWriteSection(any());
+        assertThat(plans.getValue().get("sectionIds")).isEqualTo(List.of(section.getId().toString()));
+    }
+
+    @Test
+    @DisplayName("TC-DOC-777 절쓰기_근거서류만바뀜_다시기획")
+    void 절쓰기_근거서류만바뀜_다시기획() {
+        ProposalSection section = givenSourcedSection(List.of(OLD_READING, NOW_READING), true, null, Set.of(NOW_READING));
+        givenPlanRuns(section, true);
+        givenWriteRuns(section.getId(), true);
+        givenVerdicts(section.getId(), com.biddingagency.domain.proposal.entity.Verdict.PASS);
+
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
+
+        verify(llmPlatformClient, org.mockito.Mockito.times(1)).runProposalSectionPlan(any());
+        verify(llmPlatformClient, org.mockito.Mockito.times(1)).runWriteSection(any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-779 절쓰기_바꾼파일읽지않음_먼저읽고기획")
+    void 절쓰기_바꾼파일읽지않음_먼저읽고기획() {
+        ProposalSection section = givenSourcedSection(List.of(OLD_READING), true, OLD_READING, Set.of(NOW_READING));
+        UUID unread = UUID.randomUUID();
+        given(documentReadingService.queueUnread(any())).willReturn(List.of(unread));
+        given(documentReadingService.beginReading(any(), eq(List.of(unread))))
+                .willReturn(Map.of("targets", List.of(Map.of("readingId", unread.toString()))));
+        givenPlanRuns(section, true);
+        givenWriteRuns(section.getId(), true);
+        givenVerdicts(section.getId(), com.biddingagency.domain.proposal.entity.Verdict.PASS);
+
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
+
+        org.mockito.InOrder order = inOrder(llmPlatformClient);
+        order.verify(llmPlatformClient).runClientDocumentRead(any(), any());
+        order.verify(llmPlatformClient).runProposalSectionPlan(any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-780 절쓰기_다른요청이읽는중_끝난뒤기획")
+    void 절쓰기_다른요청이읽는중_끝난뒤기획() {
+        ProposalSection section = givenSourcedSection(List.of(OLD_READING), true, OLD_READING, Set.of(NOW_READING));
+        given(documentReadingService.hasReadingInProgress(any())).willReturn(true, false);
+        givenPlanRuns(section, true);
+        givenWriteRuns(section.getId(), true);
+        givenVerdicts(section.getId(), com.biddingagency.domain.proposal.entity.Verdict.PASS);
+
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
+
+        org.mockito.InOrder order = inOrder(documentReadingService, llmPlatformClient);
+        order.verify(documentReadingService, org.mockito.Mockito.times(2)).hasReadingInProgress(any());
+        order.verify(llmPlatformClient).runProposalSectionPlan(any());
+        verify(llmPlatformClient, never()).runClientDocumentRead(any(), any());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-781 절쓰기_다시기획두번저장안됨_작성안함")
+    void 절쓰기_다시기획두번저장안됨_작성안함() {
+        ProposalSection section = givenSourcedSection(List.of(OLD_READING), true, OLD_READING, Set.of(NOW_READING));
+        givenPlanRuns(section, false, false);
+
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
+
+        verify(llmPlatformClient, org.mockito.Mockito.times(2)).runProposalSectionPlan(any());
+        verify(llmPlatformClient, never()).runWriteSection(any());
+        verify(verificationLogService).recordRule(
+                com.biddingagency.domain.proposal.entity.VerificationTargetType.PROPOSAL_SECTION, section.getId(),
+                List.of("근거 서류가 바뀐 절의 섹션 기획서를 다시 저장하지 못했습니다"), null, 1);
+        verify(proposalService).markNeedsRegen(section.getId());
+    }
+
+    @Test
+    @DisplayName("TC-DOC-783 절쓰기_기획서없는절_근거서류빼고작성")
+    void 절쓰기_기획서없는절_근거서류빼고작성() {
+        ProposalSection section = givenSourcedSection(List.of(OLD_READING, NOW_READING), false, null, Set.of(NOW_READING));
+        givenWriteRuns(section.getId(), true);
+        givenVerdicts(section.getId(), com.biddingagency.domain.proposal.entity.Verdict.PASS);
+
+        aiWorkflowService.writeSectionAsync(section.getId(), null);
+
+        verify(llmPlatformClient, never()).runProposalSectionPlan(any());
+        verify(proposalService).removeSourceReadings(section.getId(), Set.of(OLD_READING));
+        verify(llmPlatformClient, org.mockito.Mockito.times(1)).runWriteSection(any());
+    }
 }

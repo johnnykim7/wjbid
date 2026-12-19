@@ -38,6 +38,7 @@ import com.biddingagency.integration.llmplatform.LLMPlatformException;
 import com.biddingagency.integration.llmplatform.dto.WorkflowRunResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,8 +102,13 @@ public class AIWorkflowService {
      * 워크플로우가 실패해도 대상 줄만 읽지 못함으로 두고 입찰 건 상태는 건드리지 않는다.
      */
     @Async("llmTaskExecutor")
-    @SuppressWarnings("unchecked")
     public void readClientDocumentsAsync(UUID bidRequestId, List<UUID> readingIds) {
+        readClientDocuments(bidRequestId, readingIds);
+    }
+
+    /** 읽기 워크플로우를 부르고 끝나기를 기다린다. 절을 쓰기 전 확인(BIZ-178)은 이 흐름 안에서 부른다 */
+    @SuppressWarnings("unchecked")
+    private void readClientDocuments(UUID bidRequestId, List<UUID> readingIds) {
         if (readingIds.isEmpty()) {
             return;
         }
@@ -414,6 +420,9 @@ public class AIWorkflowService {
         // BIZ-146: 고칠 것은 작성 직전마다 정한다. 반영이 아니면 비워 앞 작성의 것이 남지 않게 한다
         proposalService.setFixNotes(sectionId, fixNotes);
         proposalService.markDrafting(sectionId);
+        if (!prepareSources(sectionId)) {
+            return;
+        }
         Map<String, Object> input = new HashMap<>();
         input.put("sectionId", sectionId.toString());
         WorkflowRunResponse run = llmPlatformClient.runWriteSection(input);
@@ -456,6 +465,73 @@ public class AIWorkflowService {
     }
 
     private static final String SECTION_BODY_NOT_SAVED = "절 본문이 저장되지 않았습니다";
+
+    private static final String SECTION_REPLAN_NOT_SAVED = "근거 서류가 바뀐 절의 섹션 기획서를 다시 저장하지 못했습니다";
+    /** 다시 기획은 한 번 하고, 저장되지 않으면 한 번 더 한다 */
+    private static final int REPLAN_ATTEMPTS = 2;
+
+    @Value("${app.aimbase.polling.interval-ms:3000}")
+    private long readingWaitMs;
+
+    /**
+     * BIZ-178: 절을 쓰기 전에 그 절의 근거 서류와 붙일 서류가 지금 이 건의 읽음 서류에 있는지 본다. 고객이 서류를 다른 파일로
+     * 바꾸거나 지웠거나 서류함 서류가 만료되면 없다. 그대로 쓰면 지워진 파일을 가리킨 기획 때문에 본문 저장이 거부되므로
+     * 읽지 않은 지금 서류를 먼저 읽고, 섹션 기획서가 있는 절은 그 절만 지금 서류로 다시 기획한다. 기획서가 없는 절은
+     * 없는 서류를 근거 서류에서 뺀다. 다시 기획을 끝내 저장하지 못하면 작성을 부르지 않고 다시 작성 대상으로 둔 뒤 false 다
+     */
+    private boolean prepareSources(UUID sectionId) {
+        ProposalSection section = proposalService.getSection(sectionId);
+        if (section.isLocked() || ProposalPlanningService.referencedReadings(section).isEmpty()) {
+            return true;
+        }
+        UUID documentId = proposalService.getChapter(section.getChapterId()).getDocumentId();
+        UUID bidRequestId = bidDocumentService.findById(documentId).getBidRequest().getId();
+        Set<String> missing = ProposalPlanningService.missingReadings(section,
+                documentReadingService.doneReadingNames(bidRequestId).keySet());
+        if (missing.isEmpty()) {
+            return true;
+        }
+        log.warn("[CR-233] 지금 서류에 없는 근거 서류: sectionId={}, readings={}", sectionId, missing);
+        List<UUID> unread = documentReadingService.queueUnread(bidRequestId);
+        if (!unread.isEmpty()) {
+            readClientDocuments(bidRequestId, unread);
+        }
+        waitForReadings(bidRequestId);
+        if (!section.hasPlan()) {
+            proposalService.removeSourceReadings(sectionId, missing);
+            return true;
+        }
+        for (int attempt = 1; attempt <= REPLAN_ATTEMPTS; attempt++) {
+            java.time.LocalDateTime before = proposalService.getSection(sectionId).getPlannedAt();
+            try {
+                planSections(bidRequestId, documentId, List.of(sectionId));
+            } catch (Exception e) {
+                log.error("[CR-233] 절 다시 기획 실패: sectionId={}, attempt={}", sectionId, attempt, e);
+            }
+            if (!Objects.equals(before, proposalService.getSection(sectionId).getPlannedAt())) {
+                log.info("[CR-233] 절 다시 기획 저장: sectionId={}, attempt={}", sectionId, attempt);
+                return true;
+            }
+        }
+        log.warn("[CR-233] 다시 기획이 저장되지 않아 작성하지 않음, NEEDS_REGEN: sectionId={}", sectionId);
+        int attempt = verificationLogService.nextAttempt(VerificationTargetType.PROPOSAL_SECTION, sectionId);
+        verificationLogService.recordRule(VerificationTargetType.PROPOSAL_SECTION, sectionId,
+                List.of(SECTION_REPLAN_NOT_SAVED), null, attempt);
+        proposalService.markNeedsRegen(sectionId);
+        return false;
+    }
+
+    /** 다른 요청이 읽는 중인 서류는 끝나거나 읽기 기한(BIZ-087)을 넘길 때까지 기다린다. 기한을 넘긴 읽기는 확인할 때 읽지 못함이 된다 */
+    private void waitForReadings(UUID bidRequestId) {
+        while (documentReadingService.hasReadingInProgress(bidRequestId)) {
+            try {
+                Thread.sleep(readingWaitMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
 
     private boolean isDrafting(UUID sectionId) {
         return proposalService.getSection(sectionId).getStatus() == SectionStatus.DRAFTING;

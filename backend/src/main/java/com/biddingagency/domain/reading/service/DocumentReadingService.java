@@ -223,6 +223,23 @@ public class DocumentReadingService {
      */
     @Transactional
     public List<UUID> queueForAnalysis(UUID bidRequestId) {
+        List<UUID> targets = queueTargets(bidRequestId);
+        if (!targets.isEmpty()) {
+            afterCommit(() -> aiWorkflowService.readClientDocumentsAsync(bidRequestId, targets));
+        }
+        return targets;
+    }
+
+    /**
+     * BIZ-178: 절을 쓰기 전 확인에서 그 절이 가리키는 서류가 지금 후보에 없을 때 읽을 서류를 대기 중으로 잡는다.
+     * 대상은 분석 단계 진입과 같다(BIZ-085). 문서 작성 중과 관리자 검토에서도 되고, 읽기는 부른 쪽이 이어서 한다.
+     */
+    @Transactional
+    public List<UUID> queueUnread(UUID bidRequestId) {
+        return queueTargets(bidRequestId);
+    }
+
+    private List<UUID> queueTargets(UUID bidRequestId) {
         BidRequest bidRequest = bidRequest(bidRequestId);
         List<Candidate> candidates = collect(bidRequest);
         Set<String> known = knownContents(candidates);
@@ -238,11 +255,8 @@ public class DocumentReadingService {
                 targets.add(row.getId());
             }
         }
-        log.info("[CR-169] 분석 진입 읽기 대상: bidRequest={}, 후보={}건, 대상={}건",
+        log.info("[CR-169] 읽기 대상: bidRequest={}, 후보={}건, 대상={}건",
                 bidRequestId, candidates.size(), targets.size());
-        if (!targets.isEmpty()) {
-            afterCommit(() -> aiWorkflowService.readClientDocumentsAsync(bidRequestId, targets));
-        }
         return targets;
     }
 
